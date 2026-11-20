@@ -18,7 +18,7 @@
  * is transport work — they stay in `handlers/room/`.
  */
 import { applyBonuses, GameEffect, GameRoom, Player } from 'common';
-import { broadcastRoom } from './broadcast';
+import { publishRoomUpdate } from './roomUpdates';
 import { getRoom } from './store';
 import { GameSocket, HandlerContext } from './handlers/context';
 
@@ -147,7 +147,7 @@ export function dispatchAction(
   if (result.effects) performEffects(ctx, room, result.effects);
   if (result.broadcast !== false) {
     applyBonuses(room);
-    broadcastRoom(ctx.io, room, result.broadcast === 'roomUpdate' ? 'roomUpdate' : 'gameUpdate');
+    publishRoomUpdate(ctx.io, room, result.broadcast === 'roomUpdate' ? 'roomUpdate' : 'gameUpdate');
   }
 }
 

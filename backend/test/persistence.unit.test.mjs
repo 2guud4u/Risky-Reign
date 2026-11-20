@@ -4,11 +4,12 @@
  * (or just `npm test` — the file points DATA_DIR at a temp dir itself
  * before importing the repository).
  */
-import { test, before, after } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { RESUME_LOBBY_IDLE_MS } from 'common';
 
 // DATA_DIR must be set before the db module opens a connection.
 const dir = mkdtempSync(join(tmpdir(), 'catan-test-'));
@@ -16,6 +17,12 @@ process.env.DATA_DIR = dir;
 
 const repo = await import('../dist/persistence/gameRepository.js');
 const store = await import('../dist/store.js');
+const { ROOM_SWEEP_INTERVAL_MS } = await import('../dist/constants.js');
+const { registerRoomHandlers } = await import('../dist/handlers/room/index.js');
+const { transition } = await import('../dist/lifecycle.js');
+const { closeDb } = await import('../dist/persistence/db.js');
+const { hashPassword } = await import('../dist/persistence/passwords.js');
+const { startRoomSweep } = await import('../dist/roomSweep.js');
 
 function freshRoom(id) {
   const room = store.createGameRoom(id, 'alice');
@@ -77,33 +84,82 @@ test('save → meta → load → expire → remove', () => {
   assert.deepEqual(repo.deleteExpired(Date.now() + 8 * 24 * 3600 * 1000), []);
 });
 
-test('pause fields persist; lobby hash survives reopen/close', () => {
-  const room = freshRoom('UNIT02');
-  repo.saveSnapshot(room, {
-    status: 'paused',
-    hostName: 'alice',
-    hostPasswordHash: 'scrypt:aa:bb',
-    lobbyPasswordHash: 'scrypt:cc:dd',
-    pausedAt: 1234,
-  });
-  const paused = repo.getMeta('UNIT02');
-  assert.equal(paused.host_password_hash, 'scrypt:aa:bb');
-  assert.equal(paused.lobby_password_hash, 'scrypt:cc:dd');
-  assert.equal(paused.paused_at, 1234);
+function roomSocket(id) {
+  const events = [];
+  const handlers = new Map();
+  const membership = new Set();
+  const socket = {
+    id,
+    on: (event, listener) => handlers.set(event, listener),
+    emit: (event, data) => events.push({ event, data }),
+    join: (roomId) => membership.add(roomId),
+    leave: (roomId) => membership.delete(roomId),
+  };
+  const io = { to: () => ({ emit: socket.emit }) };
+  registerRoomHandlers({ io, socket });
+  return {
+    events, io,
+    send: (event, data) => handlers.get(event)(data),
+  };
+}
 
-  // Reopen → resuming keeps both hashes; autosave doesn't wipe them.
-  repo.updateStatus('UNIT02', 'resuming', paused.version);
-  repo.saveSnapshot(room, { status: 'resuming', hostName: 'alice' });
-  const resuming = repo.getMeta('UNIT02');
-  assert.equal(resuming.host_password_hash, 'scrypt:aa:bb');
-  assert.equal(resuming.lobby_password_hash, 'scrypt:cc:dd');
+test('closing a resume lobby keeps its saved pause and expiry', async (t) => {
+  for (const trigger of ['host', 'disconnect', 'idle']) {
+    await t.test(trigger, (t) => {
+      t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: Date.now() });
+      const roomId = `CLOSE_${trigger}`;
+      t.after(() => store.removeRoom(roomId));
+      const hostPassword = 'hostpw';
+      const lobbyPassword = 'lobbypw';
+      const original = freshRoom(roomId);
+      assert.equal(transition(original, 'paused', {
+        hostPasswordHash: hashPassword(hostPassword),
+        lobbyPasswordHash: hashPassword(lobbyPassword),
+      }), null);
+      store.removeRoom(roomId);
+      const host = roomSocket(`first-${trigger}`);
+      host.send('openResumeLobby', { roomId, hostPassword });
+      host.send('claimSeat', { roomId, name: 'alice', lobbyPassword });
+      assert.ok(host.events.some(({ event }) => event === 'joined'));
+      const room = store.getRoom(roomId);
+      assert.equal(room?.gameStatus, 'resuming');
+      const beforeClose = repo.getMeta(roomId);
 
-  // Close → paused again; lobby password column preserved for the next open.
-  repo.updateStatus('UNIT02', 'paused', resuming.version);
-  const repaused = repo.getMeta('UNIT02');
-  assert.equal(repaused.lobby_password_hash, 'scrypt:cc:dd');
+      if (trigger === 'idle') {
+        room.lastActivityAt = Date.now() - RESUME_LOBBY_IDLE_MS;
+        startRoomSweep(host.io);
+        t.mock.timers.tick(ROOM_SWEEP_INTERVAL_MS);
+      } else {
+        t.mock.timers.tick(1);
+        if (trigger === 'host') {
+          host.send('closeResumeLobby', { roomId });
+          assert.ok(host.events.some(({ event, data }) =>
+            event === 'pausedGameInfo' && data.status === 'paused',
+          ));
+        } else {
+          host.send('disconnect');
+        }
+      }
+
+      assert.equal(store.getRoom(roomId), undefined);
+      const closed = repo.getMeta(roomId);
+      assert.equal(closed.status, 'paused');
+      assert.equal(repo.load(roomId)?.gameStatus, 'paused');
+      assert.equal(closed.paused_at, beforeClose.paused_at);
+      assert.equal(closed.last_activity_at, beforeClose.last_activity_at);
+      assert.equal(closed.host_password_hash, beforeClose.host_password_hash);
+      assert.equal(closed.lobby_password_hash, beforeClose.lobby_password_hash);
+
+      const returning = roomSocket(`returning-${trigger}`);
+      returning.send('openResumeLobby', { roomId, hostPassword });
+      returning.send('claimSeat', { roomId, name: 'alice', lobbyPassword });
+      assert.ok(returning.events.some(({ event }) => event === 'joined'));
+      assert.equal(store.getRoom(roomId)?.players[0].id, `returning-${trigger}`);
+    });
+  }
 });
 
 after(() => {
+  closeDb();
   rmSync(dir, { recursive: true, force: true });
 });

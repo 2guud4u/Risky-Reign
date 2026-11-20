@@ -17,7 +17,7 @@ import type { ShipObj } from '../types/Board';
 import type { SoldierObj } from '../types/Pieces';
 import { ShipPrice, ShipSettlePrice, MAX_SETTLEMENTS } from '../Constant';
 import { canAfford } from '../utils/logic';
-import { subtractPrice } from '../utils/trade';
+import { addPrice, subtractPrice } from '../utils/trade';
 import { rollTotal } from '../utils/dice';
 import { playerSettlementVertexIds } from '../utils/placement';
 import {
@@ -26,6 +26,7 @@ import {
   isCoastVertex,
   isWaterVertex,
 } from '../utils/water';
+import { refundSoldierAction, type UndoRules } from './undo';
 
 const pass: BuildCheck = { allowed: true, reason: null };
 const fail = (reason: string): BuildCheck => ({ allowed: false, reason });
@@ -322,3 +323,79 @@ export function applyConvertShipToSettlement(
     shipVertexId,
   });
 }
+
+export const SHIP_UNDO: Pick<UndoRules, 'buildShip' | 'moveShip' | 'embarkSoldier' | 'disembarkSoldier' | 'convertShipToSettlement'> = {
+  buildShip: {
+    phase: 'Build',
+    reverse: (_room, board, player, entry) => {
+      player.resources = addPrice(player.resources, ShipPrice);
+      delete board.ships[entry.shipId];
+    },
+  },
+  moveShip: {
+    phase: 'Action',
+    reverse: (room, board, _player, entry) => {
+      const ship = board.ships[entry.shipId];
+      if (!ship) return;
+      ship.vertexId = entry.originalVertexId;
+      ship.ownerId = entry.originalOwnerId;
+      // Anyone who has left the ship since the move stays where they are.
+      moveCrewWithShip(board, entry.shipId);
+      const { shipSteps } = room.turnState;
+      shipSteps[entry.shipId] = Math.min(
+        sailAllowance(room, room.roll, ship),
+        (shipSteps[entry.shipId] ?? 0) + 1,
+      );
+    },
+  },
+  embarkSoldier: {
+    phase: 'Action',
+    reverse: (room, board, _player, entry) => {
+      const soldier = board.soldiers[entry.soldierId];
+      if (soldier) {
+        soldier.aboardShipId = null;
+        soldier.stationed = entry.wasStationed;
+      }
+      const ship = board.ships[entry.shipId];
+      if (ship) ship.ownerId = entry.originalOwnerId;
+      refundSoldierAction(room.turnState, entry.soldierId);
+    },
+  },
+  disembarkSoldier: {
+    phase: 'Action',
+    reverse: (room, board, _player, entry) => {
+      const soldier = board.soldiers[entry.soldierId];
+      if (soldier) {
+        soldier.aboardShipId = entry.shipId;
+        // The ship may have moved since the soldier landed.
+        const ship = board.ships[entry.shipId];
+        if (ship) soldier.vertexId = ship.vertexId;
+      }
+      refundSoldierAction(room.turnState, entry.soldierId);
+    },
+  },
+  convertShipToSettlement: {
+    phase: 'Build',
+    reverse: (_room, board, player, entry) => {
+      player.resources = addPrice(player.resources, ShipSettlePrice);
+      delete board.settlements[entry.settlementId];
+      const vertex = board.vertices[entry.vertexId];
+      if (vertex?.settlementId === entry.settlementId) vertex.settlementId = null;
+
+      const shipVertexId = entry.shipVertexId ?? entry.vertexId;
+      board.ships[entry.shipId] = {
+        id: entry.shipId,
+        vertexId: shipVertexId,
+        ownerId: player.name,
+      };
+      const stationed = new Set(entry.stationedTroopIds);
+      for (const id of entry.troopIds) {
+        const troop = board.soldiers[id];
+        if (!troop) continue;
+        troop.vertexId = shipVertexId;
+        troop.aboardShipId = entry.shipId;
+        troop.stationed = stationed.has(id);
+      }
+    },
+  },
+};

@@ -70,8 +70,10 @@ both ends of the wire:
   deferred resolution means one `PendingActionKind`, not guards in
   five handlers.
 - Action entries return silent no-ops via `{ broadcast: false }`
-  (e.g. declineTrade's unmatched paths); dispatch must stay the only
-  place `applyBonuses`+`broadcastRoom` run.
+  (e.g. declineTrade's unmatched paths). Dispatch applies bonuses and requests
+  a Room update after a successful Action unless suppressed. Room handlers and
+  timer expiries use the same `publishRoomUpdate` seam; immediate timer
+  resolutions are settled before the update is saved and emitted.
 - `dispatch`'s prelude emits 'Player not found'/'Room not found' where
   some handlers emitted bespoke messages ('You are not in this room',
   'Player not found in room') — client-visible text changed there.

@@ -1,6 +1,6 @@
 import { GameRoom } from 'common';
 import { getDb } from './db';
-import { SNAPSHOT_VERSION, deserialize, serialize } from './gameSnapshot';
+import { SNAPSHOT_VERSION, deserialize, serialize, toSnapshot } from './gameSnapshot';
 
 /**
  * The only module that talks SQL. Everything is parameterized; rows map to a
@@ -124,28 +124,20 @@ export function getMeta(id: string): GameMeta | null {
   return row ? toMeta({ ...row, state_json: '', state_version: 0 }) : null;
 }
 
-/** Transition `status` (and optional timestamp/lobby-hash) if the version still matches. */
-export function updateStatus(
-  id: string,
-  status: PersistedStatus,
-  expectedVersion: number,
-  fields: Partial<Pick<PersistFields, 'lobbyPasswordHash' | 'pausedAt' | 'resumedAt' | 'completedAt'>> = {},
+/** Close a resume lobby without changing the original pause or expiry. */
+export function saveClosedResumeLobby(
+  room: GameRoom,
+  meta: Pick<GameMeta, 'version' | 'paused_at'>,
 ): boolean {
-  const res = getDb()
-    .prepare(
-      `UPDATE games SET status=?, version=version+1, updated_at=?,
-        lobby_password_hash=COALESCE(?, lobby_password_hash),
-        paused_at=COALESCE(?, paused_at), resumed_at=COALESCE(?, resumed_at),
-        completed_at=COALESCE(?, completed_at)
-       WHERE id=? AND version=?`,
-    )
-    .run(
-      status, Date.now(),
-      fields.lobbyPasswordHash ?? null,
-      fields.pausedAt ?? null, fields.resumedAt ?? null, fields.completedAt ?? null,
-      id, expectedVersion,
-    );
-  return res.changes > 0;
+  const snapshot = toSnapshot(room);
+  snapshot.gameStatus = 'paused';
+  snapshot.pausedAt = meta.paused_at;
+  const result = getDb().prepare(
+    `UPDATE games
+     SET status='paused', state_json=?, state_version=?, version=version+1, updated_at=?
+     WHERE id=? AND version=? AND status='resuming'`,
+  ).run(JSON.stringify(snapshot), SNAPSHOT_VERSION, Date.now(), room.id, meta.version);
+  return result.changes > 0;
 }
 
 /** Record meaningful activity (drives the 7-day expiry sweep). */

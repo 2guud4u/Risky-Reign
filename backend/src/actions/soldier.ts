@@ -17,9 +17,11 @@ import {
   subtractPrice,
   healPriceFor,
   ResourceKey,
+  refundSoldierAction,
   moveCrossesWall,
   GameRoom,
   Player,
+  type UndoRules,
 } from 'common';
 import type { ActionEntry } from '../dispatch';
 import { freezeWhileBusy } from './boardFreeze';
@@ -187,3 +189,26 @@ export const SOLDIER_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
     },
   },
 }, ['moveSoldier', 'captureSettlement', 'healSoldier', 'fightRobber']);
+
+export const SOLDIER_UNDO: Pick<UndoRules, 'moveSoldier' | 'captureSettlement'> = {
+  moveSoldier: {
+    phase: 'Action',
+    reverse: (room, board, _player, entry) => {
+      const soldier = board.soldiers[entry.soldierId];
+      if (soldier) soldier.vertexId = entry.originalVertexId;
+      refundSoldierAction(room.turnState, entry.soldierId);
+    },
+  },
+  captureSettlement: {
+    phase: 'Action',
+    reverse: (room, board, _player, entry) => {
+      const settlement = board.settlements[entry.settlementId];
+      if (settlement) settlement.ownerId = entry.originalOwnerId;
+      for (const transfer of entry.roadTransfers ?? []) {
+        const road = board.roads[transfer.roadId];
+        if (road) road.ownerId = transfer.originalOwnerId;
+      }
+      refundSoldierAction(room.turnState, entry.soldierId);
+    },
+  },
+};

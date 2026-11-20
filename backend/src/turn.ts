@@ -1,5 +1,4 @@
 import { GameRoom, nextTurnPosition, sailAllowance } from 'common';
-import { setPhaseDeadline } from './phaseTimer';
 
 /**
  * Advance the room's turn/phase state machine based on the current phase.
@@ -63,10 +62,13 @@ export function advanceTurn(room: GameRoom): void {
           Object.values(room.board?.ships ?? {}).map((ship) => [ship.id, sailAllowance(room, room.roll, ship)])
         )
       : {};
-  // Turn timer: a fresh countdown starts each time a Build or Action phase
-  // begins (any other phase clears it). Battle suspension/resume is handled
-  // by syncPhaseTimer off the broadcast.
-  setPhaseDeadline(room);
+  // Each newly entered Build or Action phase gets a fresh clock. Suspension
+  // and resume belong to room publication, not a turn advance.
+  room.phaseTimerEndsAt =
+    room.turnTimerMs > 0 && (next.phase === 'Build' || next.phase === 'Action')
+      ? Date.now() + room.turnTimerMs
+      : null;
+  room.phaseTimerRemainingMs = null;
 }
 
 /**

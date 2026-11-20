@@ -2,23 +2,27 @@
  * Turn-timer unit tests (no sockets — a stub `io` records broadcasts).
  * Run with: node --test test/phaseTimer.unit.test.mjs (after `npm run build`).
  */
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { setTimeout as wait } from 'node:timers/promises';
 
 // DATA_DIR must be set before the db module opens a connection.
 const dir = mkdtempSync(join(tmpdir(), 'catan-timer-'));
 process.env.DATA_DIR = dir;
 
 const store = await import('../dist/store.js');
-const { syncPhaseTimer, setPhaseDeadline } = await import('../dist/phaseTimer.js');
+const { closeDb } = await import('../dist/persistence/db.js');
+const { publishRoomUpdate } = await import('../dist/roomUpdates.js');
+const { advanceTurn } = await import('../dist/turn.js');
 
-// broadcastRoom's only use of `io` here is io.to(id).emit for connected
-// sockets — no connected players means it's never touched.
 const io = { to: () => ({ emit: () => {} }) };
+
+after(() => {
+  closeDb();
+  rmSync(dir, { recursive: true, force: true });
+});
 
 const TIMER_MS = 150; // sub-second intervals so the test stays fast
 
@@ -44,58 +48,51 @@ function freshRoom(id) {
   return room;
 }
 
-test('expiry auto-advances Build → next phase', async () => {
+test('expiry auto-advances Build → Action', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 10_000 });
   const room = freshRoom('T1');
-  const { advanceTurn } = await import('../dist/turn.js');
-  advanceTurn(room); // Dice → Build: deadline armed inside
+  room.turnMode = { build: 'single', action: 'single', secondRoll: false };
+  advanceTurn(room);
   assert.equal(room.turnState.phase, 'Build');
-  assert.ok(room.phaseTimerEndsAt && room.phaseTimerEndsAt > Date.now());
-  syncPhaseTimer(io, room);
+  publishRoomUpdate(io, room);
 
-  await wait(TIMER_MS + 150);
-  // around-the-table build with one player → next is Action.
-  assert.notEqual(room.turnState.phase, 'Build');
-  assert.equal(room.phaseTimerEndsAt === null || true, true); // re-armed or cleared
+  t.mock.timers.tick(TIMER_MS);
+  assert.equal(room.turnState.phase, 'Action');
 });
 
-test('battle suspends and resumes the clock', async () => {
+test('battle suspends and resumes the clock', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 10_000 });
   const room = freshRoom('T2');
-  room.turnState.phase = 'Action';
-  setPhaseDeadline(room);
-  syncPhaseTimer(io, room);
-  const armed = room.phaseTimerEndsAt;
-  assert.ok(armed);
+  room.turnMode = { build: 'single', action: 'single', secondRoll: false };
+  room.turnState.phase = 'Build';
+  advanceTurn(room);
+  assert.equal(room.turnState.phase, 'Action');
+  publishRoomUpdate(io, room);
+  t.mock.timers.tick(50);
 
-  // Fight opens → the deadline freezes into `phaseTimerRemainingMs`.
   room.battleState = { attacker: 'alice' };
-  syncPhaseTimer(io, room);
+  publishRoomUpdate(io, room);
   assert.equal(room.phaseTimerEndsAt, null);
-  const frozen = room.phaseTimerRemainingMs;
-  assert.ok(frozen !== null && frozen > 0 && frozen <= TIMER_MS);
+  assert.equal(room.phaseTimerRemainingMs, 100);
 
-  // Time passes mid-fight: nothing may fire or advance the phase.
-  await wait(TIMER_MS + 150);
+  t.mock.timers.tick(300);
   assert.equal(room.turnState.phase, 'Action');
   assert.equal(room.phaseTimerEndsAt, null);
 
-  // Fight closes → the clock resumes from the remainder, not a fresh
-  // interval and not already-expired.
   room.battleState = null;
-  syncPhaseTimer(io, room);
-  assert.ok(room.phaseTimerEndsAt !== null && room.phaseTimerEndsAt > Date.now());
-  assert.ok(room.phaseTimerEndsAt - Date.now() <= frozen);
+  publishRoomUpdate(io, room);
+  assert.equal(room.phaseTimerEndsAt, Date.now() + 100);
   assert.equal(room.phaseTimerRemainingMs, null);
 
-  // The resumed deadline does fire.
-  await wait(frozen + 200);
-  assert.notEqual(room.turnState.phase, 'Action');
+  t.mock.timers.tick(100);
+  assert.equal(room.turnState.phase, 'Dice');
 });
 
-test('timer off = never armed; non-timed phases clear state', async () => {
+test('timer off = never armed; non-timed phases clear state', () => {
   const room = freshRoom('T3');
   room.turnTimerMs = 0;
   room.turnState.phase = 'Action';
-  syncPhaseTimer(io, room);
+  publishRoomUpdate(io, room);
   assert.equal(room.phaseTimerEndsAt, null);
   assert.equal(room.phaseTimerRemainingMs, null);
 
@@ -103,7 +100,39 @@ test('timer off = never armed; non-timed phases clear state', async () => {
   room.turnTimerMs = TIMER_MS;
   room.turnState.phase = 'Dice';
   room.phaseTimerEndsAt = Date.now() + TIMER_MS;
-  syncPhaseTimer(io, room);
+  publishRoomUpdate(io, room);
   assert.equal(room.phaseTimerEndsAt, null);
   assert.equal(room.phaseTimerRemainingMs, null);
+});
+
+test('a room update still reaches both viewers without storage', (t) => {
+  const room = freshRoom('NO_STORAGE');
+  room.turnTimerMs = 0;
+  const [seat] = room.players;
+  seat.id = 'seat';
+  seat.connected = true;
+  seat.resources.Wood = 2;
+  room.spectators.push('spectator');
+  const updates = [];
+  const io = {
+    to: (id) => ({
+      emit: (event, state) => updates.push([id, event, state.expiresAt, state.players[0].resources.Wood]),
+    }),
+  };
+
+  closeDb();
+  const file = join(dir, 'not-a-directory');
+  writeFileSync(file, '');
+  process.env.DATA_DIR = file;
+  t.after(() => {
+    closeDb();
+    process.env.DATA_DIR = dir;
+    store.removeRoom(room.id);
+  });
+  t.mock.method(console, 'error', () => {});
+  publishRoomUpdate(io, room);
+  assert.deepEqual(updates, [
+    ['seat', 'gameUpdate', null, 2],
+    ['spectator', 'gameUpdate', null, 0],
+  ]);
 });

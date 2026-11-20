@@ -47,6 +47,7 @@ export * from './rules/battle';
 export * from './rules/cannon';
 export * from './rules/wall';
 export * from './rules/ship';
+export * from './rules/undo';
 export * from './utils/buildValidation';
 export * from './utils/soldierActionValidation';
 export * from './utils/soldierMoveValidation';

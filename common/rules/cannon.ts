@@ -18,8 +18,9 @@ import type { Player } from '../types/Player';
 import type { GameRoom } from '../types/Room';
 import { CannonUpgradePrice, ExplosiveShotPrice, CANNON_WALL_HIT, GREAT_WALL_HIT } from '../Constant';
 import { canAfford } from '../utils/logic';
-import { subtractPrice } from '../utils/trade';
+import { addPrice, subtractPrice } from '../utils/trade';
 import { verticesAdjacent } from '../utils/water';
+import { refundSoldierAction, type UndoEntryByKind, type UndoRules } from './undo';
 
 const pass: BuildCheck = { allowed: true, reason: null };
 const fail = (reason: string): BuildCheck => ({ allowed: false, reason });
@@ -427,3 +428,42 @@ export function applyRollWallShot(room: GameRoom, _player: Player, roll: number)
   shot.breached = !!road && roll >= shot.threshold;
   if (shot.breached) road!.isWall = false;
 }
+
+function reverseStationing(
+  room: GameRoom,
+  board: Board,
+  _player: Player,
+  entry: UndoEntryByKind['stationCannon' | 'unstationCannon'],
+): void {
+  const soldier = board.soldiers[entry.soldierId];
+  if (soldier) soldier.stationed = entry.kind === 'unstationCannon';
+  refundSoldierAction(room.turnState, entry.soldierId);
+}
+
+export const CANNON_UNDO: Pick<UndoRules, 'upgradeCannon' | 'downgradeCannon' | 'stationCannon' | 'unstationCannon'> = {
+  upgradeCannon: {
+    phase: 'Action',
+    reverse: (room, board, player, entry) => {
+      player.resources = addPrice(player.resources, CannonUpgradePrice);
+      const soldier = board.soldiers[entry.soldierId];
+      if (soldier) {
+        soldier.type = 'infantry';
+        soldier.stationed = entry.wasStationed;
+      }
+      refundSoldierAction(room.turnState, entry.soldierId);
+    },
+  },
+  downgradeCannon: {
+    phase: 'Action',
+    reverse: (room, board, _player, entry) => {
+      const soldier = board.soldiers[entry.soldierId];
+      if (soldier) {
+        soldier.type = 'cannon';
+        soldier.stationed = entry.wasStationed;
+      }
+      refundSoldierAction(room.turnState, entry.soldierId);
+    },
+  },
+  stationCannon: { phase: 'Action', reverse: reverseStationing },
+  unstationCannon: { phase: 'Action', reverse: reverseStationing },
+};

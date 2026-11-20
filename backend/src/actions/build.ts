@@ -6,6 +6,7 @@
  * so each action is the whole rule.
  */
 import {
+  addPrice,
   applyPayouts,
   canBuildRoadOn,
   canBuildSettlementAt,
@@ -14,14 +15,15 @@ import {
   canUpgradeSettlementToCity,
   CityPrice,
   isSecondSetupRound,
+  refundSoldierAction,
   RoadPrice,
   SettlementPrice,
   setupSettlementPayouts,
   SoldierPrice,
   subtractPrice,
 } from 'common';
+import type { Board, GameRoom, Player, UndoRules } from 'common';
 import { advanceTurn } from '../turn';
-import { GameRoom, Player } from 'common';
 import type { ActionEntry } from '../dispatch';
 import { freezeWhileBusy } from './boardFreeze';
 
@@ -214,3 +216,50 @@ export const BUILD_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
     },
   },
 }, ['buildSettlement', 'buildRoad', 'upgradeSettlementToCity', 'recruitSoldier']);
+
+function removeSpawnedSoldier(room: GameRoom, board: Board, soldierId: string): void {
+  delete board.soldiers[soldierId];
+  const turn = room.turnState;
+  turn.soldiersCreatedThisTurn = turn.soldiersCreatedThisTurn.filter((id) => id !== soldierId);
+  refundSoldierAction(turn, soldierId);
+}
+
+export const BUILD_UNDO: Pick<UndoRules, 'buildSettlement' | 'buildRoad' | 'upgradeCity' | 'recruitSoldier'> = {
+  buildSettlement: {
+    phase: 'Build',
+    reverse: (room, board, player, entry) => {
+      if (entry.paid) player.resources = addPrice(player.resources, SettlementPrice);
+      delete board.settlements[entry.settlementId];
+      const vertex = board.vertices[entry.vertexId];
+      if (vertex?.settlementId === entry.settlementId) vertex.settlementId = null;
+      removeSpawnedSoldier(room, board, entry.soldierId);
+    },
+  },
+  buildRoad: {
+    phase: 'Build',
+    reverse: (_room, board, player, entry) => {
+      if (entry.usedFreeRoad) player.freeRoadsLeft += 1;
+      else if (entry.paid) player.resources = addPrice(player.resources, RoadPrice);
+      delete board.roads[entry.roadId];
+      // Removing the road leaves the edge and vertex adjacency intact.
+      const edge = board.edges[entry.edgeId];
+      if (edge?.roadId === entry.roadId) edge.roadId = null;
+    },
+  },
+  upgradeCity: {
+    phase: 'Build',
+    reverse: (room, board, player, entry) => {
+      player.resources = addPrice(player.resources, CityPrice);
+      const settlement = board.settlements[entry.settlementId];
+      if (settlement) settlement.level = 'settlement';
+      removeSpawnedSoldier(room, board, entry.soldierId);
+    },
+  },
+  recruitSoldier: {
+    phase: 'Action',
+    reverse: (room, board, player, entry) => {
+      player.resources = addPrice(player.resources, SoldierPrice);
+      removeSpawnedSoldier(room, board, entry.soldierId);
+    },
+  },
+};

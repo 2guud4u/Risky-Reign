@@ -15,7 +15,8 @@ import type { GameRoom } from '../types/Room';
 import type { SoldierObj } from '../types/Pieces';
 import { WallPrice } from '../Constant';
 import { canAfford } from '../utils/logic';
-import { subtractPrice } from '../utils/trade';
+import { addPrice, subtractPrice } from '../utils/trade';
+import { refundSoldierAction, type UndoRules } from './undo';
 
 const pass: BuildCheck = { allowed: true, reason: null };
 const fail = (reason: string): BuildCheck => ({ allowed: false, reason });
@@ -141,3 +142,25 @@ export function applyRollWallGate(
   room.turnState.soldiersActedThisTurn.push(gate.soldierId);
   return { roll, crossed };
 }
+
+export const WALL_UNDO: Pick<UndoRules, 'upgradeRoadToWall' | 'wallGateCross'> = {
+  upgradeRoadToWall: {
+    phase: 'Build',
+    reverse: (_room, board, player, entry) => {
+      player.resources = addPrice(player.resources, WallPrice);
+      const road = board.roads[entry.roadId];
+      if (road) road.isWall = false;
+    },
+  },
+  wallGateCross: {
+    phase: 'Action',
+    reverse: (room, board, _player, entry) => {
+      const soldier = board.soldiers[entry.soldierId];
+      if (soldier) {
+        soldier.vertexId = entry.originalVertexId;
+        soldier.stationed = entry.wasStationed;
+      }
+      refundSoldierAction(room.turnState, entry.soldierId);
+    },
+  },
+};

@@ -1,13 +1,13 @@
 import { GameRoom, GameStatus, PausedGameInfo, PERSISTED_GAME_TTL_MS } from 'common';
-import { getRoom, putRoom } from './store';
+import { getRoom, putRoom, removeRoom } from './store';
 import {
   GameMeta,
   PersistedStatus,
   getMeta,
   load,
   remove,
+  saveClosedResumeLobby,
   saveSnapshot,
-  updateStatus,
 } from './persistence/gameRepository';
 
 /**
@@ -51,7 +51,7 @@ const persistedStatus = (status: GameStatus): PersistedStatus =>
   status === 'waiting' ? 'playing' : status;
 
 /**
- * Autosave: persist the current in-memory state. Called from broadcastRoom on
+ * Autosave: persist the current in-memory state. Called from publishRoomUpdate on
  * every state emission so a restart loses at most the in-flight action.
  * Waiting lobbies are never persisted; optional hash/timestamp columns are
  * preserved by the upsert (autosave never overwrites pause data).
@@ -81,6 +81,7 @@ export function transition(
   if (!ALLOWED[from].includes(to)) {
     return `Cannot go from ${from} to ${to}`;
   }
+  if (from === 'resuming' && to === 'paused') return closeResumeLobby(room);
   const now = Date.now();
   room.gameStatus = to;
   if (to === 'paused') {
@@ -175,14 +176,22 @@ export function pausedInfo(
   };
 }
 
-/**
- * A 'resuming' lobby that went idle closes back to 'paused' (same as the
- * host hitting "Close"), so the lobby password stops accepting claims. The
- * lobby hash itself stays on the row — the same password reopens it.
- */
-export function closeResumingRoom(room: GameRoom): void {
-  const meta = getMeta(room.id);
-  if (meta) updateStatus(room.id, 'paused', meta.version);
-  clearResumeLobbyHash(room.id);
+function closeResumeLobby(room: GameRoom): string | null {
+  let meta: GameMeta | null;
+  try {
+    meta = getMeta(room.id);
+    if (meta?.status !== 'resuming' || !saveClosedResumeLobby(room, meta)) {
+      return 'Saved game changed while closing the resume lobby';
+    }
+  } catch (err) {
+    console.error(`Could not close resume lobby ${room.id}:`, err);
+    return 'Could not close the resume lobby';
+  }
+
+  // A failed close must not evict the live lobby or lose its password.
   room.gameStatus = 'paused';
+  room.pausedAt = meta.paused_at;
+  clearResumeLobbyHash(room.id);
+  removeRoom(room.id);
+  return null;
 }

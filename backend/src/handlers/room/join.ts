@@ -19,7 +19,7 @@ import {
 } from 'common';
 
 import { createGameRoom, getRoom, hasRoom, roomCount, rooms, freshResourceCount, STARTING_RESOURCES } from '../../store';
-import { broadcastRoom } from '../../broadcast';
+import { publishRoomUpdate } from '../../roomUpdates';
 import { MAX_ROOMS } from '../../constants';
 import { HandlerContext } from '../context';
 import { hydrateRoom, pausedInfo, persistedMeta } from '../../lifecycle';
@@ -113,7 +113,7 @@ export function registerJoinHandlers(ctx: HandlerContext, joinedRoomIds: Set<str
       joinedRoomIds.add(roomId);
       if (seat.token) socket.emit('joined', { token: seat.token });
       applyBonuses(room);
-      broadcastRoom(io, room, 'roomUpdate');
+      publishRoomUpdate(io, room, 'roomUpdate');
       broadcastPausedInfo(io, roomId);
       return;
     }
@@ -191,7 +191,7 @@ export function registerJoinHandlers(ctx: HandlerContext, joinedRoomIds: Set<str
 
     // Send updated room state to all players.
     applyBonuses(room);
-    broadcastRoom(io, room, 'roomUpdate');
+    publishRoomUpdate(io, room, 'roomUpdate');
   });
 
   // Quick Play: land in the fullest open waiting room (default settings, no

@@ -22,6 +22,7 @@ const { BUILD_ACTIONS } = await import("../dist/actions/build.js");
 const { BATTLE_ACTIONS } = await import("../dist/actions/battle.js");
 const { DEVCARD_ACTIONS } = await import("../dist/actions/devCards.js");
 const { advanceTurn } = await import("../dist/turn.js");
+const { publishRoomUpdate } = await import("../dist/roomUpdates.js");
 const { migrate } = await import("../dist/persistence/gameSnapshot.js");
 
 const ACTIONS = {
@@ -253,36 +254,42 @@ test("undoing a wall crossing restores the stationed flag", () => {
   assert.equal(s.stationed, true);
 });
 
-test("crosser silent: the gate timer guesses for them, then the owner timer rolls", async () => {
-  const { syncWallGateTimer } = await import("../dist/wallGateTimer.js");
+test("an offline Wall gate settles into one room update", async (t) => {
+  const { load } = await import("../dist/persistence/gameRepository.js");
   const room = freshRoom();
-  store.putRoom(room);
-  P(room, "A").connected = false; // an absent crosser is answered at once
-  const io = { to: () => ({ emit: () => {} }) };
+  t.after(() => store.removeRoom(room.id));
   const { b } = openGate(room);
-  // Real players own something, or bonuses would knock them out mid-test.
+  // Every side owns a piece, so updating bonuses doesn't end the game.
   settlement(room, "B", b);
   settlement(room, "C", inlandPath(room, 6)[5]);
-  syncWallGateTimer(io, room);
-  const guess = room.wallGate.guess;
-  assert.notEqual(guess, null, "server guessed for the absent crosser");
+
+  const updates = new Map([["sock-B", []], ["sock-C", []]]);
+  const io = {
+    to: (id) => ({
+      emit: (event, state) => updates.get(id)?.push({
+        event, guess: state.wallGate?.guess, roll: state.wallGate?.roll,
+      }),
+    }),
+  };
+  P(room, "A").connected = false;
+  withRoll(3, () => publishRoomUpdate(io, room, "roomUpdate"));
+  assert.deepEqual(updates.get("sock-B"), [{ event: "roomUpdate", guess: 3, roll: null }]);
+  assert.equal(load(room.id)?.wallGate?.guess, 3);
+
   P(room, "B").connected = false;
-  syncWallGateTimer(io, room);
-  assert.ok(room.wallGate, `gate cleared early (guess was ${guess})`);
-  assert.notEqual(
-    room.wallGate.roll,
-    null,
-    "server rolled for the absent owner",
-  );
+  updates.get("sock-C").length = 0;
+  withRoll(3, () => publishRoomUpdate(io, room, "roomUpdate"));
+  assert.deepEqual(updates.get("sock-C"), [{ event: "roomUpdate", guess: 3, roll: 3 }]);
+  assert.equal(load(room.id)?.wallGate?.roll, 3);
 });
 
-test("turn timer pauses while a wall gate is open", async () => {
-  const { syncPhaseTimer } = await import("../dist/phaseTimer.js");
+test("turn timer pauses while a wall gate is open", (t) => {
   const room = freshRoom();
+  t.after(() => store.removeRoom(room.id));
   room.turnTimerMs = 60_000;
   room.phaseTimerEndsAt = Date.now() + 30_000;
   openGate(room);
-  syncPhaseTimer({ to: () => ({ emit: () => {} }) }, room);
+  publishRoomUpdate({ to: () => ({ emit: () => {} }) }, room);
   assert.equal(room.phaseTimerEndsAt, null);
   assert.ok(
     room.phaseTimerRemainingMs > 25_000 && room.phaseTimerRemainingMs <= 30_000,
@@ -482,10 +489,9 @@ test("a wall shot freezes the board from fire through the reveal", () => {
   );
 });
 
-test("shooter silent: the cannon-shot timer rolls the breach die for them", async () => {
-  const { syncCannonShotTimer } = await import("../dist/cannonShotTimer.js");
+test("shooter silent: the cannon-shot timer rolls the breach die for them", (t) => {
   const room = freshRoom();
-  store.putRoom(room);
+  t.after(() => store.removeRoom(room.id));
   const [v, w] = inlandPath(room, 2);
   settlement(room, "B", w);
   settlement(room, "C", inlandPath(room, 6)[5]);
@@ -495,7 +501,7 @@ test("shooter silent: the cannon-shot timer rolls the breach die for them", asyn
   const io = { to: () => ({ emit: () => {} }) };
   run(room, "cannonAttackWall", "A", { soldierId: cannon.id, edgeId: edge.id });
   P(room, "A").connected = false;
-  syncCannonShotTimer(io, room);
+  publishRoomUpdate(io, room);
   assert.notEqual(room.cannonShot.roll, null, "server rolled for the absent shooter");
 });
 
@@ -621,6 +627,36 @@ test("a ship settles on its own coast vertex", () => {
   );
   assert.ok(room.board.vertices[c].settlementId);
   assert.equal(room.board.ships[sh.id], undefined);
+});
+
+test("undoing Ship conversion restores the crew and paid resources", () => {
+  const room = freshRoom();
+  phase(room, "Build");
+  const [coast, water] = coastPair(room);
+  const vessel = ship(room, "A", water);
+  const crew = soldier(room, "A", water, {
+    type: "cannon",
+    stationed: true,
+    aboardShipId: vessel.id,
+  });
+  const { Wheat, Ore } = P(room, "A").resources;
+
+  assert.equal(run(room, "convertShipToSettlement", "A", {
+    shipId: vessel.id, vertexId: coast,
+  }).error, undefined);
+  const settlementId = room.board.vertices[coast].settlementId;
+  assert.ok(settlementId);
+  assert.equal(crew.aboardShipId, null);
+  assert.equal(run(room, "undoBuild", "A").error, undefined);
+
+  assert.equal(room.board.settlements[settlementId], undefined);
+  assert.equal(room.board.vertices[coast].settlementId, null);
+  assert.equal(room.board.ships[vessel.id]?.vertexId, water);
+  assert.equal(crew.vertexId, water);
+  assert.equal(crew.aboardShipId, vessel.id);
+  assert.equal(crew.stationed, true);
+  assert.equal(P(room, "A").resources.Wheat, Wheat);
+  assert.equal(P(room, "A").resources.Ore, Ore);
 });
 
 test("undoing a ship move leaves troops that have since left the ship where they are", () => {

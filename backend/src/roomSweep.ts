@@ -2,7 +2,7 @@ import { Server } from 'socket.io';
 import { PERSISTED_GAME_TTL_MS, RESUME_LOBBY_IDLE_MS } from 'common';
 import { roomEntries, getRoom, removeRoom } from './store';
 import { ROOM_IDLE_MS, ROOM_SWEEP_INTERVAL_MS, EXPIRY_SWEEP_INTERVAL_MS } from './constants';
-import { closeResumingRoom, clearResumeLobbyHash } from './lifecycle';
+import { transition, clearResumeLobbyHash } from './lifecycle';
 import { deleteExpired } from './persistence/gameRepository';
 
 /**
@@ -26,10 +26,8 @@ export function startRoomSweep(io: Server): void {
     const resumeCutoff = Date.now() - RESUME_LOBBY_IDLE_MS;
     for (const [id, room] of roomEntries()) {
       if (room.gameStatus === 'resuming' && room.lastActivityAt < resumeCutoff) {
-        // An idle resume lobby closes back to paused rather than sitting
-        // open with its lobby password. The row stays for reopening.
-        closeResumingRoom(room);
-        removeRoom(id);
+        const error = transition(room, 'paused');
+        if (error) console.error(`Could not close idle resume lobby ${id}: ${error}`);
       } else if (room.lastActivityAt < cutoff) {
         removeRoom(id);
         clearResumeLobbyHash(id);

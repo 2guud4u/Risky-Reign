@@ -2,10 +2,9 @@ import { randomBytes } from 'crypto';
 import { applyBonuses } from 'common';
 
 import { getRoom, removeRoom } from '../../store';
-import { broadcastRoom } from '../../broadcast';
+import { publishRoomUpdate } from '../../roomUpdates';
 import { HandlerContext, requireRoom } from '../context';
 import {
-  clearResumeLobbyHash,
   hydrateRoom,
   pausedInfo,
   persistedMeta,
@@ -63,7 +62,7 @@ export function registerSeatHandlers(ctx: HandlerContext, joinedRoomIds: Set<str
     joinedRoomIds.add(room.id);
     socket.emit('joined', { token: seat.token });
     applyBonuses(room);
-    broadcastRoom(io, room, 'roomUpdate');
+    publishRoomUpdate(io, room, 'roomUpdate');
     broadcastPausedInfo(io, room.id);
   });
 
@@ -114,7 +113,7 @@ export function registerSeatHandlers(ctx: HandlerContext, joinedRoomIds: Set<str
     if (!room.spectators.includes(socket.id)) room.spectators.push(socket.id);
     socket.join(room.id);
     joinedRoomIds.add(room.id);
-    broadcastRoom(io, room, 'roomUpdate');
+    publishRoomUpdate(io, room, 'roomUpdate');
   });
 
   // "Leave game" from the menu. A seated player is treated like a
@@ -131,7 +130,7 @@ export function registerSeatHandlers(ctx: HandlerContext, joinedRoomIds: Set<str
       if (room.spectators.includes(socket.id)) {
         room.spectators = room.spectators.filter((id) => id !== socket.id);
         socket.leave(roomId);
-        broadcastRoom(io, room);
+        publishRoomUpdate(io, room);
         return;
       }
       socket.emit('error', { message: 'Player not found in room' });
@@ -139,7 +138,7 @@ export function registerSeatHandlers(ctx: HandlerContext, joinedRoomIds: Set<str
     }
     player.connected = false;
     socket.leave(roomId);
-    broadcastRoom(io, room, 'roomUpdate');
+    publishRoomUpdate(io, room, 'roomUpdate');
   });
 
   // Handle disconnect. The seat stays (with all its pieces) so its owner can
@@ -162,14 +161,11 @@ export function registerSeatHandlers(ctx: HandlerContext, joinedRoomIds: Set<str
         continue;
       }
       if (room.gameStatus === 'resuming' && !anyoneConnected) {
-        // An abandoned resume lobby closes back to paused rather than
-        // sitting open with its lobby password.
-        transition(room, 'paused');
-        removeRoom(roomId);
-        clearResumeLobbyHash(roomId);
+        const error = transition(room, 'paused');
+        if (error) console.error(`Could not close empty resume lobby ${roomId}: ${error}`);
         continue;
       }
-      broadcastRoom(io, room, 'roomUpdate');
+      publishRoomUpdate(io, room, 'roomUpdate');
       if (room.gameStatus === 'resuming') broadcastPausedInfo(io, roomId);
     }
   });

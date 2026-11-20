@@ -3,7 +3,6 @@ import { PASSWORD_MAX } from 'common';
 import { getRoom, removeRoom } from '../../store';
 import { HandlerContext } from '../context';
 import {
-  clearResumeLobbyHash,
   hydrateRoom,
   pausedInfo,
   persistedMeta,
@@ -101,10 +100,12 @@ export function registerPersistedGameHandlers(
       socket.emit('error', { message: 'Only the host can close the lobby' });
       return;
     }
-    transition(room, 'paused');
-    io.to(room.id).emit('pausedGameInfo', pausedInfo(room.id, persistedMeta(room.id)!));
-    removeRoom(room.id);
-    clearResumeLobbyHash(room.id);
+    const error = transition(room, 'paused');
+    if (error) {
+      socket.emit('error', { message: error });
+      return;
+    }
+    broadcastPausedInfo(io, room.id);
   });
 
   // Cheap pre-check so the UI can validate a lobby password before a seat

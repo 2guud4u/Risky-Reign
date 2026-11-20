@@ -33,6 +33,7 @@
 | Quick Play | Server-side matchmaking: joins the fullest open lobby (waiting, default settings, no password), else creates a fresh room. |
 | Open room | A room with no password set — joinable by code alone and visible to Quick Play. |
 | Private room | A room whose host set a lobby password — joinable by code + password only; Quick Play skips it. |
+| Resume lobby | A reopened saved game whose original seats must be claimed before play continues. Closing it returns the game to the same pause without extending its current expiry. |
 | Customize Game | The pre-game configuration page entered from the waiting room. Two tabs: General Rules (points to win, turn structure, setup cities, turn timer) and Board (the map editor). The only place game rules can be changed. |
 | Board draft | The working layout and Docks in the Board tab of Customize Game. Hand edits and Marketplace maps stay in this browser until Save Board publishes them to the room. |
 | Game preset | A named, browser-local snapshot of the room’s applied rules and board, not the Board draft. Loading a preset applies its rules and board immediately. |
@@ -62,10 +63,12 @@
 | Term | Meaning |
 |------|---------|
 | Action | One gameplay command a client can send (buildSettlement, rollDice, …). Lives in `backend/src/actions/` as a socket-free `(room, player, payload) → { error?, effects?, broadcast? }` rule — the unit `dispatch` runs. |
-| Dispatch | The seam between transport and rules (`backend/src/dispatch.ts`): every socket event maps to one action entry; the adapter owns the prelude (room lookup, finished/eliminated/seat gates), runs the action, applies bonuses, broadcasts. Tests can call actions headless. |
+| Dispatch | The seam between transport and rules (`backend/src/dispatch.ts`): every gameplay socket event maps to one Action. The adapter owns the room, status and seat checks, then applies bonuses and requests a Room update on success. Tests can call Actions headless. |
 | Pending action | A deferred resolution a room holds between events (robber move, post-win robber move, steal, dev-card choice, 7-discards, battle). `common/rules/pending.ts` lists them and owns the single blocking table every action asks. |
 | Game effect | An I/O an action produces without performing it (`common/rules/effects.ts`): e.g. `robberFightResult`, `pausedInfo`. Returned by rules, performed by the dispatch adapter — keeps rules socket-free. |
-| Room registry | `backend/src/store.ts`: owns the private in-memory room map behind `getRoom`/`roomEntries`/`putRoom`/`removeRoom`; the only code that may create, evict, or hydrate rooms. |
+| Room update | A view of settled room state sent to each connected seat and spectator. Immediate timer resolutions are included in the same update; only the owner sees their own hand. |
+| Undo | Reversal of the acting player's most recent reversible Action in the current Build or Action phase. |
+| Room registry | The collection of live rooms; all live room registration and eviction goes through `backend/src/store.ts`. |
 | Board selectors | `ui/src/board/selectors.ts`: the UI's one read-model for "who can do what on the board" — actable/movable soldier sets, robber targets, knight spawn targets. Wraps `common`'s authoritative validators; never re-derives rules. |
 | Board actions | `ui/src/board/actions/`: the catalog producing `BubbleAction` descriptors for the Action bubbles — a gate decides which bubbles appear, `check` delegates to `common`'s validators (a shown bubble can still be greyed with the server's reason), `run` emits through the room-bound socket. Choice bubbles expand into per-option chips where the first eligible option wins. The bubbles themselves are pure renderers. |
 | Effect channel | `ui/src/effects.ts`: typed client-side bus (buildAnimation, openTrade, boardFit, tutorial hints) replacing ad-hoc `window.dispatchEvent` channels. |

@@ -123,16 +123,37 @@ export function createBoard(): Board {
   return generateStandardBoard(GAME_HEX_SIZE);
 }
 
-/** Create (and register) a new game room for the first player. */
-export function createGameRoom(roomId: string, firstPlayerName: string): GameRoom {
-  const room: GameRoom = {
-    id: roomId,
-    players: [],
+type MatchState = Pick<
+  GameRoom,
+  | 'board'
+  | 'turnState'
+  | 'winner'
+  | 'tradeOffers'
+  | 'battleState'
+  | 'devCardDeck'
+  | 'roll'
+  | 'robberMove'
+  | 'robberDefeatedBy'
+  | 'steal'
+  | 'devCardChoice'
+  | 'discards'
+  | 'wallGate'
+  | 'cannonShot'
+  | 'robberBag'
+  | 'bankSupply'
+  | 'bonuses'
+  | 'battlesWon'
+  | 'phaseTimerEndsAt'
+  | 'phaseTimerRemainingMs'
+>;
+
+function freshMatchState(playerOrder: string[]): MatchState {
+  return {
     board: createBoard(),
     turnState: {
       phase: 'SetUp',
-      player: firstPlayerName,
-      playerOrder: [firstPlayerName],
+      player: playerOrder[0] ?? 'X',
+      playerOrder,
       offset: 0,
       dicePlayerIndex: 0,
       placedSettlement: false,
@@ -144,19 +165,6 @@ export function createGameRoom(roomId: string, firstPlayerName: string): GameRoo
       shipSteps: {},
       undoLog: [],
     },
-    gameStatus: 'waiting',
-    pausedAt: null,
-    pointsToWin: DEFAULT_POINTS_TO_WIN,
-    cannonsEnabled: true,
-    wallsEnabled: true,
-    shipsEnabled: true,
-    turnMode: TURN_MODE_PRESETS.expanded,
-    setupCities: 0,
-    turnTimerMs: 0,
-    rulesLocked: false,
-    phaseTimerEndsAt: null,
-    phaseTimerRemainingMs: null,
-    chatLog: [],
     winner: null,
     tradeOffers: [],
     battleState: null,
@@ -173,6 +181,28 @@ export function createGameRoom(roomId: string, firstPlayerName: string): GameRoo
     bankSupply: freshBankSupply(),
     bonuses: emptyBonuses(),
     battlesWon: {},
+    phaseTimerEndsAt: null,
+    phaseTimerRemainingMs: null,
+  };
+}
+
+/** Create (and register) a new game room for the first player. */
+export function createGameRoom(roomId: string, firstPlayerName: string): GameRoom {
+  const room: GameRoom = {
+    ...freshMatchState([firstPlayerName]),
+    id: roomId,
+    players: [],
+    gameStatus: 'waiting',
+    pausedAt: null,
+    pointsToWin: DEFAULT_POINTS_TO_WIN,
+    cannonsEnabled: true,
+    wallsEnabled: true,
+    shipsEnabled: true,
+    turnMode: TURN_MODE_PRESETS.expanded,
+    setupCities: 0,
+    turnTimerMs: 0,
+    rulesLocked: false,
+    chatLog: [],
     lastActivityAt: Date.now(),
     spectators: [],
     passwordHash: null,
@@ -189,41 +219,9 @@ export function createGameRoom(roomId: string, firstPlayerName: string): GameRoo
  * game state so a new game starts clean.
  */
 export function resetRoom(room: GameRoom): void {
-  room.board = createBoard();
-  // A fresh draw for turn order each game — never join order.
+  // Keep the room and its settings; only the match and its hands start over.
   const playerOrder = shuffle(room.players.map((p) => p.name));
-  room.turnState = {
-    phase: 'SetUp',
-    player: playerOrder[0] ?? 'X',
-    playerOrder,
-    offset: 0,
-    dicePlayerIndex: 0,
-    placedSettlement: false,
-    placedRoad: false,
-    soldiersActedThisTurn: [],
-    soldiersCreatedThisTurn: [],
-    soldiersHealedThisTurn: [],
-    robberFoughtThisPhase: [],
-    shipSteps: {},
-    undoLog: [],
-  };
-  room.winner = null;
-  room.tradeOffers = [];
-  room.battleState = null;
-  room.devCardDeck = generateDevelopmentCardDeck();
-  room.roll = { die1: null, die2: null };
-  room.robberMove = null;
-  room.robberDefeatedBy = null;
-  room.steal = null;
-  room.devCardChoice = null;
-  room.discards = {};
-  room.wallGate = null;
-  room.robberBag = freshResourceCount(0);
-  room.bankSupply = freshBankSupply();
-  room.bonuses = emptyBonuses();
-  room.battlesWon = {};
-  room.phaseTimerEndsAt = null;
-  room.phaseTimerRemainingMs = null;
+  Object.assign(room, freshMatchState(playerOrder));
   room.lastActivityAt = Date.now();
   for (const p of room.players) {
     p.resources = freshResourceCount(STARTING_RESOURCES);

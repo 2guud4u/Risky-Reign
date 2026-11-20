@@ -1,13 +1,7 @@
 /**
- * Per-room timer machinery shared by the broadcast-funnel timers (phase,
- * wall gate, cannon-shot reveal). Handles are runtime-only, keyed by
- * `${kind}:${roomId}`, and each armed entry carries a caller-supplied
- * `token` — the caller's expire path uses it as a staleness guard; this
- * map only owns arming, clearing, and firing.
- *
- * Every timed room state is synced at the end of `broadcastRoom`, so a
- * timer is always armed/disarmed relative to the room state that just
- * went out.
+ * Per-room handles for phase, Wall gate and cannon-shot timers, keyed by
+ * `${kind}:${roomId}`. The caller's token identifies the state being timed;
+ * this map only owns arming, clearing and firing.
  */
 type Entry = { handle: NodeJS.Timeout; token: unknown };
 

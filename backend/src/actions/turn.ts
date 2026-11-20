@@ -5,44 +5,44 @@
  * pending 7-discards.
  */
 import {
-  addPrice,
-  CannonUpgradePrice,
-  canPlaceRobberOn,
-  CityPrice,
-  computePayouts,
   applyPayouts,
+  canPlaceRobberOn,
+  CANNON_UNDO,
+  computePayouts,
   eligibleVictims,
   pendingBlock,
   placeRobber,
   playersAdjacentToHex,
   RESOURCES,
-  RoadPrice,
   rollTotal,
-  SettlementPrice,
-  ShipPrice,
-  ShipSettlePrice,
-  moveCrewWithShip,
-  sailAllowance,
-  SoldierPrice,
+  SHIP_UNDO,
   stealCard,
-  WallPrice,
-  GameRoom,
-  Player,
-  type TurnState,
+  WALL_UNDO,
 } from 'common';
-import { advanceTurn } from '../turn';
+import type { Board, GameRoom, Player, UndoEntryByKind, UndoRules } from 'common';
 import type { ActionEntry } from '../dispatch';
+import { advanceTurn } from '../turn';
+import { BUILD_UNDO } from './build';
+import { SOLDIER_UNDO } from './soldier';
 
 const fail = (error: string) => ({ error });
 
-/** Remove a soldier id from the per-turn tracking arrays (used by undo). */
-function removeSoldierTracking(turnState: TurnState, soldierId: string): void {
-  turnState.soldiersCreatedThisTurn = turnState.soldiersCreatedThisTurn.filter(
-    (id) => id !== soldierId,
-  );
-  turnState.soldiersActedThisTurn = turnState.soldiersActedThisTurn.filter(
-    (id) => id !== soldierId,
-  );
+const undoRules: UndoRules = {
+  ...BUILD_UNDO,
+  ...SOLDIER_UNDO,
+  ...CANNON_UNDO,
+  ...WALL_UNDO,
+  ...SHIP_UNDO,
+};
+
+function reverseUndo<Kind extends keyof UndoEntryByKind>(
+  kind: Kind,
+  room: GameRoom,
+  board: Board,
+  player: Player,
+  entry: UndoEntryByKind[Kind],
+): void {
+  undoRules[kind].reverse(room, board, player, entry);
 }
 
 export const TURN_ACTIONS: Record<string, ActionEntry> = {
@@ -150,200 +150,14 @@ export const TURN_ACTIONS: Record<string, ActionEntry> = {
       const turnState = room.turnState;
       const entry = turnState.undoLog[turnState.undoLog.length - 1];
       if (!entry) return fail('Nothing to undo');
-      // Build-phase actions undo only during Build; action-phase actions only
-      // during Action. A mismatch means the acting player's turn has ended.
-      const isBuildEntry =
-        entry.kind === 'buildSettlement' ||
-        entry.kind === 'buildRoad' ||
-        entry.kind === 'upgradeCity' ||
-        entry.kind === 'upgradeRoadToWall' ||
-        entry.kind === 'buildShip' ||
-        entry.kind === 'convertShipToSettlement';
-      if (turnState.phase !== (isBuildEntry ? 'Build' : 'Action')) {
+      if (turnState.phase !== undoRules[entry.kind].phase) {
         return fail('Cannot undo after the turn has ended');
       }
       const actingPlayer = room.players.find((p) => p.name === turnState.player);
       if (!actingPlayer) return fail('Acting player not found');
 
-      // Pop the entry, then reverse its effects.
       turnState.undoLog.pop();
-      switch (entry.kind) {
-        case 'buildSettlement': {
-          if (entry.paid) actingPlayer.resources = addPrice(actingPlayer.resources, SettlementPrice);
-          delete board.settlements[entry.settlementId];
-          const vertex = board.vertices[entry.vertexId];
-          if (vertex && vertex.settlementId === entry.settlementId) vertex.settlementId = null;
-          delete board.soldiers[entry.soldierId];
-          removeSoldierTracking(turnState, entry.soldierId);
-          break;
-        }
-        case 'buildRoad': {
-          if (entry.usedFreeRoad) actingPlayer.freeRoadsLeft += 1;
-          else if (entry.paid) actingPlayer.resources = addPrice(actingPlayer.resources, RoadPrice);
-          delete board.roads[entry.roadId];
-          // Only the road goes; the edge (board topology) stays.
-          const edge = board.edges[entry.edgeId];
-          if (edge && edge.roadId === entry.roadId) edge.roadId = null;
-          break;
-        }
-        case 'upgradeCity': {
-          actingPlayer.resources = addPrice(actingPlayer.resources, CityPrice);
-          const settlement = board.settlements[entry.settlementId];
-          if (settlement) settlement.level = 'settlement';
-          delete board.soldiers[entry.soldierId];
-          removeSoldierTracking(turnState, entry.soldierId);
-          break;
-        }
-        case 'recruitSoldier': {
-          actingPlayer.resources = addPrice(actingPlayer.resources, SoldierPrice);
-          delete board.soldiers[entry.soldierId];
-          removeSoldierTracking(turnState, entry.soldierId);
-          break;
-        }
-        case 'moveSoldier': {
-          const soldier = board.soldiers[entry.soldierId];
-          if (soldier) soldier.vertexId = entry.originalVertexId;
-          // Refund the action so the soldier can move/attack again this phase.
-          turnState.soldiersActedThisTurn = turnState.soldiersActedThisTurn.filter(
-            (id) => id !== entry.soldierId,
-          );
-          break;
-        }
-        case 'captureSettlement': {
-          const settlement = board.settlements[entry.settlementId];
-          if (settlement) settlement.ownerId = entry.originalOwnerId;
-          // Restore the roads that transferred to the capturer.
-          for (const t of entry.roadTransfers ?? []) {
-            const road = board.roads[t.roadId];
-            if (road) road.ownerId = t.originalOwnerId;
-          }
-          // Refund the action so the capturing soldier can act again this phase.
-          turnState.soldiersActedThisTurn = turnState.soldiersActedThisTurn.filter(
-            (x) => x !== entry.soldierId,
-          );
-          break;
-        }
-        case 'upgradeCannon': {
-          actingPlayer.resources = addPrice(actingPlayer.resources, CannonUpgradePrice);
-          const soldier = board.soldiers[entry.soldierId];
-          if (soldier) {
-            soldier.type = 'infantry';
-            soldier.stationed = entry.wasStationed;
-          }
-          turnState.soldiersActedThisTurn = turnState.soldiersActedThisTurn.filter(
-            (id) => id !== entry.soldierId,
-          );
-          break;
-        }
-        case 'downgradeCannon': {
-          const soldier = board.soldiers[entry.soldierId];
-          if (soldier) {
-            soldier.type = 'cannon';
-            soldier.stationed = entry.wasStationed;
-          }
-          turnState.soldiersActedThisTurn = turnState.soldiersActedThisTurn.filter(
-            (id) => id !== entry.soldierId,
-          );
-          break;
-        }
-        case 'stationCannon':
-        case 'unstationCannon': {
-          const soldier = board.soldiers[entry.soldierId];
-          if (soldier) soldier.stationed = entry.kind === 'unstationCannon';
-          turnState.soldiersActedThisTurn = turnState.soldiersActedThisTurn.filter(
-            (id) => id !== entry.soldierId,
-          );
-          break;
-        }
-        case 'upgradeRoadToWall': {
-          actingPlayer.resources = addPrice(actingPlayer.resources, WallPrice);
-          const road = board.roads[entry.roadId];
-          if (road) road.isWall = false;
-          break;
-        }
-        case 'wallGateCross': {
-          const soldier = board.soldiers[entry.soldierId];
-          if (soldier) {
-            soldier.vertexId = entry.originalVertexId;
-            soldier.stationed = entry.wasStationed;
-          }
-          turnState.soldiersActedThisTurn = turnState.soldiersActedThisTurn.filter(
-            (id) => id !== entry.soldierId,
-          );
-          break;
-        }
-        case 'buildShip': {
-          actingPlayer.resources = addPrice(actingPlayer.resources, ShipPrice);
-          delete board.ships[entry.shipId];
-          break;
-        }
-        case 'moveShip': {
-          const ship = board.ships[entry.shipId];
-          if (ship) {
-            ship.vertexId = entry.originalVertexId;
-            ship.ownerId = entry.originalOwnerId;
-            // Only troops still aboard sail back; anyone who left the ship
-            // since (e.g. repositioned after a battle) stays where they are.
-            moveCrewWithShip(board, entry.shipId);
-            // Refund the spent step (clamped to this phase's allowance, which
-            // includes The Admiral's bonus while they still own the ship).
-            turnState.shipSteps[entry.shipId] = Math.min(
-              sailAllowance(room, room.roll, ship),
-              (turnState.shipSteps[entry.shipId] ?? 0) + 1,
-            );
-          }
-          break;
-        }
-        case 'embarkSoldier': {
-          const soldier = board.soldiers[entry.soldierId];
-          if (soldier) {
-            soldier.aboardShipId = null;
-            soldier.stationed = entry.wasStationed;
-          }
-          const ship = board.ships[entry.shipId];
-          if (ship) ship.ownerId = entry.originalOwnerId;
-          turnState.soldiersActedThisTurn = turnState.soldiersActedThisTurn.filter(
-            (id) => id !== entry.soldierId,
-          );
-          break;
-        }
-        case 'disembarkSoldier': {
-          const soldier = board.soldiers[entry.soldierId];
-          if (soldier) soldier.aboardShipId = entry.shipId;
-          // The soldier's vertex is wherever the ship sits now — undoing a
-          // disembark re-boards it onto the ship's current vertex.
-          const ship = board.ships[entry.shipId];
-          if (soldier && ship) soldier.vertexId = ship.vertexId;
-          turnState.soldiersActedThisTurn = turnState.soldiersActedThisTurn.filter(
-            (id) => id !== entry.soldierId,
-          );
-          break;
-        }
-        case 'convertShipToSettlement': {
-          actingPlayer.resources = addPrice(actingPlayer.resources, ShipSettlePrice);
-          delete board.settlements[entry.settlementId];
-          const vertex = board.vertices[entry.vertexId];
-          if (vertex && vertex.settlementId === entry.settlementId) vertex.settlementId = null;
-          // The ship returns to where it stood, its troops re-embarked
-          // (stationed cannons re-stationed).
-          const shipVertexId = entry.shipVertexId ?? entry.vertexId;
-          board.ships[entry.shipId] = {
-            id: entry.shipId,
-            vertexId: shipVertexId,
-            ownerId: actingPlayer.name,
-          };
-          const stationed = new Set(entry.stationedTroopIds ?? []);
-          for (const id of entry.troopIds) {
-            const troop = board.soldiers[id];
-            if (troop) {
-              troop.vertexId = shipVertexId;
-              troop.aboardShipId = entry.shipId;
-              troop.stationed = stationed.has(id);
-            }
-          }
-          break;
-        }
-      }
+      reverseUndo(entry.kind, room, board, actingPlayer, entry);
     },
   },
 
