@@ -126,6 +126,8 @@ export interface CannonShotVictim {
   soldierId: string;
   ownerName: string;
   type: 'infantry' | 'cannon';
+  /** Opening state for the reveal; absent only on older persisted shots. */
+  atFire?: { injured: boolean; stationed: boolean };
   /** The victim's die — null until its owner clicks it (or the server rolls). */
   roll: number | null;
   /** Filled when every die is in: the victim's fate against the cannon's roll. */

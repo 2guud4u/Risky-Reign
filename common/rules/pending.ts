@@ -35,8 +35,13 @@ export interface PendingAction {
   player: string;
 }
 
+type PendingFields = Pick<
+  GameRoom,
+  'battleState' | 'robberDefeatedBy' | 'robberMove' | 'steal' | 'devCardChoice' | 'discards' | 'wallGate'
+>;
+
 /** Every outstanding resolution in the room, across all players. */
-export function pendingActions(room: GameRoom): PendingAction[] {
+export function pendingActions(room: PendingFields): PendingAction[] {
   const out: PendingAction[] = [];
   if (room.battleState) {
     // Both sides have work in a battle; the attacker drives it.
@@ -73,10 +78,12 @@ export function pendingFor(room: GameRoom, playerName: string): PendingAction[] 
  * The knight's robber branch clears devCardChoice into robberMove; 'spawn'
  * keeps the choice and sets `spawn: true` until knightSpawnSoldier resolves.
  */
-export function knightSpawnPending(room: GameRoom, playerName: string): boolean {
+export function knightSpawnPending(room: Pick<GameRoom, 'devCardChoice'>, playerName: string): boolean {
   const c = room.devCardChoice;
   return !!c && c.card === 'knight' && !!c.spawn && c.player === playerName;
 }
+
+type BoardBusyFields = Pick<GameRoom, 'battleState' | 'wallGate' | 'cannonShot'>;
 
 /**
  * The board freeze (GLOSSARY "Wall gate"): while a battle or an open wall
@@ -85,7 +92,7 @@ export function knightSpawnPending(room: GameRoom, playerName: string): boolean 
  * building pieces. Only the battle's and gate's own actions resolve it.
  * Returns the user-facing error, or null when the board is free.
  */
-export function boardBusy(room: GameRoom): string | null {
+export function boardBusy(room: BoardBusyFields): string | null {
   if (room.battleState) return 'A battle is in progress';
   if (room.wallGate && room.wallGate.roll === null) return 'A wall crossing is in progress';
   // A wall breach is on the table from fire to the end of its reveal —
@@ -117,7 +124,10 @@ export function boardBusy(room: GameRoom): string | null {
  *   gate) or a robberDefeatedBy owed by the acting player.
  */
 export function pendingBlock(
-  room: GameRoom,
+  room: BoardBusyFields & Pick<
+    GameRoom,
+    'robberMove' | 'steal' | 'discards' | 'devCardChoice' | 'turnState' | 'robberDefeatedBy'
+  >,
   playerName: string,
   action:
     | 'rollDice'

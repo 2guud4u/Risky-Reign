@@ -1,8 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { PublicGameRoom, PublicPlayer, SoldierBattleState, canRollSoldier, resolveBattleOutcome } from 'common';
+import React, { useEffect, useState } from 'react';
+import { BattleState, Board, PublicGameRoom, PublicPlayer, SoldierBattleState, canRollSoldier, resolveBattleOutcome } from 'common';
 import { useGameState } from '../contexts/GameContext';
 import { useSocket } from '../contexts/SocketContext';
-import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
+import { motion, AnimatePresence, useIsPresent } from 'motion/react';
 import MiniView from '../components/MiniView';
 import GameIcon from '../components/ui/GameIcon';
 import { playerColorMap } from '../utils/soldierPlacement';
@@ -10,11 +10,12 @@ import { useBattleReposition } from '../hooks/useBattleReposition';
 import {
   clashLineSpread,
   computeDiceMatchup,
-  computeFights,
+  computeRoundReplay,
   computeWaitingLines,
   FALLBACK_OWNER_COLOR,
   layoutSide,
 } from '../utils/battleModal';
+import { useCombatReducedMotion, useCombatReplay } from '../utils/combatReplay';
 import { BattleArmies } from '../components/battle/BattleArmies';
 import { BattleOutcomePanel } from '../components/battle/BattleOutcomePanel';
 import { BattleStepper } from '../components/battle/BattleStepper';
@@ -24,7 +25,6 @@ import { MapFightLayer } from '../components/battle/FightStage';
 import { RepositionOverlay } from '../components/battle/RepositionOverlay';
 import { RollingPrompt } from '../components/battle/RollingPrompt';
 import { BATTLE_MINI_MIN_VIEW_SIZE } from '../components/battle/constants';
-import { ROW_H } from '../constants';
 
 /** A player name with their color dot, for the battle header. */
 const SideName: React.FC<{ name: string; color?: string; you: boolean; align?: 'left' | 'right' }> = ({
@@ -55,13 +55,14 @@ const SideName: React.FC<{ name: string; color?: string; you: boolean; align?: '
 const BattleModalInner: React.FC<{
   gameRoom: PublicGameRoom;
   currentPlayer: PublicPlayer | null;
-}> = ({ gameRoom, currentPlayer }) => {
-  const reduce = useReducedMotion();
+  battle: BattleState;
+  board: Board;
+}> = ({ gameRoom, currentPlayer, battle, board }) => {
+  const reduce = useCombatReducedMotion();
+  const isPresent = useIsPresent();
   const { rollBattleDie, continueBattle, endBattle, exitBattle, repositionSoldier, finishRepositioning, moveRobberAfterWin } =
     useSocket();
 
-  const battle = gameRoom.battleState ?? null;
-  const board = gameRoom.board ?? null;
   // The troop whose roll is in flight (clicked, awaiting the result) —
   // gives instant feedback so the click doesn't feel dead.
   const [rollingSoldierId, setRollingSoldierId] = useState<string | null>(null);
@@ -77,7 +78,7 @@ const BattleModalInner: React.FC<{
   // Clear the pending-roll marker once the result arrives (the troop has a
   // rollNum) or the phase is no longer 'rolling' — the '…' must not linger.
   useEffect(() => {
-    if (!battle || battle.phase !== 'rolling') {
+    if (battle.phase !== 'rolling') {
       setRollingSoldierId(null);
       return;
     }
@@ -86,24 +87,9 @@ const BattleModalInner: React.FC<{
       .find((x) => x.soldier.id === rollingSoldierId);
     if (!s || s.rollNum !== null) setRollingSoldierId(null);
   }, [battle, rollingSoldierId]);
-  // The fight replay: once a round resolves, the pairs' choreography plays
-  // over the arena (poses from art/battle/). Each round plays exactly once —
-  // played rounds (this battle instance + round) are remembered so a
-  // re-render, a phase hop or a modal remount never replays the same beat.
   const colors = playerColorMap(gameRoom);
-  const attackerSide = battle?.states[battle.attacker] ?? { soldiers: [] };
-  const defenderSide =
-    battle?.defender && battle.states[battle.defender] ? battle.states[battle.defender] : { soldiers: [] };
-  const fights = battle ? computeFights(battle, attackerSide.soldiers, defenderSide.soldiers, colors) : [];
-  const roundKey = battle ? `${battle.vertexId}|${battle.attacker}|${battle.round}` : '';
-  const [replay, setReplay] = useState<{ key: string; playing: boolean } | null>(null);
-  useEffect(() => {
-    if (!battle || battle.phase === 'rolling' || fights.length === 0 || reduce) return;
-    setReplay((r) => (r?.key === roundKey ? r : { key: roundKey, playing: true }));
-  }, [battle, roundKey, fights.length, reduce]);
-
-  if (!battle || !board) return null;
-
+  const attackerSoldiers = battle.states[battle.attacker]?.soldiers ?? [];
+  const defenderSoldiers = battle.states[battle.defender]?.soldiers ?? [];
   const vertex = board.vertices[battle.vertexId];
   const center = vertex ? vertex.position : { x: 0, y: 0 };
   const me = currentPlayer?.name;
@@ -127,34 +113,28 @@ const BattleModalInner: React.FC<{
 
   // A side is "still in the fight" only while it has a living, uninjured troop
   // (injured troops are out of the fight, Rule 28).
-  const defenderAlive = defenderSide.soldiers.some((s) => !s.dead && !s.injured);
-  const attackerAlive = attackerSide.soldiers.some((s) => !s.dead && !s.injured);
+  const defenderAlive = defenderSoldiers.some((s) => !s.dead && !s.injured);
+  const attackerAlive = attackerSoldiers.some((s) => !s.dead && !s.injured);
 
   const outcome = phase === 'repositioning' || phase === 'finished' ? resolveBattleOutcome(battle) : null;
 
-  const showReplay = !!replay?.playing && replay.key === roundKey && fights.length > 0;
-
   // During 'betweenRounds' this round's casualties are hidden (pending), so
   // every troop that rolled is still on the clash line.
-  const attackerSlots = layoutSide(center, attackerSide.soldiers, true, phase, false);
-  const defenderSlots = layoutSide(center, defenderSide.soldiers, false, phase, !!battle.injuredFight);
+  const attackerSlots = layoutSide(center, attackerSoldiers, true, phase, false);
+  const defenderSlots = layoutSide(center, defenderSoldiers, false, phase, !!battle.injuredFight);
   const troopSpread = clashLineSpread(battle, phase);
 
-  // Anchor each fight on the clash-line row where its attacker stood, and
-  // hide the paired troops in the armies view while the replay runs (the
-  // layer redraws them at their lineup spot, then walking in).
-  const fightingIds = new Set(fights.flatMap((f) => [f.attacker.id, f.defender.id].filter(Boolean) as string[]));
-  if (showReplay) {
-    fights.forEach((f, i) => {
-      const slot = attackerSlots.find((s) => s.s.soldier.id === f.attacker.id)
-        ?? defenderSlots.find((s) => s.s.soldier.id === f.defender.id);
-      f.rowY = slot?.y ?? center.y + (i - (fights.length - 1) / 2) * ROW_H;
-    });
-  }
-  const hiddenIds = showReplay ? fightingIds : undefined;
+  // The round number is scoped to the mounted battle. Freeze the arena scene
+  // once, and release it immediately on retreat, exit, or reduced motion.
+  const roundKey = phase === 'rolling' ? null : battle.round;
+  const replay = useCombatReplay(
+    roundKey,
+    isPresent && !reduce && !!vertex && (phase !== 'repositioning' || !!battle.robberFight),
+    () => computeRoundReplay(battle, attackerSlots, defenderSlots, center, colors)
+  );
 
   const waitingLines = computeWaitingLines(battle, phase);
-  const matchup = computeDiceMatchup(battle, attackerSide.soldiers, defenderSide.soldiers, phase);
+  const matchup = computeDiceMatchup(battle, attackerSoldiers, defenderSoldiers, phase);
 
   // Retreat bookkeeping for the progress bar and the "2/3 moved" meter.
   const { moverName, myStagedCount, selectedTroop, validTargets, stagedTroops, placedTroops } = reposition;
@@ -229,19 +209,17 @@ const BattleModalInner: React.FC<{
                     rollingSoldierId={rollingSoldierId}
                     colors={colors}
                     onRoll={handleRoll}
-                    hiddenIds={hiddenIds}
+                    hiddenIds={replay?.input.hiddenIds}
                   />
                 )}
-                {/* The resolved round's choreography replay: drawn inside the
-                    mini-map on the clash line itself (the paired troops hide
-                    above and replay at their lineup spot, then converge),
-                    then dismissed so the armies show the post-battle state. */}
-                {showReplay && phase !== 'repositioning' && (
+                {/* Draw the opening lineup over the mini-map, then hand the
+                    arena back to the armies or repositioning view. */}
+                {replay && (
                   <MapFightLayer
-                    key={replay!.key}
-                    fights={fights}
-                    x={center.x}
-                    onDone={() => setReplay({ key: replay!.key, playing: false })}
+                    key={roundKey}
+                    fights={replay.input.fights}
+                    x={replay.input.x}
+                    onDone={replay.onDone}
                   />
                 )}
               </MiniView>
@@ -285,23 +263,20 @@ const BattleModalInner: React.FC<{
   );
 };
 
-/**
- * Presence wrapper: keeps the last live battle so the exiting modal still has
- * data to render — AnimatePresence replays the removed child for the exit
- * spring, and the inner component reads state from props (never context) so
- * it can paint that final frame.
- */
+/** AnimatePresence retains the last rendered battle for its exit frame. */
 const BattleModal: React.FC = () => {
   const { gameRoom, currentPlayer } = useGameState();
-  const last = useRef<{ gameRoom: PublicGameRoom; currentPlayer: PublicPlayer | null } | null>(null);
-  if (gameRoom?.battleState && gameRoom.board) {
-    last.current = { gameRoom, currentPlayer };
-  }
-  const open = !!(gameRoom?.battleState && gameRoom.board);
-  const shown = last.current;
   return (
     <AnimatePresence>
-      {open && shown && <BattleModalInner gameRoom={shown.gameRoom} currentPlayer={shown.currentPlayer} />}
+      {gameRoom?.battleState && gameRoom.board && (
+        <BattleModalInner
+          key={gameRoom.id}
+          gameRoom={gameRoom}
+          currentPlayer={currentPlayer}
+          battle={gameRoom.battleState}
+          board={gameRoom.board}
+        />
+      )}
     </AnimatePresence>
   );
 };

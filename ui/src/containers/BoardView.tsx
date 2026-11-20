@@ -7,7 +7,7 @@ import { useOnEffect } from '../effects';
 import { SoldierBadges } from '../components/SoldierBadges';
 import { BoardSoldiers } from '../components/board/BoardSoldiers';
 import { playerColorMap } from '../utils/soldierPlacement';
-import { actableSoldierIds, knightSpawnTargets, movableSoldierIds, robberPlacementTargets, robberTargets, sailPaths } from '../board/selectors';
+import { actableSoldierIds, knightSpawnTargets, sailPaths } from '../board/selectors';
 import { mouseToSvgPoint, nearestWithin } from '../utils/boardInteraction';
 import { HexLayer } from '../components/board/HexLayer';
 import { EdgeLayer, VertexLayer } from '../components/board/PieceLayers';
@@ -20,8 +20,7 @@ import { DragOverlays } from '../components/board/DragOverlays';
 import { SpawnTargetLayer } from '../components/board/SpawnTargetLayer';
 import { PointerFinger } from '../components/board/PointerFinger';
 import { useSetupCoach } from '../hooks/useSetupCoach';
-import { useBoardViewport } from '../hooks/useBoardViewport';
-import { useBoardDrag } from '../hooks/useBoardDrag';
+import { useBoardGestures } from '../hooks/useBoardGestures';
 import {
   BOARD_MAX_SCALE,
   BOARD_MIN_SCALE,
@@ -29,11 +28,10 @@ import {
   BOARD_VIEWBOX_MARGIN,
   PROJ_SIZE,
   ROBBER_Y_OFFSET_FRACTION,
-  SAIL_CLICK_DRIFT_PX,
   SAIL_FIT_PADDING,
   SELECT_FOCUS_ZOOM,
 } from '../constants';
-import { BoardViewProps } from '../types/board';
+import type { BoardPendingActions } from './game/pendingPresentation';
 import {
   countSoldiersByVertexAndOwner,
   groupPortVertices,
@@ -55,11 +53,11 @@ import { C } from '../theme';
  * phase, panning (drag empty space) and zooming (wheel / double-click).
  * Escape clears the selection and cancels any in-progress drag.
  */
-const BoardView: React.FC<BoardViewProps> = ({ hexSize }) => {
+const BoardView: React.FC<{ hexSize: number; pending?: BoardPendingActions }> = ({ hexSize, pending }) => {
   const { gameRoom, currentPlayer } = useGameState();
   const { selectedObject, selectedSoldierIds, sailingShipId } = useSelection();
   const { setSelectedObject, setSelectedSoldierIds } = useGameActions();
-  const { moveSoldier, moveRobber, moveRobberAfterWin, moveShip } = useSocket();
+  const { moveShip } = useSocket();
 
   const [hoveredVertexId, setHoveredVertexId] = useState<string | null>(null);
   const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
@@ -71,9 +69,11 @@ const BoardView: React.FC<BoardViewProps> = ({ hexSize }) => {
   // scale with panel resizes (clamped to BOARD_MIN/MAX_SCALE).
   const containerRef = useRef<HTMLDivElement>(null);
   const [containerSize, setContainerSize] = useState<{ w: number; h: number } | null>(null);
+  const board = gameRoom?.board ?? null;
+  const hasBoard = board !== null;
 
   useEffect(() => {
-    const el = containerRef.current;
+    const el = hasBoard ? containerRef.current : null;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) {
@@ -82,9 +82,8 @@ const BoardView: React.FC<BoardViewProps> = ({ hexSize }) => {
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [hasBoard]);
 
-  const board = gameRoom?.board ?? null;
   // The current roll total (both dice rolled) — used to light up the hexes
   // whose token matches, so players can see which tiles produced.
   const roll = gameRoom?.roll;
@@ -107,10 +106,6 @@ const BoardView: React.FC<BoardViewProps> = ({ hexSize }) => {
   // Soldiers grouped by vertex, then by owner (for count badges).
   const soldierGroups = useMemo(() => countSoldiersByVertexAndOwner(board), [board]);
 
-  // Shared drag flag: the viewport touch layer suppresses pan/pinch while a
-  // piece drag is live (must be declared before useBoardViewport).
-  const dragActiveRef = useRef(false);
-
   // Pan/zoom over the board's coordinate space (viewBox-based).
   const span = (BOARD_RADIUS * 2 + 1) * Math.sqrt(3);
   // The margin leaves room past the hex ring so the trade ports (which sit in
@@ -119,38 +114,19 @@ const BoardView: React.FC<BoardViewProps> = ({ hexSize }) => {
   // In-game the map fills its container (no letterboxing); the waiting-room
   // preview stays a fixed square.
   const isPlaying = gameRoom?.gameStatus === 'playing';
-  const viewport = useBoardViewport(svgRef, baseSize, isPlaying ? containerSize : null, dragActiveRef);
-
-  // Drag state machine: soldier drags between adjacent vertices, the pending
-  // robber move, Escape cancellation and drop resolution.
   const {
-    drag,
-    robberDrag,
-    mousePos,
-    settle,
-    clearSettle,
-    robberPending,
-    winPending,
-    canDragSoldier,
-    startDrag,
-    startDragSoldier,
-    startRobberDrag,
-    startWinDrag,
-    handlePointerMove,
-    handlePointerUp,
-    cancelDrag,
-  } = useBoardDrag({
-    board,
-    base,
-    gameRoom,
-    currentPlayer,
-    svgRef,
-    setSelectedObject,
-    moveSoldier,
-    moveRobber,
-    moveRobberAfterWin,
-    dragActiveRef,
-  });
+    viewport,
+    onPointerDown,
+    onPointerLeave,
+    onClickCapture,
+    onSoldierPress,
+    onRobberPress,
+    canDragBadge,
+    draggableSoldierIds,
+    robberTargetIds,
+    selectRobberTarget,
+    dragFeedback,
+  } = useBoardGestures(svgRef, baseSize, isPlaying ? containerSize : null, base, pending?.robberMove ?? null);
 
   const { focusOn, restoreView, fitView, zoomToFit, forgetView } = viewport;
 
@@ -219,30 +195,23 @@ const BoardView: React.FC<BoardViewProps> = ({ hexSize }) => {
     [base, sailTargetPaths]
   );
 
-  // Mouse (and only mouse) reports the pointer; touch taps carry no hover.
-  const lastPointerTypeRef = useRef<string>('mouse');
-  const boardDownRef = useRef<{ x: number; y: number } | null>(null);
+  // Touch selects a sail ring directly; only mouse/pen clicks snap to a ring.
+  const lastPointerTypeRef = useRef('mouse');
   const handleBoardPointerDown = useCallback((e: React.PointerEvent) => {
-    lastPointerTypeRef.current = e.pointerType;
-    boardDownRef.current = { x: e.clientX, y: e.clientY };
-  }, []);
-  const handleBoardPointerMove = useCallback(
-    (e: React.PointerEvent) => {
-      handlePointerMove(e);
-      if (sailingShipId) {
-        const id = nearestSailTarget(mouseToSvgPoint(e, svgRef.current));
-        if (id !== sailHoverId) setSailHoverId(id);
-      }
-    },
-    [handlePointerMove, sailingShipId, nearestSailTarget, sailHoverId]
-  );
+    if (e.isPrimary !== false) lastPointerTypeRef.current = e.pointerType;
+    onPointerDown(e);
+  }, [onPointerDown]);
+  const handleBoardPointerMove = useCallback((e: React.PointerEvent) => {
+    if (sailingShipId && e.pointerType !== 'touch') {
+      const id = nearestSailTarget(mouseToSvgPoint(e, svgRef.current));
+      setSailHoverId(id);
+    }
+  }, [sailingShipId, nearestSailTarget]);
   // Any board click commits the previewed sail — except pan-drags (drift)
   // and touch taps away from a ring (they may be abandoned pans).
   const handleBoardClick = useCallback(
     (e: React.MouseEvent) => {
       if (!sailingShipId || lastPointerTypeRef.current === 'touch') return;
-      const down = boardDownRef.current;
-      if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > SAIL_CLICK_DRIFT_PX) return;
       commitSail(nearestSailTarget(mouseToSvgPoint(e, svgRef.current)));
     },
     [sailingShipId, nearestSailTarget, commitSail]
@@ -335,13 +304,6 @@ const BoardView: React.FC<BoardViewProps> = ({ hexSize }) => {
     () => new Set(actableSoldierIds(gameRoom, currentPlayer?.name)),
     [gameRoom, currentPlayer?.name]
   );
-  // Sprites the touch layer may treat as drag handles — the movable gate
-  // `isSoldierDraggable` applies (own Action phase, movable this turn: not
-  // freshly healed, not a stationed cannon). Anything else pans on touch.
-  const draggableSoldierIds = useMemo(
-    () => new Set(movableSoldierIds(gameRoom, currentPlayer?.name)),
-    [gameRoom, currentPlayer?.name]
-  );
   const pickedSoldierIds = useMemo(() => new Set(selectedSoldierIds), [selectedSoldierIds]);
   const togglePickedSoldier = useCallback(
     (soldierId: string) =>
@@ -392,32 +354,9 @@ const BoardView: React.FC<BoardViewProps> = ({ hexSize }) => {
     const robberHex = board && Object.values(board.hexes).find((h) => h.robber);
     if (robberHex) setSelectedObject({ type: 'robber', id: robberHex.id });
   }, [board, setSelectedObject]);
-  // Clicking a highlighted hex while a robber move is pending places it there.
-  const onHexClick = useCallback(
-    (hexId: string) => {
-      if (winPending) moveRobberAfterWin(hexId);
-      else if (robberPending) moveRobber(hexId);
-      setSelectedObject(null);
-    },
-    [winPending, robberPending, moveRobber, moveRobberAfterWin, setSelectedObject]
-  );
-  // The hexes the robber may land on right now: adjacent non-desert hexes
-  // after a won fight, or any non-desert empty hex for a pending 7/knight
-  // placement. Highlighted while the move is pending.
-  const robberTargetIds = useMemo(() => {
-    if (!board) return new Set<string>();
-    const from = gameRoom?.robberDefeatedBy?.fromHexId;
-    if (winPending && from) return new Set(robberTargets(board, from));
-    if (robberPending) return new Set(robberPlacementTargets(board));
-    return new Set<string>();
-  }, [board, gameRoom?.robberDefeatedBy?.fromHexId, winPending, robberPending]);
-
-  // Knight spawn: while my played Knight waits for its soldier, every vertex
-  // where I already have a soldier is a target (same rule as the server's
-  // `canKnightSpawnAt`).
-  const choice = gameRoom?.devCardChoice;
-  const spawnPending =
-    choice?.card === 'knight' && !!choice.spawn && choice.player === currentPlayer?.name;
+  // Presentation assigns the Knight handoff to the board; selectors own
+  // which vertices are legal targets.
+  const spawnPending = !!pending?.knightSpawn;
   const spawnTargets = useMemo(() => {
     if (!board || !spawnPending || !currentPlayer) return [];
     return knightSpawnTargets(board, currentPlayer.name).map((id) => ({
@@ -481,26 +420,21 @@ const BoardView: React.FC<BoardViewProps> = ({ hexSize }) => {
           onDragStart={(e) => e.preventDefault()}
           onPointerDown={handleBoardPointerDown}
           onPointerMove={handleBoardPointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={cancelDrag}
-          onPointerLeave={cancelDrag}
+          onPointerLeave={onPointerLeave}
+          onClickCapture={onClickCapture}
           onClick={handleBoardClick}
           onContextMenu={handleBoardContextMenu}
-          onMouseDown={viewport.onMouseDown}
           onDoubleClick={viewport.onDoubleClick}
         >
           {/* Hex tiles layer (robber clickable; targets clickable while a
               robber move is pending) */}
           <HexLayer
             hexes={hexes}
-            robberPending={robberPending}
-            winPending={winPending}
             robberTargetIds={robberTargetIds}
             rollTotal={rollTotal}
-            onRobberPointerDown={startRobberDrag}
-            onWinRobberPointerDown={startWinDrag}
+            onRobberPointerDown={onRobberPress}
             onRobberClick={onRobberClick}
-            onHexClick={onHexClick}
+            onHexClick={selectRobberTarget}
             onRobberHover={onRobberHover}
           />
 
@@ -584,26 +518,22 @@ const BoardView: React.FC<BoardViewProps> = ({ hexSize }) => {
               draggableSoldierIds={draggableSoldierIds}
               pickedSoldierIds={pickedSoldierIds}
               onSoldierClick={togglePickedSoldier}
-              onSoldierDragStart={startDragSoldier}
+              onSoldierDragStart={onSoldierPress}
             />
           ) : (
             <SoldierBadges
               soldierGroups={soldierGroups}
               vertices={board.vertices}
               colorOf={colorOf}
-              canDragSoldier={canDragSoldier}
-              onDragStart={startDrag}
+              canDragSoldier={canDragBadge}
+              onDragStart={onSoldierPress}
               onSelect={handleSoldierSelect}
             />
           )}
 
           {/* Drag feedback: drop-target rings and the cursor-following ghost */}
           <DragOverlays
-            drag={drag}
-            robberDrag={robberDrag}
-            mousePos={mousePos}
-            settle={settle}
-            onSettleDone={clearSettle}
+            {...dragFeedback}
             vertices={board.vertices}
             colorOf={colorOf}
           />
@@ -612,7 +542,7 @@ const BoardView: React.FC<BoardViewProps> = ({ hexSize }) => {
           {spawnTargets.length > 0 && <SpawnTargetLayer targets={spawnTargets} onSelect={handleVertexClick} />}
 
           {/* "Move me" hint over the robber while it's my move (hidden mid-drag). */}
-          {(robberPending || winPending) && !robberDrag && robberHex && (
+          {robberTargetIds && !dragFeedback.robberDrag && robberHex && (
             <PointerFinger
               at={{ x: robberHex.position.x, y: robberHex.position.y - PROJ_SIZE * ROBBER_Y_OFFSET_FRACTION }}
             />

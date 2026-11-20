@@ -43,9 +43,9 @@ const PORT_TYPES: Record<string, true> = {
 };
 
 /**
- * Coerce the wire payload into DockSpec[] or undefined. Invalid entries are
- * dropped (a bad dock never blocks a board save); an entirely malformed
- * payload falls back to a random coast.
+ * Coerce the wire payload into DockSpec[] or undefined. An explicit empty
+ * array leaves the coast bare; omission or an entirely malformed payload
+ * still rerolls. Invalid entries never block a board save.
  */
 function sanitizeDocks(input: unknown): DockSpec[] | undefined {
   if (!Array.isArray(input)) return undefined;
@@ -59,7 +59,7 @@ function sanitizeDocks(input: unknown): DockSpec[] | undefined {
     if (indices.length === 0) continue;
     out.push({ port: port as DockSpec['port'], coast: indices });
   }
-  return out.length > 0 ? out : undefined;
+  return out.length > 0 || input.length === 0 ? out : undefined;
 }
 
 /**

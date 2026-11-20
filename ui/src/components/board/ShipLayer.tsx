@@ -35,7 +35,7 @@ const ShipPiece: React.FC<{
   return (
     <g
       style={{ cursor: 'pointer' }}
-      onMouseDown={(e) => e.stopPropagation()}
+      role="button"
       onClick={(e) => {
         e.stopPropagation();
         onClick(ship.id);

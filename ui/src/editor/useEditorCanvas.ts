@@ -1,4 +1,4 @@
-import React, { useRef, useState, useCallback, useEffect, useMemo } from 'react';
+import React, { useRef, useState, useCallback, useEffect, useLayoutEffect, useMemo } from 'react';
 import { Terrain, cubeToPixel, DockSpec, GAME_HEX_SIZE } from 'common';
 import { PORT_DOCK_SIZE, PORT_OFFSET } from '../constants';
 import { BoardEditorCanvasProps, CanvasDragKind, CanvasDragState } from './types';
@@ -18,6 +18,7 @@ import { coordKey, dockSpanVertices, eventToBoardPoint, isClientPointInside, pix
 const DOCK_SIZE = (PORT_DOCK_SIZE * HEX_SIZE) / GAME_HEX_SIZE;
 const DOCK_MARKER_R = DOCK_SIZE * 1.4; // port medallion is ~1.2x size
 const DOCK_GRIP_R = DOCK_SIZE * 0.9;
+const VIEW_ORIGIN = { x: 0, y: 0 };
 
 /** Marker position = the span anchor pushed radially outward by the offset. */
 function dockMarkerPos(vertices: { x: number; y: number }[]): { x: number; y: number } | null {
@@ -35,6 +36,7 @@ function dockMarkerPos(vertices: { x: number; y: number }[]): { x: number; y: nu
  * returned handlers and refs to the canvas root / `<svg>` / trash overlay.
  */
 export function useEditorCanvas({
+  roomBoardRevision,
   map,
   selectedTerrain,
   onSelect,
@@ -52,13 +54,13 @@ export function useEditorCanvas({
   onMoveDock,
   onStretchDock,
   docksMode,
-  selectedDock: _selectedDock, // render-only prop; selection lives in BoardEditor
+  selectedDock: _selectedDock, // render-only prop; useEditorMap owns selection
   onSelectDock,
   onAddDock,
   onRemoveDock,
 }: BoardEditorCanvasProps) {
   const svgRef = useRef<SVGSVGElement>(null);
-  const [center, setCenter] = useState({ x: 0, y: 0 });
+  const [center, setCenter] = useState(VIEW_ORIGIN);
   const [scale, setScale] = useState(1);
   const dragRef = useRef<CanvasDragState | null>(null);
   const [hoverKey, setHoverKey] = useState<string | null>(null);
@@ -311,14 +313,21 @@ export function useEditorCanvas({
     setScale((s) => Math.min(MAX_EDITOR_ZOOM, Math.max(MIN_EDITOR_ZOOM, s * factor)));
   }, []);
 
-  const clearDrag = () => {
+  const clearDrag = useCallback(() => {
     dragRef.current = null;
     setHoverKey(null);
     setHoverDockIndex(null);
     setDragKind(null);
     setDragValue(null);
     setOverTrash(false);
-  };
+  }, []);
+
+  // A gesture started on the old room board must not edit the new draft.
+  useLayoutEffect(() => {
+    clearDrag();
+    setCenter(VIEW_ORIGIN);
+    setScale(1);
+  }, [roomBoardRevision, clearDrag]);
 
   // Clear the hover preview when a toolbar drag ends without a drop.
   useEffect(() => {

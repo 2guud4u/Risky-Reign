@@ -8,15 +8,13 @@ import {
   PINCH_MIN_DIST,
   ZOOM_STEP,
 } from '../constants';
-import { beginPan, beginPinch, panStep, pinchStep, touchesDragHandle, PanGesture, PinchGesture } from '../utils/viewportGestures';
+import { beginPan, beginPinch, panStep, pinchStep, type GestureTouch, type PanGesture, type PinchGesture } from '../utils/viewportGestures';
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /**
- * Pan/zoom for the board SVG. The viewBox is expressed in board coordinates, so
- * zooming and panning are just moving a window over that space: zoom resizes the
- * window (center-anchored) and panning shifts its center. Attach the returned
- * `onMouseDown` / `onDoubleClick` to the `<svg>` element.
+ * The board's camera, in SVG board coordinates. The gesture module owns
+ * contacts; this module advances the camera for an already claimed gesture.
  *
  * Pan/zoom are driven imperatively (writing the `viewBox` attribute on the svg
  * element) rather than through React state: a per-frame `setState` would
@@ -25,12 +23,8 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
  * `viewBox` prop passed to the `<svg>` never changes after mount, React's
  * reconciler never overwrites the imperatively-set attribute.
  *
- * Panning is a left-button drag on empty board space. Vertices, edges, and
- * soldier badges keep their own click behavior; draggable pieces
- * (`data-drag-handle`: soldiers, the robber) are detected by attribute so a
- * piece drag never arms a pan on mouse or touch. Double-click zooms in;
- * Shift+double-click (or the reset button) restores the fit view. `focusOn`
- * animates the view to a board point (used when a vertex is clicked).
+ * Wheel and double-click adjust zoom. `focusOn` and the fit/reset operations
+ * are also used by board selections, without starting a gesture.
  */
 export function useBoardViewport(
   svgRef: React.RefObject<SVGSVGElement>,
@@ -39,20 +33,11 @@ export function useBoardViewport(
    *  board units on the shorter side and extends on the longer side, so the
    *  map fills the whole area instead of a letterboxed square. */
   screen: { w: number; h: number } | null,
-  /** Shared flag with the drag hook: true while a soldier/robber drag is
-   *  live. Read by the touch handlers so a second finger can't pinch while
-   *  a piece is in hand. */
-  dragActiveRef: React.MutableRefObject<boolean>
+  hasBoard: boolean
 ) {
-  const dragRef = dragActiveRef;
   // Source of truth lives in refs so pan/zoom never triggers a React render.
   const zoomRef = useRef(1);
   const centerRef = useRef({ x: 0, y: 0 });
-  const panRef = useRef<PanGesture | null>(null);
-  // Two-finger pinch state: the two touches' distance, and the zoom/center
-  // at the previous move (zoom is a ratio on the distance; the midpoint
-  // anchors the zoom point on screen).
-  const pinchRef = useRef<PinchGesture | null>(null);
   // Handle of the in-flight focus animation, so a new gesture can cancel it.
   const animRef = useRef<number | null>(null);
   // Pending once-per-frame viewBox write (pan/wheel can fire many times a frame).
@@ -102,8 +87,8 @@ export function useBoardViewport(
 
   // Re-fit the view when the area resizes (keeps the current zoom/center).
   useEffect(() => {
-    applyViewBox();
-  }, [applyViewBox, halfW, halfH]);
+    if (hasBoard) applyViewBox();
+  }, [applyViewBox, halfW, halfH, hasBoard]);
 
   /** Coalesce viewBox writes to at most one per animation frame. */
   const scheduleViewBox = useCallback(() => {
@@ -115,10 +100,10 @@ export function useBoardViewport(
   }, [applyViewBox]);
 
   /** Screen pixels per board unit at the current zoom (reads layout — call once per gesture). */
-  const pxPerBoard = () => {
+  const pxPerBoard = useCallback(() => {
     const rect = svgRef.current?.getBoundingClientRect();
     return rect && rect.width > 0 ? rect.width / ((2 * extentRef.current.halfW) / zoomRef.current) : 1;
-  };
+  }, [svgRef]);
 
   /** Stop an in-flight focus animation (any manual pan/zoom wins). */
   const cancelAnim = useCallback(() => {
@@ -247,163 +232,53 @@ export function useBoardViewport(
     [reset, zoomBy]
   );
 
-  const onMouseDown = useCallback((e: React.MouseEvent) => {
-    if (e.button !== 0) return;
-    // Pressing a draggable piece (soldier, robber) starts a piece drag via
-    // pointerdown — the real mousedown still fires and must not arm a pan.
-    if (touchesDragHandle(e.target)) return;
-    panRef.current = beginPan(e, centerRef.current.x, centerRef.current.y);
+  const startPan = useCallback((at: GestureTouch) => {
+    return beginPan(at, centerRef.current.x, centerRef.current.y);
   }, []);
 
+  const panTo = useCallback((pan: PanGesture, at: GestureTouch): PanGesture => {
+    const next = panStep(pan, at, PAN_THRESHOLD, centerRef.current, pxPerBoard);
+    if (!next) return pan;
+    if (!pan.active) cancelAnim();
+    centerRef.current = next.center;
+    scheduleViewBox();
+    markDirty(true);
+    return next.pan;
+  }, [cancelAnim, markDirty, pxPerBoard, scheduleViewBox]);
+
+  const startPinch = useCallback((a: GestureTouch, b: GestureTouch) => {
+    cancelAnim();
+    return beginPinch(a, b, centerRef.current, zoomRef.current);
+  }, [cancelAnim]);
+
+  const pinchTo = useCallback((pinch: PinchGesture, a: GestureTouch, b: GestureTouch): PinchGesture => {
+    const rect = svgRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return pinch;
+    const next = pinchStep(pinch, a, b, rect, extentRef.current.halfW, PINCH_MIN_DIST, MIN_ZOOM, MAX_ZOOM);
+    if (!next) return pinch;
+    zoomRef.current = next.zoom;
+    centerRef.current = next.center;
+    scheduleViewBox();
+    markDirty(true);
+    return next.pinch;
+  }, [markDirty, scheduleViewBox, svgRef]);
+
   useEffect(() => {
-    const onMove = (e: MouseEvent) => {
-      const pan = panRef.current;
-      if (!pan) return;
-      if (!pan.active) {
-        if (Math.hypot(e.clientX - pan.startX, e.clientY - pan.startY) < PAN_THRESHOLD) return;
-        pan.active = true;
-        // A real pan takes over from any focus animation; rebase on the
-        // animated center so the board doesn't jump.
-        cancelAnim();
-        pan.originX = centerRef.current.x;
-        pan.originY = centerRef.current.y;
-        pan.startX = e.clientX;
-        pan.startY = e.clientY;
-        pan.scale = pxPerBoard();
-      }
-      centerRef.current = {
-        x: pan.originX - (e.clientX - pan.startX) / pan.scale,
-        y: pan.originY - (e.clientY - pan.startY) / pan.scale,
-      };
-      scheduleViewBox();
-      markDirty(true);
-    };
-    const onUp = () => {
-      panRef.current = null;
-    };
-    // Native non-passive wheel listener: React attaches `wheel` passively at the
-    // root, so a synthetic handler's preventDefault() is ignored and the browser
-    // also zooms/scrolls the page (the "double zoom"). A non-passive listener
-    // can preventDefault(), so wheeling over the board zooms only the board.
+    if (!hasBoard) return;
+    // A native non-passive listener keeps the wheel from also scrolling the page.
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       zoomBy(e.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP);
     };
     const svg = svgRef.current;
-    if (svg) svg.addEventListener('wheel', onWheel, { passive: false });
-    // Touch: one finger pans (mirrors the mouse pan); two fingers pinch
-    // zoom, midpoint-anchored. `touch-action: none` on the svg (see
-    // BoardView) is the primary guard against page scroll; the non-passive
-    // touchmove listener's preventDefault() is the second. A plain tap
-    // still produces a click (only touchstart's preventDefault would kill
-    // it, so touchstart stays passive).
-    //
-    // Drag handles: a touch starting on a draggable piece (soldier, robber)
-    // is a piece drag, not a pan — and if a drag is already live, a second
-    // finger must not turn it into a pinch.
-    const beginTouchPan = (t: Touch) => {
-       panRef.current = beginPan(t, centerRef.current.x, centerRef.current.y);
-    };
-    const onTouchStart = (e: TouchEvent) => {
-       if (e.touches.length === 2) {
-         if (dragRef.current) {
-           // A piece drag is live (or just started on a handle): suppress the
-           // pinch instead of fighting the drag for the board's view.
-           pinchRef.current = null;
-           panRef.current = null;
-           return;
-         }
-         panRef.current = null; // pinch takes priority; suppress the single-finger pan
-         pinchRef.current = beginPinch(e.touches[0], e.touches[1], centerRef.current, zoomRef.current);
-       } else if (e.touches.length === 1) {
-         pinchRef.current = null;
-         const onHandle = touchesDragHandle(e.target);
-         dragRef.current = dragRef.current || onHandle;
-         if (onHandle) {
-           panRef.current = null;
-         } else {
-           beginTouchPan(e.touches[0]);
-         }
-       }
-    };
-    const onTouchMove = (e: TouchEvent) => {
-       const pinch = pinchRef.current;
-       if (e.touches.length === 2 && pinch) {
-         e.preventDefault();
-         const a = e.touches[0];
-         const b = e.touches[1];
-         const rect = svgRef.current?.getBoundingClientRect();
-         if (!rect || rect.width <= 0) return;
-         cancelAnim();
-         const next = pinchStep(
-           pinch,
-           a,
-           b,
-           rect,
-           extentRef.current.halfW,
-           PINCH_MIN_DIST,
-           MIN_ZOOM,
-           MAX_ZOOM
-         );
-         if (!next) return;
-         pinchRef.current = next.pinch;
-         zoomRef.current = next.zoom;
-         centerRef.current = next.center;
-         scheduleViewBox();
-         markDirty(true);
-       } else if (e.touches.length === 1) {
-         const t = e.touches[0];
-         const pan = panRef.current;
-         if (!pan) return;
-         e.preventDefault();
-         const wasActive = pan.active;
-         const next = panStep(pan, t, PAN_THRESHOLD, centerRef.current, pxPerBoard);
-         if (!next) return;
-         if (!wasActive && next.pan.active) cancelAnim(); // pan just took over from a focus animation
-         panRef.current = next.pan;
-         centerRef.current = next.center;
-         scheduleViewBox();
-         markDirty(true);
-       }
-    };
-    const onTouchEnd = (e: TouchEvent) => {
-       if (e.touches.length === 0) {
-         panRef.current = null;
-         pinchRef.current = null;
-         dragRef.current = false;
-       } else if (e.touches.length === 1) {
-         if (dragRef.current) return; // a finger lifted mid piece-drag: no pan
-         // Finger lifted mid-pinch: keep panning with the last finger
-         // (re-base so the board doesn't jump).
-         pinchRef.current = null;
-         beginTouchPan(e.touches[0]);
-       }
-    };
-    if (svg) {
-       svg.addEventListener('touchstart', onTouchStart);
-       svg.addEventListener('touchmove', onTouchMove, { passive: false });
-       svg.addEventListener('touchend', onTouchEnd);
-       svg.addEventListener('touchcancel', onTouchEnd);
-    }
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
+    svg?.addEventListener('wheel', onWheel, { passive: false });
     return () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-      if (svg) svg.removeEventListener('wheel', onWheel);
-      if (svg) {
-        svg.removeEventListener('touchstart', onTouchStart);
-        svg.removeEventListener('touchmove', onTouchMove);
-        svg.removeEventListener('touchend', onTouchEnd);
-        svg.removeEventListener('touchcancel', onTouchEnd);
-      }
+      svg?.removeEventListener('wheel', onWheel);
       cancelAnim();
       if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+      frameRef.current = null;
     };
-    // pxPerBoard reads zoomRef/extentRef (always current); zoomBy is a stable
-    // callback. Re-runs only if the svg element changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [svgRef, zoomBy, scheduleViewBox, cancelAnim, markDirty]);
+  }, [svgRef, zoomBy, cancelAnim, hasBoard]);
 
   return {
     reset,
@@ -419,6 +294,9 @@ export function useBoardViewport(
     fitView,
     zoomToFit,
     forgetView,
-    onMouseDown,
+    startPan,
+    panTo,
+    startPinch,
+    pinchTo,
   };
 }

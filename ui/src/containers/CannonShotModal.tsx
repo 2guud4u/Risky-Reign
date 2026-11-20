@@ -6,8 +6,9 @@ import Button from '../components/ui/Button';
 import Dice from '../components/ui/Dice';
 import GameIcon from '../components/ui/GameIcon';
 import { TintedImg } from '../components/TintedSprite';
-import { CANNON_STATIONED_ART, INJURED_SOLDIER_ART, SOLDIER_ART, TROOP_SPRITES } from '../utils/tintedArt';
+import { CANNON_STATIONED_ART, CANNON_UNSTATIONED_ART, INJURED_SOLDIER_ART, SOLDIER_ART } from '../utils/tintedArt';
 import { FightStage } from '../components/battle/FightStage';
+import { computeShotFights, useCombatReducedMotion, useCombatReplay } from '../utils/combatReplay';
 import type { CannonWallShot } from 'common';
 import { C } from '../theme';
 
@@ -33,6 +34,14 @@ const CannonShotModal: React.FC = () => {
   const open = !!shot;
   const { colorOf } = usePlayers();
   const me = currentPlayer?.name;
+  const reduce = useCombatReducedMotion();
+  const duel = shot?.kind === 'wall' ? null : shot;
+  const pending = !!duel && (duel.cannonRoll === null || duel.victims.some((v) => v.roll === null));
+  const anyResolved = duel?.victims.some((v) => v.outcome !== null) ?? false;
+  // Each cannon spends its one action on firing. A new shot either opens
+  // pending (resetting this lifetime) or replaces the reveal of another cannon.
+  const replayKey = gameRoom && duel && !pending && anyResolved ? `${gameRoom.id}:${duel.cannonId}` : null;
+  const replay = useCombatReplay(replayKey, !reduce, () => duel && computeShotFights(duel, colorOf));
 
   const NameChip: React.FC<{ name: string }> = ({ name }) => (
     <span
@@ -49,7 +58,6 @@ const CannonShotModal: React.FC = () => {
 
   if (!shot) return null;
 
-  const pending = shot.cannonRoll === null || shot.victims.some((v) => v.roll === null);
   // Every die owed by the current player: the cannon's die for the shooter,
   // one per victim for each owner (soldierId null = the cannon's die).
   const myDice: (string | null)[] = [];
@@ -59,7 +67,6 @@ const CannonShotModal: React.FC = () => {
     ...(shot.cannonRoll === null ? [shot.shooterName] : []),
     ...shot.victims.filter((v) => v.roll === null).map((v) => v.ownerName),
   ];
-  const anyResolved = shot.victims.some((v) => v.outcome !== null);
 
   const banner =
     anyResolved && !pending
@@ -107,30 +114,9 @@ const CannonShotModal: React.FC = () => {
         </div>
 
         {/* The resolved shot, replayed: fire, ball flight, each victim's fate. */}
-        {!pending && anyResolved && (
-          <div className="rounded-lg overflow-hidden bg-fight-stageBg h-[220px]">
-            <FightStage
-              fights={shot.victims.map((v) => ({
-                attacker: {
-                  kind: 'cannonStationed',
-                  color: colorOf(shot.shooterName) ?? C['board.fallback'],
-                  roll: shot.cannonRoll,
-                },
-                defender: {
-                  kind:
-                    v.type === 'cannon'
-                      ? 'cannonStationed'
-                      : gameRoom?.board?.soldiers[v.soldierId]?.injured
-                        ? 'injured'
-                        : 'soldier',
-                  color: colorOf(v.ownerName) ?? C['board.fallback'],
-                  roll: v.roll,
-                },
-                outcome:
-                  v.outcome === 'kill' ? 'killDefender' : v.outcome === 'injure' ? 'injureDefender' : 'miss',
-                ranged: true,
-              }))}
-            />
+        {replay && (
+          <div key={replayKey ?? undefined} className="rounded-lg overflow-hidden bg-fight-stageBg h-[220px]">
+            <FightStage fights={replay.input} />
           </div>
         )}
         {/* One row per victim: their art, their die, their fate. */}
@@ -141,8 +127,8 @@ const CannonShotModal: React.FC = () => {
                 <TintedImg
                   art={
                     v.type === 'cannon'
-                      ? TROOP_SPRITES.cannonStationed
-                      : v.outcome === 'injure'
+                      ? v.atFire?.stationed === false ? CANNON_UNSTATIONED_ART : CANNON_STATIONED_ART
+                      : v.outcome === 'injure' || v.atFire?.injured
                         ? INJURED_SOLDIER_ART
                         : SOLDIER_ART
                   }

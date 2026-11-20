@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useGameState, usePlayers } from '../contexts/GameContext';
+import { usePlayers } from '../contexts/GameContext';
 import { useSocket } from '../contexts/SocketContext';
 import Modal from '../components/ui/Modal';
 import Button from '../components/ui/Button';
@@ -16,22 +16,16 @@ import { useResetOn } from '../hooks/useResetOn';
  * The cards are face-down ("?"): the victim's hand is masked server-side, so
  * only their public `resourceCount` is known — every card is equally likely.
  */
-const StealPrompt: React.FC = () => {
-  const { gameRoom, currentPlayer } = useGameState();
+const StealPrompt: React.FC<{ victims: string[] | null }> = ({ victims }) => {
   const { chooseSteal } = useSocket();
   const [selectedVictim, setSelectedVictim] = useState<string | null>(null);
 
   // Reset the selection when the prompt closes, so a stale victim pick from a
   // previous steal can't point at a player who is no longer in the victims list.
   const { playerByName } = usePlayers();
-  useResetOn(!!gameRoom?.steal, () => setSelectedVictim(null));
-
-  // Outer stays mounted: Modal wraps AnimatePresence, which must exist
-  // for the exit spring to play. The body only renders while the steal is live.
-  const open =
-    !!gameRoom && !!currentPlayer && !!gameRoom.steal && gameRoom.steal.thief === currentPlayer.name;
-  const victims = gameRoom?.steal?.victims ?? [];
-  const selectedPlayer = playerByName(selectedVictim);
+  const open = victims !== null;
+  useResetOn(open, () => setSelectedVictim(null));
+  const selectedPlayer = selectedVictim && victims?.includes(selectedVictim) ? playerByName(selectedVictim) : null;
   const cardCount = selectedPlayer?.resourceCount ?? 0;
 
   return (
@@ -45,7 +39,7 @@ const StealPrompt: React.FC = () => {
         <OptionGrid
           layout="chip"
           selected={selectedVictim}
-          options={victims.map((name) => ({
+          options={(victims ?? []).map((name) => ({
             key: name,
             title: name,
             sub: `${playerByName(name)?.resourceCount ?? 0} cards`,

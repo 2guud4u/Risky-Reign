@@ -7,6 +7,7 @@ import { PriceText } from '../utils/price';
 import GameIcon from '../components/ui/GameIcon';
 import Button from '../components/ui/Button';
 import TurnOverlay from './TurnOverlay';
+import type { PendingPresentation } from './game/pendingPresentation';
 /** Tailwind gradient classes for the your-turn toast, keyed to the current phase. */
 const phaseGradient = (phase: string): string => {
   switch (phase) {
@@ -42,7 +43,7 @@ const noticeClass = (mine: boolean): string =>
  * trade, then each "waiting on X / do Y" notice — all stacked here so they
  * can never overlap.
  */
-const NoticeRail: React.FC = () => {
+const NoticeRail: React.FC<{ notices: PendingPresentation['notices'] }> = ({ notices }) => {
   const { gameRoom, currentPlayer } = useGameState();
   const { chooseKnightEffect } = useSocket();
   const [toastVisible, setToastVisible] = useState(false);
@@ -96,103 +97,6 @@ const NoticeRail: React.FC = () => {
         <TurnOverlay />
       </div>
     );
-  }
-
-  // Build the list of action/waiting notices, highest-priority first.
-  const notices: { key: string; mine: boolean; text: React.ReactNode }[] = [];
-  if (currentPlayer.eliminated && gameRoom.gameStatus === 'playing') {
-    notices.push({
-      key: 'knocked-out',
-      mine: false,
-      text: 'You have been knocked out (no settlements, cities, or soldiers left). You can keep spectating.',
-    });
-  }
-  const pendingDiscards = Object.keys(gameRoom.discards ?? {});
-  if (pendingDiscards.length > 0 && gameRoom.discards && !(currentPlayer.name in gameRoom.discards)) {
-    notices.push({
-      key: 'discard',
-      mine: false,
-      text: `${pendingDiscards.join(', ')} must discard cards`,
-    });
-  }
-  if (gameRoom.steal && gameRoom.steal.thief !== currentPlayer.name) {
-    notices.push({
-      key: 'steal',
-      mine: false,
-      text: `${gameRoom.steal.thief} is choosing a card to steal`,
-    });
-  }
-  if (gameRoom.devCardChoice && gameRoom.devCardChoice.player !== currentPlayer.name) {
-    notices.push({
-      key: 'devcard',
-      mine: false,
-      text: `${gameRoom.devCardChoice.player} is choosing a card`,
-    });
-  }
-  if (gameRoom.devCardChoice?.card === 'knight' && gameRoom.devCardChoice.spawn && gameRoom.devCardChoice.player === currentPlayer.name) {
-    notices.push({
-      key: 'knight-spawn',
-      mine: true,
-      text: (
-        <span className="flex items-center gap-3">
-          <span><GameIcon name="knight" size={14} className="inline -mt-0.5" /> Knight: click a glowing ring to spawn a soldier there.</span>
-          <Button
-            size="sm"
-            onClick={() => chooseKnightEffect('cancel')}
-            className="!px-2 !py-0.5 !border !border-gold !bg-canvas-raised !text-gold-deep hover:!bg-gold-pale"
-          >
-            Cancel
-          </Button>
-        </span>
-      ),
-    });
-  }
-  if (gameRoom.robberMove) {
-    const { player, reason } = gameRoom.robberMove;
-    const isMe = player === currentPlayer.name;
-    notices.push({
-      key: 'robber',
-      mine: isMe,
-      text: isMe
-        ? reason === 'seven'
-          ? currentPlayer.name in (gameRoom.discards ?? {})
-            ? 'You rolled a 7 — discard first, then drag the robber to a new hex.'
-            : pendingDiscards.length > 0
-              ? 'You rolled a 7 — waiting for the others to discard, then drag the robber to a new hex.'
-              : 'You rolled a 7 — drag the robber to a new hex.'
-          : 'Knight: drag the robber to a new hex.'
-        : `${player} must move the robber (${reason === 'seven' ? 'rolled a 7' : 'knight card'}).`,
-    });
-  }
-  if (gameRoom.robberDefeatedBy) {
-    const winner = gameRoom.robberDefeatedBy.playerName;
-    const isMe = winner === currentPlayer.name;
-    notices.push({
-      key: 'robber-win',
-      mine: isMe,
-      text: isMe
-        ? 'You defeated the robber — drag the black robber to a highlighted adjacent hex to move it.'
-        : `${winner} defeated the robber and must move it to an adjacent hex.`,
-    });
-  }
-  if (gameRoom.wallGate && gameRoom.wallGate.roll === null) {
-    const gate = gameRoom.wallGate;
-    const mineCrosser = gate.crosserName === currentPlayer.name;
-    const mineOwner = gate.wallOwnerName === currentPlayer.name;
-    // Whoever must act next gets the amber "yours" notice; everyone else (and
-    // the side waiting on them) gets the neutral waiting line.
-    notices.push({
-      key: 'wall-gate',
-      mine: (mineCrosser && gate.guess === null) || (mineOwner && gate.guess !== null),
-      text:
-        gate.guess === null
-          ? mineCrosser
-            ? `Your soldier is held at ${gate.wallOwnerName}'s wall — guess the die to try to cross.`
-            : `${gate.crosserName} is guessing at ${gate.wallOwnerName}'s wall gate`
-          : mineOwner
-            ? `${gate.crosserName} guessed ${gate.guess} — roll the gate die.`
-            : `Waiting for ${gate.wallOwnerName} to roll the wall gate`,
-    });
   }
 
   const phase = gameRoom.turnState.phase;
@@ -252,7 +156,18 @@ const NoticeRail: React.FC = () => {
             exit={reduce ? { opacity: 0 } : { opacity: 0, y: -6 }}
             transition={reduce ? { duration: 0.1 } : { type: 'spring', stiffness: 520, damping: 34 }}
           >
-            {n.text}
+            {n.key === 'knight-spawn' ? (
+              <span className="flex items-center gap-3">
+                <span><GameIcon name="knight" size={14} className="inline -mt-0.5" /> {n.text}</span>
+                <Button
+                  size="sm"
+                  onClick={() => chooseKnightEffect('cancel')}
+                  className="!px-2 !py-0.5 !border !border-gold !bg-canvas-raised !text-gold-deep hover:!bg-gold-pale"
+                >
+                  Cancel
+                </Button>
+              </span>
+            ) : n.text}
           </motion.div>
         ))}
       </AnimatePresence>

@@ -3,12 +3,17 @@ import { useGameState } from '../contexts/GameContext';
 import { useSocket } from '../contexts/SocketContext';
 import Modal from '../components/ui/Modal';
 import Button from '../components/ui/Button';
-import OptionGrid from '../components/ui/OptionGrid';
+import OptionGrid, { type OptionItem } from '../components/ui/OptionGrid';
 import ResourceTiles from '../components/ui/ResourceTiles';
 import { RESOURCES, ResourceKey } from 'common';
 import { useResetOn } from '../hooks/useResetOn';
+import type { PendingPresentation } from './game/pendingPresentation';
 
 const EMPTY: Record<ResourceKey, number> = { Wood: 0, Brick: 0, Sheep: 0, Wheat: 0, Ore: 0 };
+const KNIGHT_OPTIONS: OptionItem<'robber' | 'spawn'>[] = [
+  { key: 'robber', icon: 'robber', title: 'Move robber', sub: 'no steal' },
+  { key: 'spawn', icon: 'knight', title: 'Spawn soldier', sub: 'where you have one' },
+];
 
 /**
  * Development-card choice prompt. Shown when the current player plays a
@@ -21,7 +26,7 @@ const EMPTY: Record<ResourceKey, number> = { Wood: 0, Brick: 0, Sheep: 0, Wheat:
  *    cards of that type).
  * Other players see a "{player} is choosing a card" notice.
  */
-const DevCardPrompt: React.FC = () => {
+const DevCardPrompt: React.FC<{ card: PendingPresentation['development'] }> = ({ card }) => {
   const { gameRoom, currentPlayer } = useGameState();
   const { resolveDevCardChoice, chooseKnightEffect } = useSocket();
   const [counts, setCounts] = useState<Record<ResourceKey, number>>({ ...EMPTY });
@@ -29,36 +34,11 @@ const DevCardPrompt: React.FC = () => {
   // Reset the selection when the prompt closes, so a stale pick from a
   // previous prompt (a second Year of Plenty, a reset, or a choice resolved
   // elsewhere) can't pre-enable the confirm or carry an invalid selection.
-  const active = !!gameRoom?.devCardChoice;
-  useResetOn(active, () => setCounts({ ...EMPTY }));
+  const knightOpen = card === 'knight';
+  const resourceOpen = card === 'year_of_plenty' || card === 'monopoly';
+  useResetOn(resourceOpen, () => setCounts({ ...EMPTY }));
 
-  // Outer stays mounted: Modal wraps AnimatePresence, which must exist
-  // for the exit spring to play. The knight "spawn" path intentionally stays
-  // closed — placement happens on the map (NoticeRail hint).
-  const choice = gameRoom?.devCardChoice;
-  const card = choice?.card ?? 'monopoly';
-  const mine = !!gameRoom && !!currentPlayer && !!choice && choice.player === currentPlayer.name;
-  const knightOpen = mine && card === 'knight' && !choice?.spawn;
-  const resourceOpen = mine && (card === 'year_of_plenty' || card === 'monopoly');
   const isYearOfPlenty = card === 'year_of_plenty';
-  if (card === 'knight') {
-    const options = [
-      { effect: 'robber', icon: 'robber', title: 'Move robber', sub: 'no steal' },
-      { effect: 'spawn', icon: 'knight', title: 'Spawn soldier', sub: 'where you have one' },
-    ] as const;
-    return (
-      <Modal open={knightOpen} aria-label="Knight card" title="Knight" width="max-w-[420px]">
-        <OptionGrid
-          layout="card"
-          options={options.map((o) => ({ key: o.effect, icon: o.icon, title: o.title, sub: o.sub }))}
-          onPick={(effect) => chooseKnightEffect(effect)}
-        />
-        <Button variant="ghost" onClick={() => chooseKnightEffect('cancel')} className="mt-3 w-full">
-          Keep the card for later
-        </Button>
-      </Modal>
-    );
-  }
 
   const total = RESOURCES.reduce((sum, r) => sum + (counts[r] ?? 0), 0);
 
@@ -74,7 +54,7 @@ const DevCardPrompt: React.FC = () => {
   };
 
   const confirm = () => {
-    if (total !== 2 || !gameRoom) return;
+    if (total !== 2 || !isYearOfPlenty) return;
     // Expand the counts into a 2-element list (e.g. {Wood:2} -> ['Wood','Wood']).
     const resources: string[] = [];
     for (const r of RESOURCES) {
@@ -85,40 +65,48 @@ const DevCardPrompt: React.FC = () => {
   };
 
   return (
-    <Modal open={resourceOpen} aria-label="Development card choice" title={isYearOfPlenty ? 'Year of Plenty' : 'Monopoly'} width="max-w-[560px]">
-      <p className="text-sm text-ink-soft mb-3">
-        {isYearOfPlenty
-          ? 'Take any 2 cards from the bank (2 of the same is fine).'
-          : 'Pick a resource — every other player hands you all of theirs.'}
-      </p>
-
-      {/* One tile per resource: +/- counters (Year of Plenty), or the whole
-          tile is the pick (Monopoly). */}
-      <div className="mb-4">
-        {isYearOfPlenty ? (
-          <ResourceTiles
-            counts={counts}
-            accent="sky"
-            sub={(r) => `you have ${currentPlayer?.resources[r] ?? 0}`}
-            onStep={(r, d) => (d > 0 ? increment(r) : decrement(r))}
-            canAdd={(r) => total < 2 && (counts[r] ?? 0) < (gameRoom?.bankSupply?.[r] ?? Infinity)}
-          />
-        ) : (
-          <ResourceTiles
-            accent="sky"
-            sub={(r) => `you have ${currentPlayer?.resources[r] ?? 0}`}
-            onPick={(r) => resolveDevCardChoice([r])}
-          />
-        )}
-      </div>
-
-      {/* Confirm button (Year of Plenty only; Monopoly resolves on pick). */}
-      {isYearOfPlenty && (
-        <Button variant="primary" onClick={confirm} disabled={total !== 2} className="w-full">
-          Take {total}/2 cards
+    <>
+      <Modal open={knightOpen} aria-label="Knight card" title="Knight" width="max-w-[420px]">
+        <OptionGrid layout="card" options={KNIGHT_OPTIONS} onPick={chooseKnightEffect} />
+        <Button variant="ghost" onClick={() => chooseKnightEffect('cancel')} className="mt-3 w-full">
+          Keep the card for later
         </Button>
-      )}
-    </Modal>
+      </Modal>
+      <Modal open={resourceOpen} aria-label="Development card choice" title={isYearOfPlenty ? 'Year of Plenty' : 'Monopoly'} width="max-w-[560px]">
+        <p className="text-sm text-ink-soft mb-3">
+          {isYearOfPlenty
+            ? 'Take any 2 cards from the bank (2 of the same is fine).'
+            : 'Pick a resource — every other player hands you all of theirs.'}
+        </p>
+
+        {/* One tile per resource: +/- counters (Year of Plenty), or the whole
+            tile is the pick (Monopoly). */}
+        <div className="mb-4">
+          {isYearOfPlenty ? (
+            <ResourceTiles
+              counts={counts}
+              accent="sky"
+              sub={(r) => `you have ${currentPlayer?.resources[r] ?? 0}`}
+              onStep={(r, d) => (d > 0 ? increment(r) : decrement(r))}
+              canAdd={(r) => total < 2 && (counts[r] ?? 0) < (gameRoom?.bankSupply?.[r] ?? Infinity)}
+            />
+          ) : (
+            <ResourceTiles
+              accent="sky"
+              sub={(r) => `you have ${currentPlayer?.resources[r] ?? 0}`}
+              onPick={(r) => resolveDevCardChoice([r])}
+            />
+          )}
+        </div>
+
+        {/* Confirm button (Year of Plenty only; Monopoly resolves on pick). */}
+        {isYearOfPlenty && (
+          <Button variant="primary" onClick={confirm} disabled={total !== 2} className="w-full">
+            Take {total}/2 cards
+          </Button>
+        )}
+      </Modal>
+    </>
   );
 };
 

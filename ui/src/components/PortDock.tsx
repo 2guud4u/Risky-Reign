@@ -131,14 +131,7 @@ const PortDockInner: React.FC<{
         role={interactive ? 'button' : undefined}
         aria-label={interactive ? `Trade at ${isGeneric ? 'generic' : port} port (${ratio})` : undefined}
         style={{ cursor: interactive ? 'pointer' : 'default' }}
-        // Keep the press from starting a board pan — but only when this dock
-        // is clickable; in the editor the canvas needs the event for drags.
-        {...(interactive
-          ? {
-              onMouseDown: (e: React.MouseEvent) => e.stopPropagation(),
-              onClick: () => openPortTrade(port),
-            }
-          : {})}
+        onClick={interactive ? () => openPortTrade(port) : undefined}
       >
         <title>{`Trade at this port (${ratio})`}</title>
       <ellipse cx={x} cy={y + r * 0.12} rx={r} ry={r * 0.92} fill={C['board.deep']} opacity={0.18} />

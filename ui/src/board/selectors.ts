@@ -8,6 +8,7 @@ import {
   TurnState,
   VertexId,
   adjacentVertexIds,
+  boardBusy,
   canKnightSpawnAt,
   canMoveRobberAdjacent,
   canMoveShip,
@@ -78,56 +79,23 @@ export function actableSoldierIds(
 
 /**
  * The player's soldiers that may still move this Action phase: own turn,
- * `soldierMovable` each (freshly healed soldiers and stationed cannons are
- * excluded — the rules `canMoveSoldierTo` enforces on the backend). Mirrors
- * the drag-eligibility gate, so the bolted set can contain soldiers this
- * set doesn't (a healed soldier may still act but not move).
+ * `soldierMovable` each, and an unfrozen board. Freshly healed soldiers and
+ * stationed cannons may still act but must not claim a drag.
  */
 export function movableSoldierIds(
   room: PublicGameRoom | null,
-  playerName: string | undefined,
-  vertexId?: string | null
+  playerName: string | undefined
 ): string[] {
-  if (!room?.board || !playerName) return [];
+  if (!room?.board || !playerName || room.gameStatus !== 'playing' || boardBusy(room)) return [];
   const turn = room.turnState;
   if (turn.phase !== 'Action' || turn.player !== playerName) return [];
   return Object.values(room.board.soldiers ?? {})
     .filter(
       (s) =>
-        (vertexId === undefined || vertexId === null || s.vertexId === vertexId) &&
         s.owner === playerName &&
         soldierMovable(s, room)
     )
     .map((s) => s.id);
-}
-
-/**
- * Whether the badge/sprite for `ownerName`'s soldiers at `vertexId` may be
- * grabbed by `playerName`: own Action phase, own troops, and at least one
- * soldier there is still movable.
- */
-export function isSoldierDraggable(
-  room: PublicGameRoom | null,
-  playerName: string | undefined,
-  ownerName: string,
-  vertexId: VertexId
-): boolean {
-  if (playerName !== ownerName) return false;
-  return movableSoldierIds(room, playerName, vertexId).length > 0;
-}
-
-/** The first movable soldier this owner has at the vertex (the drag pick). */
-export function movableSoldierAt(
-  room: PublicGameRoom | null,
-  ownerName: string,
-  vertexId: VertexId
-): SoldierObj | null {
-  if (!room?.board) return null;
-  return (
-    Object.values(room.board.soldiers).find(
-      (s) => s.vertexId === vertexId && s.owner === ownerName && soldierMovable(s, room)
-    ) ?? null
-  );
 }
 
 /**

@@ -1,3 +1,4 @@
+import { pendingBlock } from 'common';
 import type { Board, BuildCheck } from 'common';
 import { BubbleAction } from '../../components/board/ActionBubbles';
 import { actableSoldierIds, robberTargets } from '../selectors';
@@ -133,12 +134,13 @@ export const robberActions = (
   } else if (robberPending) {
     // Rolled 7 or played Knight: any hex is legal — no direction list can
     // cover that, so the bubble just zooms out to the highlighted targets.
+    const block = pendingBlock(room, name, 'moveRobber');
     actions.push({
       key: 'move',
       icon: 'robber',
       label: 'Move',
       costText: 'Pick a highlighted hex',
-      check: ALLOWED,
+      check: block ? { allowed: false, reason: block } : ALLOWED,
       run: () => emitEffect('boardFit'),
       family: 'combat',
     });

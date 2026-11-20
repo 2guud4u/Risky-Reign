@@ -43,8 +43,6 @@ export const SpawnTargetLayer = React.memo(function SpawnTargetLayer({
           role="button"
           aria-label={label}
           style={{ cursor: 'pointer' }}
-          // Keep the press from starting a board pan.
-          onMouseDown={(e) => e.stopPropagation()}
           onMouseEnter={onHover ? () => onHover(t.id) : undefined}
           onMouseLeave={onHover ? () => onHover(null) : undefined}
           onClick={(e) => {

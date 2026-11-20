@@ -233,13 +233,15 @@ export function computeDiceMatchup(
  * server already marked casualties, so outcomes come from the same dice +
  * flags the resolver used.
  */
-export function computeFights(
+function computeFights(
   battle: BattleState,
   attackerSoldiers: SoldierBattleState[],
   defenderSoldiers: SoldierBattleState[],
   colors: Record<string, string>
 ): Fight[] {
   const troopOf = (s: SoldierBattleState): FightTroop => {
+    // The committed troop describes the opening pose; s.injured can already
+    // include a wound from the very roll being replayed.
     const sld = s.soldier;
     const kind = sld.owner === 'Robber'
       ? 'robber'
@@ -293,4 +295,32 @@ export function computeFights(
     fights.push({ attacker: troopOf(aList[0]), defender: troopOf(dList[0]), outcome: 'draw' });
   }
   return fights;
+}
+
+/** The arena's immutable opening frame: poses and row positions travel together. */
+export function computeRoundReplay(
+  battle: BattleState,
+  attackerSlots: TroopSlot[],
+  defenderSlots: TroopSlot[],
+  center: PixelCoord,
+  colors: Record<string, string>
+) {
+  const fights = computeFights(
+    battle,
+    battle.states[battle.attacker]?.soldiers ?? [],
+    battle.states[battle.defender]?.soldiers ?? [],
+    colors
+  );
+  if (fights.length === 0) return null;
+
+  const hiddenIds = new Set<string>();
+  fights.forEach((fight, i) => {
+    const { attacker, defender } = fight;
+    if (attacker.id) hiddenIds.add(attacker.id);
+    if (defender.id) hiddenIds.add(defender.id);
+    const slot = attackerSlots.find((s) => s.s.soldier.id === attacker.id)
+      ?? defenderSlots.find((s) => s.s.soldier.id === defender.id);
+    fight.rowY = slot?.y ?? center.y + (i - (fights.length - 1) / 2) * ROW_H;
+  });
+  return { fights, hiddenIds, x: center.x };
 }

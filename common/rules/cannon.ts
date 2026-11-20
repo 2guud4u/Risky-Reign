@@ -259,7 +259,14 @@ export function applyFireRangedShot(
     cannonRoll: null,
     victims: victimIds.map((id) => {
       const s = board.soldiers[id]!;
-      return { soldierId: id, ownerName: s.owner, type: s.type, roll: null, outcome: null };
+      return {
+        soldierId: id,
+        ownerName: s.owner,
+        type: s.type,
+        atFire: { injured: s.injured, stationed: s.stationed },
+        roll: null,
+        outcome: null,
+      };
     }),
     chained,
   };
@@ -311,6 +318,9 @@ export function applyRollCannonShot(
     victim.outcome = margin < 0 ? 'miss' : margin >= 2 || victim.type === 'cannon' ? 'kill' : 'injure';
     const soldier = board.soldiers[victim.soldierId];
     if (!soldier) continue;
+    // A pending shot restored from an older snapshot has not changed its
+    // victims yet, so their opening state is still available here.
+    victim.atFire ??= { injured: soldier.injured, stationed: soldier.stationed };
     if (victim.outcome === 'kill') delete board.soldiers[victim.soldierId];
     else if (victim.outcome === 'injure') soldier.injured = true;
   }

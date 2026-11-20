@@ -17,8 +17,7 @@ interface BoardSoldiersProps {
   /** Soldier ids with an unspent action — bolt drawn on every one, selected
    *  vertex or not. */
   boltedSoldierIds: ReadonlySet<string>;
-  /** Soldier ids currently draggable (own Action phase, unspent move): only
-   *  these carry data-drag-handle so touching another soldier still pans. */
+  /** Soldiers whose presses can start a move rather than a pan. */
   draggableSoldierIds: ReadonlySet<string>;
   /** Soldiers currently picked for a group action (outlined). */
   pickedSoldierIds: ReadonlySet<string>;

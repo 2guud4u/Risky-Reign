@@ -56,7 +56,6 @@ const InjuredSprite: React.FC<{
       opacity={dim ? 0.45 : 1}
       style={{ cursor: onPress ? 'grab' : undefined }}
       onPointerDown={onPress}
-      data-drag-handle={onPress ? true : undefined}
     >
       {selected && (
         <circle cx={at.x} cy={at.y} r={w * 0.62} fill={C['board.selectedAmberPale']} stroke={C['board.selectedAmber']} strokeWidth={3} className="blink-circle" />

@@ -1,0 +1,246 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, RefObject } from 'react';
+import type { BoardUIState, PixelCoord } from 'common';
+import { movableSoldierIds, robberPlacementTargets, robberTargets, soldierMoveTargets } from '../board/selectors';
+import { DROP_THRESHOLD_FRACTION, PAN_THRESHOLD, PROJ_SIZE } from '../constants';
+import { useGameActions, useGameState } from '../contexts/GameContext';
+import { useSocket } from '../contexts/SocketContext';
+import type { DragSettle, SoldierDragState } from '../types/board';
+import { mouseToSvgPoint, nearestWithin } from '../utils/boardInteraction';
+import type { GestureTouch, PanGesture, PinchGesture } from '../utils/viewportGestures';
+import { useBoardViewport } from './useBoardViewport';
+
+const DROP_RADIUS = PROJ_SIZE * DROP_THRESHOLD_FRACTION;
+
+type RobberMove = 'place' | 'afterWin';
+type Piece =
+  | { kind: 'soldier'; soldier: SoldierDragState }
+  | { kind: 'robber'; mode: RobberMove; fromHexId: string };
+type Contact = GestureTouch & { id: number; type: string };
+type Gesture =
+  | { kind: 'piece'; contact: Contact; piece: Piece; moved: boolean }
+  | { kind: 'board'; contact: Contact; pan: PanGesture | null }
+  | { kind: 'pinch'; first: Contact; second: Contact; pinch: PinchGesture };
+
+/** A press belongs to either a piece or the camera. Renderers supply hit
+ * identity, not eligibility or event precedence; both zoom levels use the
+ * same soldier choices. A completed gesture consumes its compatibility click. */
+export function useBoardGestures(
+  svgRef: RefObject<SVGSVGElement>,
+  baseSize: number,
+  screen: { w: number; h: number } | null,
+  base: BoardUIState | null,
+  robberMove: RobberMove | null
+) {
+  const { gameRoom, currentPlayer } = useGameState();
+  const { setSelectedObject, showToast } = useGameActions();
+  const { moveSoldier, moveRobber, moveRobberAfterWin } = useSocket();
+  const board = gameRoom?.board;
+  const playerName = currentPlayer?.eliminated ? undefined : currentPlayer?.name;
+  const { startPan, panTo, startPinch, pinchTo, ...viewport } = useBoardViewport(svgRef, baseSize, screen, !!base);
+
+  const { movable, badgeChoices } = useMemo(() => {
+    const ids = movableSoldierIds(gameRoom, playerName);
+    const choices = new Map<string, string>();
+    if (board) {
+      for (const id of ids) {
+        const { vertexId } = board.soldiers[id];
+        if (!choices.has(vertexId)) choices.set(vertexId, id);
+      }
+    }
+    return { movable: new Set(ids), badgeChoices: choices };
+  }, [board, gameRoom, playerName]);
+
+  const robber = useMemo(() => {
+    if (!robberMove || !board || !base) return null;
+    const fromHexId = robberMove === 'afterWin'
+      ? gameRoom?.robberDefeatedBy?.fromHexId
+      : Object.values(base.hexes).find((hex) => hex.hasRobber)?.id;
+    const ids = robberMove === 'afterWin'
+      ? (fromHexId ? robberTargets(board, fromHexId) : [])
+      : robberPlacementTargets(board);
+    return { mode: robberMove, fromHexId, ids: new Set(ids) };
+  }, [base, board, gameRoom?.robberDefeatedBy?.fromHexId, robberMove]);
+
+  const selectRobberTarget = useCallback((id: string) => {
+    if (!robber?.ids.has(id)) return;
+    if (robber.mode === 'afterWin') moveRobberAfterWin(id);
+    else moveRobber(id);
+    setSelectedObject(null);
+  }, [robber, moveRobber, moveRobberAfterWin, setSelectedObject]);
+
+  const gesture = useRef<Gesture | null>(null);
+  const consumedClick = useRef(false);
+  const [drag, setDrag] = useState<{ piece: Piece; at: PixelCoord } | null>(null);
+  const [settle, setSettle] = useState<DragSettle | null>(null);
+  const clearSettle = useCallback(() => setSettle(null), []);
+
+  const begin = useCallback((e: ReactPointerEvent, piece?: Piece) => {
+    if (e.button !== 0) return;
+    const previous = gesture.current;
+    if (previous) {
+      // A second touch can promote a pan, but never take over a piece.
+      if (previous.kind === 'board' && previous.contact.type === 'touch' &&
+          e.pointerType === 'touch' && previous.contact.id !== e.pointerId) {
+        const second = { id: e.pointerId, type: e.pointerType, clientX: e.clientX, clientY: e.clientY };
+        gesture.current = { kind: 'pinch', first: previous.contact, second, pinch: startPinch(previous.contact, second) };
+        consumedClick.current = true;
+      }
+      return;
+    }
+    if (e.isPrimary === false) return;
+    consumedClick.current = false;
+    const contact = { id: e.pointerId, type: e.pointerType, clientX: e.clientX, clientY: e.clientY };
+    if (piece) {
+      gesture.current = { kind: 'piece', contact, piece, moved: false };
+    } else {
+      // Map controls such as a Dock or sail ring are mouse click targets.
+      // A touch can still pan off them, as it can off any other board art.
+      const tapOnly = e.pointerType !== 'touch' && e.target instanceof Element && e.target.closest('[role="button"]');
+      gesture.current = { kind: 'board', contact, pan: tapOnly ? null : startPan(e) };
+    }
+  }, [startPan, startPinch]);
+
+  const onPointerDown = useCallback((e: ReactPointerEvent) => begin(e), [begin]);
+  const canDragBadge = useCallback((ownerName: string, vertexId: string) => (
+    ownerName === playerName && badgeChoices.has(vertexId)
+  ), [playerName, badgeChoices]);
+
+  const onSoldierPress = useCallback((e: ReactPointerEvent, ownerName: string, vertexId: string, soldierId?: string) => {
+    if (gesture.current || !board || ownerName !== playerName) return;
+    const id = soldierId ?? badgeChoices.get(vertexId);
+    if (!id || !movable.has(id) || board.soldiers[id]?.vertexId !== vertexId) return;
+    begin(e, { kind: 'soldier', soldier: { soldierId: id, ownerName, fromVertexId: vertexId, validTargets: soldierMoveTargets(board, vertexId) } });
+  }, [begin, board, playerName, badgeChoices, movable]);
+
+  const onRobberPress = useCallback((e: ReactPointerEvent) => {
+    if (robber?.fromHexId && !gesture.current) begin(e, { kind: 'robber', mode: robber.mode, fromHexId: robber.fromHexId });
+  }, [begin, robber]);
+
+  const cancel = useCallback(() => {
+    if (!gesture.current) return;
+    gesture.current = null;
+    consumedClick.current = true;
+    setDrag(null);
+  }, []);
+
+  const onPointerLeave = useCallback((e: ReactPointerEvent) => {
+    const active = gesture.current;
+    if (active?.kind === 'piece' && active.contact.id === e.pointerId) cancel();
+  }, [cancel]);
+
+  const onClickCapture = useCallback((e: ReactMouseEvent) => {
+    if (e.detail > 0 && consumedClick.current) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, []);
+
+  useEffect(() => {
+    const move = (e: PointerEvent) => {
+      const active = gesture.current;
+      if (!active) return;
+      if (active.kind === 'pinch') {
+        const contact = active.first.id === e.pointerId ? active.first : active.second.id === e.pointerId ? active.second : null;
+        if (!contact) return;
+        contact.clientX = e.clientX;
+        contact.clientY = e.clientY;
+        active.pinch = pinchTo(active.pinch, active.first, active.second);
+        return;
+      }
+      if (active.contact.id !== e.pointerId) return;
+      if (active.kind === 'board' && active.pan) {
+        active.pan = panTo(active.pan, e);
+        active.contact.clientX = e.clientX;
+        active.contact.clientY = e.clientY;
+        if (active.pan.active) consumedClick.current = true;
+        return;
+      }
+      if (Math.hypot(e.clientX - active.contact.clientX, e.clientY - active.contact.clientY) >= PAN_THRESHOLD) {
+        consumedClick.current = true;
+      }
+      if (active.kind !== 'piece' || (!active.moved && !consumedClick.current)) return;
+      active.moved = true;
+      const at = mouseToSvgPoint(e, svgRef.current);
+      if (at) setDrag({ piece: active.piece, at });
+    };
+
+    const release = (e: PointerEvent) => {
+      const active = gesture.current;
+      if (!active) return;
+      if (active.kind === 'pinch') {
+        const remaining = active.first.id === e.pointerId ? active.second : active.second.id === e.pointerId ? active.first : null;
+        if (remaining) gesture.current = { kind: 'board', contact: remaining, pan: startPan(remaining) };
+        return;
+      }
+      if (active.contact.id !== e.pointerId) return;
+      gesture.current = null;
+      if (active.kind !== 'piece' || !active.moved) return;
+      setDrag(null);
+      const from = mouseToSvgPoint(e, svgRef.current);
+      if (!from || !board) return;
+      const piece = active.piece;
+      if (piece.kind === 'robber') {
+        if (piece.mode !== robber?.mode || piece.fromHexId !== robber.fromHexId || !base) return;
+        const id = nearestWithin(robber.ids, from, DROP_RADIUS, (hexId) => base.hexes[hexId]?.position ?? null);
+        if (id) selectRobberTarget(id);
+        const to = base.hexes[id ?? robber.fromHexId]?.position;
+        if (to) setSettle({ kind: 'robber', from, to });
+        return;
+      }
+      const { soldierId, fromVertexId, ownerName } = piece.soldier;
+      if (!movable.has(soldierId) || board.soldiers[soldierId]?.vertexId !== fromVertexId) return;
+      const vertexAt = (id: string) => board.vertices[id]?.position ?? null;
+      const id = nearestWithin(soldierMoveTargets(board, fromVertexId), from, DROP_RADIUS, vertexAt);
+      if (id) moveSoldier(soldierId, id);
+      else if (nearestWithin(Object.keys(board.vertices), from, DROP_RADIUS, vertexAt)) {
+        showToast('Soldiers can only move along a road');
+      }
+      const to = vertexAt(id ?? fromVertexId);
+      if (to) setSettle({ kind: 'soldier', from, to, color: currentPlayer?.name === ownerName ? currentPlayer.color : undefined });
+    };
+
+    const cancelContact = (e: PointerEvent) => {
+      const active = gesture.current;
+      if (!active) return;
+      if (active.kind === 'pinch' ? active.first.id === e.pointerId || active.second.id === e.pointerId : active.contact.id === e.pointerId) cancel();
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      cancel();
+      setSelectedObject(null);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', cancelContact);
+    window.addEventListener('blur', cancel);
+    window.addEventListener('keydown', escape);
+    return () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('pointercancel', cancelContact);
+      window.removeEventListener('blur', cancel);
+      window.removeEventListener('keydown', escape);
+    };
+  }, [base, board, cancel, currentPlayer, movable, moveSoldier, panTo, pinchTo, robber, selectRobberTarget, setSelectedObject, showToast, startPan, svgRef]);
+
+  return {
+    viewport,
+    onPointerDown,
+    onPointerLeave,
+    onClickCapture,
+    onSoldierPress,
+    onRobberPress,
+    canDragBadge,
+    draggableSoldierIds: movable,
+    robberTargetIds: robber?.ids ?? null,
+    selectRobberTarget,
+    dragFeedback: {
+      drag: drag?.piece.kind === 'soldier' ? drag.piece.soldier : null,
+      robberDrag: drag?.piece.kind === 'robber',
+      mousePos: drag?.at ?? null,
+      settle,
+      onSettleDone: clearSettle,
+    },
+  };
+}

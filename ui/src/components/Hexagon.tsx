@@ -78,7 +78,6 @@ const Hexagon: React.FC<HexagonProps> = ({ hex, size, onClick, highlight, onRobb
           height={size * ROBBER_H_FRACTION}
           preserveAspectRatio="xMidYMax meet"
           onPointerDown={onRobberPointerDown}
-          data-drag-handle={onRobberPointerDown ? true : undefined}
           onClick={(e) => {
             e.stopPropagation();
             onRobberClick?.();

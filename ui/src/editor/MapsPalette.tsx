@@ -1,34 +1,27 @@
 import React, { useState } from 'react';
-import { MapCatalogEntry } from 'common';
 import { MapsPaletteProps } from './types';
 import MapThumbnail from './MapThumbnail';
 import Button from '../components/ui/Button';
 import { inputClass } from './constants';
 
-type Generator = 'standard' | 'expansion';
-
-const GENERATORS: { kind: Generator; label: string }[] = [
+const GENERATORS = [
   { kind: 'standard', label: 'Standard 19-hex' },
   { kind: 'expansion', label: 'Expansion 30-hex' },
-];
+] as const;
 
 /**
  * Maps palette: the Maps tab of the board editor sidebar — the marketplace.
  * Lists catalog maps as cards (thumbnail, name, author/tags, ★ favorite).
- * "Load into editor" fills the draft; when the draft was hand-edited it asks
- * to confirm the replacement first.
+ * Renders a replacement prompt when the draft lifecycle requests one.
  */
 const MapsPalette: React.FC<MapsPaletteProps> = ({
   maps,
   favorites,
-  draftDirty,
+  pendingReplacement,
   onToggleFavorite,
-  onLoad,
-  onGenerate,
+  onChoose,
 }) => {
   const [favsOnly, setFavsOnly] = useState(false);
-  const [pendingId, setPendingId] = useState<string | null>(null);
-  const [pendingGen, setPendingGen] = useState<Generator | null>(null);
 
   const shown = favsOnly ? maps.filter((m) => favorites.includes(m.id)) : maps;
   const sorted = [...shown].sort(
@@ -36,26 +29,6 @@ const MapsPalette: React.FC<MapsPaletteProps> = ({
       Number(favorites.includes(b.id)) - Number(favorites.includes(a.id)) ||
       a.name.localeCompare(b.name)
   );
-
-  const load = (entry: MapCatalogEntry) => {
-    if (draftDirty && pendingId !== entry.id) {
-      setPendingId(entry.id);
-      setPendingGen(null);
-      return;
-    }
-    setPendingId(null);
-    onLoad(entry);
-  };
-
-  const generate = (kind: Generator) => {
-    if (draftDirty && pendingGen !== kind) {
-      setPendingGen(kind);
-      setPendingId(null);
-      return;
-    }
-    setPendingGen(null);
-    onGenerate(kind);
-  };
 
   return (
     <div className="p-3 border border-ink-faint/50 rounded-lg bg-canvas-raised">
@@ -77,12 +50,12 @@ const MapsPalette: React.FC<MapsPaletteProps> = ({
 
       <div className="flex gap-2 mb-2">
         {GENERATORS.map(({ kind, label }) =>
-          pendingGen === kind ? (
+          pendingReplacement?.choice === kind ? (
             <div key={kind} className="flex-1 flex items-center gap-1.5">
               <span className="text-xs text-ink-soft">Replace draft?</span>
               <Button
                 size="sm"
-                onClick={() => generate(kind)}
+                onClick={pendingReplacement.replace}
                 className="!bg-sky !text-white"
               >
                 Replace
@@ -90,7 +63,7 @@ const MapsPalette: React.FC<MapsPaletteProps> = ({
               <Button
                 size="sm"
                 variant="unstyled"
-                onClick={() => setPendingGen(null)}
+                onClick={pendingReplacement.keep}
                 className="px-2 py-1 rounded text-xs border border-ink-faint/50 text-ink-soft"
               >
                 Keep
@@ -100,7 +73,7 @@ const MapsPalette: React.FC<MapsPaletteProps> = ({
             <Button
               key={kind}
               size="sm"
-              onClick={() => generate(kind)}
+              onClick={() => onChoose(kind)}
               className="flex-1"
             >
               {label}
@@ -112,7 +85,9 @@ const MapsPalette: React.FC<MapsPaletteProps> = ({
       <div className="flex flex-col gap-2">
         {sorted.map((m) => {
           const fav = favorites.includes(m.id);
-          const confirming = pendingId === m.id;
+          const replacement = typeof pendingReplacement?.choice === 'object' && pendingReplacement.choice.id === m.id
+            ? pendingReplacement
+            : null;
           const land = m.layouts.filter((l) => l.terrain !== 'Water').length;
           return (
             <div key={m.id} className="border border-ink-faint/50 rounded-md overflow-hidden">
@@ -135,12 +110,12 @@ const MapsPalette: React.FC<MapsPaletteProps> = ({
                   {m.author} · {land} hexes
                   {m.tags.length > 0 ? ` · ${m.tags.join(', ')}` : ''}
                 </div>
-                {confirming ? (
+                {replacement ? (
                   <div className="mt-1.5 flex items-center gap-1.5">
                     <span className="text-xs text-ink-soft">Replace your draft?</span>
                     <Button
                       size="sm"
-                      onClick={() => load(m)}
+                      onClick={replacement.replace}
                       className="!bg-sky !text-white"
                     >
                       Replace
@@ -148,7 +123,7 @@ const MapsPalette: React.FC<MapsPaletteProps> = ({
                     <Button
                       size="sm"
                       variant="unstyled"
-                      onClick={() => setPendingId(null)}
+                      onClick={replacement.keep}
                       className="px-2 py-1 rounded text-xs border border-ink-faint/50 text-ink-soft"
                     >
                       Keep
@@ -157,7 +132,7 @@ const MapsPalette: React.FC<MapsPaletteProps> = ({
                 ) : (
                   <Button
                     size="sm"
-                    onClick={() => load(m)}
+                    onClick={() => onChoose(m)}
                     className="mt-1.5 w-full !bg-sky !text-white hover:!bg-sky-soft"
                   >
                     Load into editor

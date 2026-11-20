@@ -1,5 +1,5 @@
 import type { DragEvent, Ref } from 'react';
-import { CubeCoord, Terrain, Board, DockSpec, PortType, ValidationResult, MapCatalogEntry } from 'common';
+import { CubeCoord, Terrain, Board, DockSpec, HexLayout, PortType, ValidationResult, MapCatalogEntry } from 'common';
 
 /**
  * A single placed hex in the board editor draft.
@@ -27,11 +27,13 @@ export type TerrainTarget = 'land only' | 'all';
 
 /** Props for the board editor (the Board tab of Customize Game). */
 export interface BoardEditorProps {
-  /** The board to seed the draft from (the room's current board). */
-  initialBoard: Board;
-  /** Regenerate a random map on the server (the draft resets via remount). */
+  roomBoard: Board;
   onRefreshMap: () => void;
+  onSaveBoard: (layouts: HexLayout[], docks: DockSpec[]) => void;
 }
+
+export type SidebarTab = 'terrain' | 'numbers' | 'docks' | 'maps';
+export type BoardDraftChoice = 'standard' | 'expansion' | MapCatalogEntry;
 
 /** A drag payload started from the editor sidebar (a terrain, a number, or a port type). */
 export interface ToolbarDrag {
@@ -119,22 +121,15 @@ export interface MapsPaletteProps {
   maps: MapCatalogEntry[];
   /** Catalog ids currently favorited (browser-local). */
   favorites: string[];
-  /** True when the draft differs from what it was seeded/loaded with. */
-  draftDirty: boolean;
+  pendingReplacement: { choice: BoardDraftChoice; replace: () => void; keep: () => void } | null;
   onToggleFavorite: (mapId: string) => void;
-  /** Load the entry's layouts + docks into the draft. */
-  onLoad: (entry: MapCatalogEntry) => void;
-  /** Replace the draft with a freshly generated board ('standard' 19-hex or 'expansion' 30-hex). */
-  onGenerate: (kind: 'standard' | 'expansion') => void;
+  onChoose: (choice: BoardDraftChoice) => void;
 }
 
 /** Props for the save panel (applies the draft board to the room). */
 export interface SavePanelProps {
-  map: EditorMap;
-  /** The editor's dock draft, saved alongside the layouts. */
-  docks: DockSpec[];
-  validation: ValidationResult;
-  missingNumbers: number;
+  blockedReason: string | null;
+  onSave: () => void;
 }
 
 /** Props for a single hex cell rendered inside the editor canvas. */
@@ -169,6 +164,7 @@ export interface TrashCanProps {
 
 /** Props for the board editor canvas. */
 export interface BoardEditorCanvasProps {
+  roomBoardRevision: number;
   map: EditorMap;
   selectedTerrain: Terrain;
   selectedCoord: string | null;

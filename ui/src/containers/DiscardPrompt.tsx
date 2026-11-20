@@ -18,27 +18,15 @@ const EMPTY: Record<ResourceKey, number> = { Wood: 0, Brick: 0, Sheep: 0, Wheat:
  *  - Other players see a "{names} must discard cards" notice.
  * Discards must all be resolved before the robber can be moved.
  */
-const DiscardPrompt: React.FC = () => {
-  const { gameRoom, currentPlayer } = useGameState();
+const DiscardPrompt: React.FC<{ required: number | null }> = ({ required }) => {
+  const { currentPlayer } = useGameState();
   const { resolveDiscard } = useSocket();
-  const [counts, setCounts] = useState<Record<ResourceKey, number>>({
-    Wood: 0,
-    Brick: 0,
-    Sheep: 0,
-    Wheat: 0,
-    Ore: 0,
-  });
+  const [counts, setCounts] = useState<Record<ResourceKey, number>>({ ...EMPTY });
 
   // Reset the selection when the prompt closes, so a stale discard selection
   // from a previous 7 can't pre-enable the confirm.
-  const active = Object.keys(gameRoom?.discards ?? {}).length > 0;
-  useResetOn(active, () => setCounts({ ...EMPTY }));
-
-  // Outer stays mounted: Modal wraps AnimatePresence, which must exist
-  // for the exit spring to play. Values below fall back when nothing is owed.
-  const discards = gameRoom?.discards;
-  const required = currentPlayer && discards ? discards[currentPlayer.name] : undefined;
-  const open = required !== undefined;
+  const open = required !== null;
+  useResetOn(open, () => setCounts({ ...EMPTY }));
 
   const handTotal = RESOURCES.reduce((sum, r) => sum + (currentPlayer?.resources[r] ?? 0), 0);
   const total = RESOURCES.reduce((sum, r) => sum + (counts[r] ?? 0), 0);
@@ -57,7 +45,7 @@ const DiscardPrompt: React.FC = () => {
   };
 
   const confirm = () => {
-    if (total !== need || !gameRoom) return;
+    if (total !== need || !open) return;
     resolveDiscard(counts);
     setCounts({ ...EMPTY });
   };

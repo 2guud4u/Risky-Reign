@@ -2,17 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { useGameActions, useGameState } from '../contexts/GameContext';
 import { useSocket } from '../contexts/SocketContext';
 import BoardView from './BoardView';
-import NoticeRail from './NoticeRail';
-import StealPrompt from './StealPrompt';
-import DiscardPrompt from './DiscardPrompt';
-import WallGatePrompt from './WallGatePrompt';
-import CannonShotModal from './CannonShotModal';
-import DevCardPrompt from './DevCardPrompt';
+import PendingActionSurfaces from './game/PendingActionSurfaces';
+import { presentPendingActions } from './game/pendingPresentation';
 import ResourceGainLayer from '../components/ResourceGainLayer';
 import ResourceSpendLayer from '../components/ResourceSpendLayer';
-import BattleModal from './BattleModal';
 import ResourceDisplay from './ResourceDisplay';
-import DiceDisplay from './DiceDisplay';
 import Dice from '../components/ui/Dice';
 import GameIcon from '../components/ui/GameIcon';
 import ActionBubbles from '../components/board/ActionBubbles';
@@ -104,6 +98,7 @@ const Game: React.FC = () => {
   if (!gameRoom) {
     return <p className="text-center text-ink-faint">Loading game...</p>;
   }
+  const pending = presentPendingActions(gameRoom, currentPlayer);
   const spectating = !currentPlayer;
   const isHost = !!currentPlayer && gameRoom.players[0]?.name === currentPlayer.name;
   const canPause = isHost && gameRoom.gameStatus === 'playing';
@@ -251,7 +246,7 @@ const Game: React.FC = () => {
               <GameIcon name="eye" size={13} className="inline -mt-0.5" /> Spectating
             </div>
           )}
-          <BoardView hexSize={GAME_HEX_SIZE} />
+          <BoardView hexSize={GAME_HEX_SIZE} pending={pending.board} />
           <ResourceDisplay />
           {/* Trade window, opened from the 🔄 button in the top-left corner. */}
           <TradeButton />
@@ -268,32 +263,13 @@ const Game: React.FC = () => {
         </div>
       </div>
 
-      {/* Steal prompt: the thief picks a face-down card from a victim. */}
-      <StealPrompt />
-
-      {/* 7-discard prompt: players with 8+ resource cards hand in half. */}
-      <DiscardPrompt />
-
-      {/* Wall gate: the crosser guesses, then the wall owner rolls the die. */}
-      <WallGatePrompt />
-
-      {/* Cannon fire: everyone sees the resolved shot for a few seconds. */}
-      <CannonShotModal />
-
-      {/* Development card choice: Year of Plenty / Monopoly. */}
-      <DevCardPrompt />
 
       {/* Resource gain animation: cards fly from the source to the panel. */}
       <ResourceGainLayer />
       {/* Resource spend animation: cards fly from the panel to the build location. */}
       <ResourceSpendLayer />
 
-      {/* Separate battle window that opens for all players while combat is active. */}
-      <BattleModal />
-      {/* Top-center rail: turn status bar, your-turn toast, waiting/action notices. */}
-      <NoticeRail />
-      {/* The dice: giant while rolling. The last roll lives in the corner pill. */}
-      <DiceDisplay />
+      <PendingActionSurfaces presentation={pending} />
     </div>
   );
 };

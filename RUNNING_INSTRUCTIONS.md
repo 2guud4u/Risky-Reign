@@ -67,8 +67,16 @@ The project should now be able to run properly with these changes.
 - Scroll over the board or double-click to zoom in, up to 6× the fitted view. Scroll down to zoom out to 0.5×. Drag empty board space to pan; **Reset view** or Shift+double-click restores the fitted view.
 - Click a vertex or edge to focus it at 4× zoom (or keep your current zoom if already closer). Tune `SELECT_FOCUS_ZOOM` in `ui/src/constants.ts`; `MAX_ZOOM` controls the manual zoom limit.
 - Individual soldier SVGs render only at 4× zoom or higher; below that the board shows soldier count badges. Tune `DETAIL_ZOOM_IN` in `ui/src/constants.ts`.
+- Drag your own movable soldiers from either the count badge or the individual sprite. Dragging a soldier that can’t move pans the board instead. Two fingers pinch to zoom unless a piece drag is already in progress.
+- On a 7, resolve any required discards before moving the robber. The last roll stays in the corner pill while the discard prompt is in front.
+- The system’s reduced-motion setting skips combat replays without hiding the dice or outcome.
 - The resource panel's bottom arrow opens development cards; the top arrow returns to resources.
 - In the development-card view, click **Buy Dev Card** to expand its action bubble and show the cost, then click again to purchase. Unavailable purchases stay visible and expand to explain why they are blocked.
+
+## Customize Game
+
+- Board edits and Marketplace maps stay local until **Save Board**. Rules-only room updates preserve your draft; a change to the applied board replaces it. Save Board preserves the draft’s Docks, even when there are none.
+- Game presets save the applied room board and rules. Loading one updates the room without a separate Save Board click.
 
 ## Editing piece tint masks
 

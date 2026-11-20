@@ -664,9 +664,7 @@ export const FightStage: React.FC<FightStageProps> = ({ fights, onDone }) => {
     const svg = svgRef.current;
     if (!svg) return;
     return playFights(svg, fights, onDone);
-    // The fight list is fixed for the stage's mount.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [fights, onDone]);
 
   return (
     <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="h-full w-full" preserveAspectRatio="xMidYMid meet">
@@ -681,7 +679,6 @@ export const FightStage: React.FC<FightStageProps> = ({ fights, onDone }) => {
             x1={DX}
             cx={CX}
             showLine
-            
             k={K}
             ground={GROUND}
           />
@@ -732,8 +729,7 @@ export const MapFightLayer: React.FC<{
     const g = gRef.current;
     if (!g) return;
     return playFights(g, fights, onDone, { cx: CX, sequential: true, labels: false });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [fights, onDone]);
 
   return (
     <g ref={gRef}>

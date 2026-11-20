@@ -5,11 +5,6 @@ import { BoardEdge, BoardHex, BoardVertex, PixelCoord, PortType } from 'common';
  * layer components under `components/board/`.
  */
 
-export interface BoardViewProps {
-  /** On-screen render size (lobby preview vs. full game). */
-  hexSize: number;
-}
-
 /** A BoardVertex plus the ephemeral interaction/owner state layered on at render time. */
 export interface BoardVertexRender extends BoardVertex {
   ownerColor?: string;

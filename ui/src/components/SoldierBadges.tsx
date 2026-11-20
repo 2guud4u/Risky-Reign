@@ -56,8 +56,7 @@ export const SoldierBadges = React.memo(function SoldierBadges({
           return (
             <g
               key={`${vertexId}-${ownerName}`}
-              data-drag-handle={draggable ? true : undefined}
-              onPointerDown={(e) => onDragStart(e, ownerName, vertexId)}
+              onPointerDown={draggable ? (e) => onDragStart(e, ownerName, vertexId) : undefined}
               onClick={() => onSelect({ type: 'vertex', id: vertexId })}
               style={{ cursor: draggable ? 'grab' : 'pointer' }}
             >

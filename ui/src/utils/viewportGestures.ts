@@ -1,10 +1,6 @@
 import { PixelCoord } from 'common';
 
-/**
- * Pure gesture math for the board viewport, extracted for testability.
- * `useBoardViewport` adapts native TouchEvents into these shapes and applies
- * the returned view state to its refs; nothing here touches the DOM.
- */
+/** Camera math over browser-independent screen points. */
 
 export interface GestureTouch {
   clientX: number;
@@ -120,15 +116,4 @@ export function pinchStep(
     zoom,
     center,
   };
-}
-
-/**
- * True when a touch sequence started on an interactive drag handle
- * (soldier badge/sprite, robber) — a one-finger drag there is a piece drag,
- * not a pan, and a second finger must not turn it into a pinch.
- */
-export const DRAG_HANDLE_SELECTOR = '[data-drag-handle]';
-
-export function touchesDragHandle(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest(DRAG_HANDLE_SELECTOR) !== null;
 }

@@ -1,7 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { useGameState } from '../contexts/GameContext';
 import { useSocket } from '../contexts/SocketContext';
-import { boardToLayouts, presetFromRoom, useGamePresets, GamePreset } from '../hooks/useGamePresets';
+import { useGamePresets } from '../hooks/useGamePresets';
 import GameRulesForm from '../components/GameRulesForm';
 import BoardEditorPage from './BoardEditor';
 import BoardView from '../containers/BoardView';
@@ -21,16 +21,7 @@ import TabBar from '../components/ui/TabBar';
  */
 const CustomizeGamePage: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const { gameRoom, currentPlayer } = useGameState();
-  const {
-    setRulesLock,
-    setTurnMode,
-    setSetupCities,
-    setTurnTimer,
-    updatePointsToWin,
-    editBoard,
-    refreshMap,
-  } = useSocket();
-  const { presets, save, remove } = useGamePresets();
+  const { setRulesLock, editBoard, refreshMap } = useSocket();
   const [tab, setTab] = useState<'rules' | 'board'>('rules');
   const [presetName, setPresetName] = useState('');
 
@@ -39,17 +30,7 @@ const CustomizeGamePage: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const canEdit = !!room && (!room.rulesLocked || isHost);
   const board = room?.board ?? null;
 
-  // Remount the editor when the server board changes (refresh, another
-  // player's save, a preset load) — the draft is the room's board, so a new
-  // board identity means the draft is stale.
-  const boardKey = useMemo(
-    () =>
-      board
-        ? JSON.stringify(boardToLayouts(board)) +
-          JSON.stringify(Object.values(board.vertices ?? {}).map((v) => v.port))
-        : 'none',
-    [board]
-  );
+  const { presets, save, load, remove } = useGamePresets(room, canEdit);
 
   if (!room || room.gameStatus !== 'waiting') {
     return (
@@ -62,25 +43,8 @@ const CustomizeGamePage: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     );
   }
 
-  const loadPreset = (p: GamePreset) => {
-    if (!canEdit || !room) return;
-    updatePointsToWin(p.rules.pointsToWin);
-    setTurnMode(p.rules.turnMode);
-    setSetupCities(p.rules.setupCities);
-    setTurnTimer(p.rules.turnTimerMs);
-    editBoard(p.map, p.docks);
-  };
-
   const savePreset = () => {
-    const name = presetName.trim();
-    if (!name || !room) return;
-    if (presets.some((p) => p.name === name) && !window.confirm(`Overwrite preset "${name}"?`)) {
-      return;
-    }
-    const preset = presetFromRoom(room, name);
-    if (!preset) return;
-    save(preset);
-    setPresetName('');
+    if (save(presetName)) setPresetName('');
   };
 
   return (
@@ -117,10 +81,7 @@ const CustomizeGamePage: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             aria-label="Saved presets"
             value=""
             disabled={presets.length === 0}
-            onChange={(e) => {
-              const p = presets.find((x) => x.name === e.target.value);
-              if (p) loadPreset(p);
-            }}
+            onChange={(e) => load(e.target.value)}
             className="px-2 py-1.5 border border-ink-faint/40 rounded-md text-[13px] bg-canvas-raised text-ink disabled:opacity-60"
           >
             <option value="">{presets.length ? 'Load preset…' : 'No presets saved'}</option>
@@ -134,10 +95,7 @@ const CustomizeGamePage: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             <select
               aria-label="Delete a preset"
               value=""
-              onChange={(e) => {
-                const name = e.target.value;
-                if (name && window.confirm(`Delete preset "${name}"?`)) remove(name);
-              }}
+              onChange={(e) => remove(e.target.value)}
               className="px-2 py-1.5 border border-ink-faint/40 rounded-md text-[13px] bg-canvas-raised text-ink-soft"
             >
               <option value="">Delete…</option>
@@ -180,11 +138,7 @@ const CustomizeGamePage: React.FC<{ onBack: () => void }> = ({ onBack }) => {
           <GameRulesForm room={room} disabled={!canEdit} />
         </div>
       ) : canEdit && board ? (
-        <BoardEditorPage
-          key={boardKey}
-          initialBoard={board}
-          onRefreshMap={() => refreshMap()}
-        />
+        <BoardEditorPage roomBoard={board} onSaveBoard={editBoard} onRefreshMap={refreshMap} />
       ) : (
         // Locked out or no board yet: the room's board as a static preview.
         <div className="w-full max-w-[1200px] flex flex-col items-center gap-2">

@@ -9,6 +9,7 @@ import {
   RoadPrice,
   canKnightSpawnAt,
   isCoastVertex,
+  knightSpawnPending,
 } from 'common';
 import { emitEffect } from '../../effects';
 import { PriceText } from '../../utils/price';
@@ -38,8 +39,7 @@ export const vertexBuildActions = (input: BoardActionsInput, vertex: VertexNode,
     };
 
   // A played Knight waiting for its spawn: offer it on this vertex.
-  const choice = room.devCardChoice;
-  if (choice?.card === 'knight' && choice.spawn && choice.player === me.name) {
+  if (knightSpawnPending(room, me.name)) {
     actions.push({
       key: 'knight',
       icon: 'knight',

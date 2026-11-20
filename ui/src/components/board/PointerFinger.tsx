@@ -36,8 +36,6 @@ export const PointerFinger: React.FC<{ at: PixelCoord; label?: string; onTargetC
           role="button"
           aria-label={label ?? 'Click here'}
           style={{ cursor: 'pointer' }}
-          // Keep the press from starting a board pan.
-          onMouseDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
             onTargetClick();

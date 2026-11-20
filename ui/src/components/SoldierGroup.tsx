@@ -33,8 +33,7 @@ interface SoldierGroupProps {
   selectableSoldierIds?: ReadonlySet<string>;
   /** Soldier ids with an unspent action (marked with an energy bolt). */
   canActSoldierIds?: ReadonlySet<string>;
-  /** Soldier ids actually draggable right now: only these get the drag
-   *  handle, so touching a non-draggable soldier pans the board. */
+  /** Soldiers whose presses can start a move rather than a pan. */
   draggableSoldierIds?: ReadonlySet<string>;
   /** Start dragging this soldier (the Action-phase move). */
   onSoldierDragStart?: (e: React.PointerEvent, ownerName: string, soldierId: string) => void;
@@ -93,12 +92,7 @@ const SoldierGroup: React.FC<SoldierGroupProps> = ({
         key={`s-${s.id}`}
         style={{ cursor: draggable ? 'grab' : selectable && onSoldierClick ? 'pointer' : undefined }}
         onClick={selectable && onSoldierClick ? () => onSoldierClick(s.id) : undefined}
-        // Drag a movable soldier to move it (the hook re-validates the
-        // rules; stopPropagation keeps the board from treating the press
-        // as a pan). Only a draggable sprite is a handle — touching any
-        // other soldier pans the board instead.
-        onPointerDown={onSoldierDragStart ? (e) => onSoldierDragStart(e, army.ownerName, s.id) : undefined}
-        data-drag-handle={draggable ? true : undefined}
+        onPointerDown={draggable && onSoldierDragStart ? (e) => onSoldierDragStart(e, army.ownerName, s.id) : undefined}
       >
         <TintedSprite
           art={TROOP_SPRITES[fs.art]}

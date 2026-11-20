@@ -3,10 +3,12 @@
 ## UI surfaces
 
 | Term | Meaning |
+|------|---------|
 | Corner pill | The bottom-left control unit: floating last-roll dice over a white-circle settings (⚙️) button — the same round-button look as the left-edge map controls. |
 | Notice rail | The top-center column: turn status bar (phase, undo, end turn), your-turn toast, trade pop-ups, and waiting/action notices, stacked so they can't overlap. |
 | Turn timeline | The dropdown under the phase button: current + next 25 turns as colored nodes; ~5 visible, rest scroll horizontally. |
 | Action bubbles | The contextual buttons docked as a vertical column on the right edge when a vertex/edge/robber is selected on the board. |
+| Combat replay | A resolved battle round or ranged cannon shot shown from the troops’ pre-impact poses. With reduced motion, the dice and results remain visible without the replay. |
 | Players panel | The scrollable column of player chips opened by the 👤 button on the map's left edge. |
 | Player chip | One compact row per player: color dot, name, bonus glyphs (🛤️⚔️👑⛵), ⭐VP, 🃏cards. |
 | Hand tray | The wood-grain bar along the bottom edge: resource cards fanned left, dev cards right with a Buy tile; collapses to a pull tab on phones. |
@@ -32,7 +34,8 @@
 | Open room | A room with no password set — joinable by code alone and visible to Quick Play. |
 | Private room | A room whose host set a lobby password — joinable by code + password only; Quick Play skips it. |
 | Customize Game | The pre-game configuration page entered from the waiting room. Two tabs: General Rules (points to win, turn structure, setup cities, turn timer) and Board (the map editor). The only place game rules can be changed. |
-| Game preset | A named, browser-local saved bundle of game rules plus a board layout, loadable in one click from Customize Game. |
+| Board draft | The working layout and Docks in the Board tab of Customize Game. Hand edits and Marketplace maps stay in this browser until Save Board publishes them to the room. |
+| Game preset | A named, browser-local snapshot of the room’s applied rules and board, not the Board draft. Loading a preset applies its rules and board immediately. |
 | Customization lock | A room-wide host toggle gating who may change rules and board: unlocked (default) = anyone in the room may edit; locked = host only. Independent of the lobby password, which the host alone always controls. |
 | Coast vertex | A board vertex touching exactly one land hex, its other neighbors water or empty — the only place a trade port (dock) may sit. |
 | Dock | One trade port on the board's coastline: a generic (3:1) or resource (2:1) harbor occupying a span of one or two adjacent coast vertices. |

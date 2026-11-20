@@ -1,14 +1,25 @@
 import React from 'react';
-import { useGameState } from '../contexts/GameContext';
+import { useGameState, usePlayers } from '../contexts/GameContext';
 import { useSocket } from '../contexts/SocketContext';
 import Modal from '../components/ui/Modal';
 import Button from '../components/ui/Button';
 import Dice from '../components/ui/Dice';
 import GameIcon from '../components/ui/GameIcon';
-import { usePlayers } from '../contexts/GameContext';
 import { TintedImg } from '../components/TintedSprite';
 import { CANNON_UNSTATIONED_ART, INJURED_SOLDIER_ART, SOLDIER_ART, WALL_SPRITES } from '../utils/tintedArt';
 import { C } from '../theme';
+import type { PendingPresentation } from './game/pendingPresentation';
+
+function NameChip({ name, color, mine }: { name: string; color: string | undefined; mine: boolean }) {
+  return (
+    <span
+      className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] font-bold text-white"
+      style={{ backgroundColor: color ?? C['board.fallback'] }}
+    >
+      {name}{mine ? ' (you)' : ''}
+    </span>
+  );
+}
 
 /**
  * Wall-gate prompt: while `room.wallGate` is pending, a soldier crossing an
@@ -21,37 +32,27 @@ import { C } from '../theme';
  * spectators get the same HUD minus the buttons. After the roll lands the
  * state lingers a few seconds (server-cleared) so everyone sees CROSSED/HELD.
  */
-const WallGatePrompt: React.FC = () => {
+const WallGatePrompt: React.FC<{ presentation: PendingPresentation['wallGate'] }> = ({ presentation }) => {
   const { gameRoom, currentPlayer } = useGameState();
   const { wallGuess, rollWallGate } = useSocket();
 
-  const gate = gameRoom?.wallGate ?? null;
-  const open = !!gate;
+  const gate = presentation?.gate;
+  const step = presentation?.step;
+  const mine = presentation?.mine;
   const { colorOf } = usePlayers();
 
   const me = currentPlayer?.name;
-  const isCrosser = gate?.crosserName === me;
-  const isOwner = gate?.wallOwnerName === me;
   const soldier = gate ? gameRoom?.board?.soldiers[gate.soldierId] : undefined;
 
-  const NameChip: React.FC<{ name: string }> = ({ name }) => (
-    <span
-      className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] font-bold text-white"
-      style={{ backgroundColor: colorOf(name) ?? C['board.fallback'] }}
-    >
-      {name}{name === me ? ' (you)' : ''}
-    </span>
-  );
-
   return (
-    <Modal open={open} aria-label="Wall gate" title="Wall gate" width="max-w-[440px]">
+    <Modal open={!!gate} aria-label="Wall gate" title="Wall gate" width="max-w-[440px]">
       {gate && (
         <div className="flex flex-col gap-3">
           {/* Versus header, battle-HUD style: crosser vs wall owner. */}
           <div className="flex items-center justify-center gap-2">
-            <NameChip name={gate.crosserName} />
+            <NameChip name={gate.crosserName} color={colorOf(gate.crosserName)} mine={gate.crosserName === me} />
             <GameIcon name="wall" size={18} className="text-ink-faint" />
-            <NameChip name={gate.wallOwnerName} />
+            <NameChip name={gate.wallOwnerName} color={colorOf(gate.wallOwnerName)} mine={gate.wallOwnerName === me} />
           </div>
 
           {/* The piece under dispute: the crossing soldier in its owner's
@@ -112,7 +113,7 @@ const WallGatePrompt: React.FC = () => {
           </div>
 
           {/* Outcome banner once the roll lands. */}
-          {gate.roll !== null && (
+          {step === 'result' && (
             <div
               className={`text-center rounded-md py-1.5 font-extrabold text-[15px] ${
                 gate.guess === gate.roll
@@ -125,8 +126,8 @@ const WallGatePrompt: React.FC = () => {
           )}
 
           {/* Controls — only the side that owes the next input sees them. */}
-          {gate.roll === null && gate.guess === null && (
-            isCrosser ? (
+          {step === 'guess' && (
+            mine ? (
               <>
                 <p className="m-0 text-[13px] text-ink-soft text-center">
                   Guess {gate.wallOwnerName}&rsquo;s roll — match and your soldier crosses;
@@ -152,8 +153,8 @@ const WallGatePrompt: React.FC = () => {
               </p>
             )
           )}
-          {gate.roll === null && gate.guess !== null && (
-            isOwner ? (
+          {step === 'roll' && (
+            mine ? (
               <>
                 <p className="m-0 text-[13px] text-ink-soft text-center">
                   {gate.crosserName} guessed — roll the gate die to see if your wall holds.

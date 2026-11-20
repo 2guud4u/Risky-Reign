@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Terrain, PortType, MAP_CATALOG, validateLayouts } from 'common';
+import React, { useMemo, useState } from 'react';
+import { Terrain, PortType, MAP_CATALOG } from 'common';
 import BoardEditorCanvas from './BoardEditorCanvas';
 import EditorTopBar from './EditorTopBar';
 import TerrainPalette from './TerrainPalette';
@@ -9,27 +9,36 @@ import MapsPalette from './MapsPalette';
 import SavePanel from './SavePanel';
 import { useMapFavorites } from '../hooks/useMapFavorites';
 import { BoardEditorProps, Tactic, Target, TerrainTarget, ToolbarDrag } from './types';
-import { countMissingNumbers, countRollNumbers, countTerrain, setCustomDragImage, toHexLayouts } from './utils';
+import { countRollNumbers, countTerrain, setCustomDragImage } from './utils';
 import TabBar from '../components/ui/TabBar';
 import { useEditorMap } from './useEditorMap';
 
-type SidebarTab = 'terrain' | 'numbers' | 'docks' | 'maps';
+const DEFAULT_TOOLS = {
+  selectedTerrain: 'Wood' as Terrain,
+  paintMode: false,
+  tactic: 'random' as Tactic,
+  target: 'all' as Target,
+  terrainTactic: 'random' as Tactic,
+  terrainTarget: 'land only' as TerrainTarget,
+  excludeWater: true,
+  toolbarDrag: null as ToolbarDrag | null,
+  pendingPort: 'generic' as PortType,
+};
 
-/**
- * The board editor — the Board tab of Customize Game. Opens with the room's
- * current board; the player edits/deletes/adds hexes on an infinite grid,
- * then Save Board pushes the layout to the room (editBoard). Refresh Map in
- * the top bar asks the server for a fresh random map; the parent remounts
- * this component when the room board changes.
- */
-const BoardEditorPage: React.FC<BoardEditorProps> = ({ initialBoard, onRefreshMap }) => {
+/** The Board tab of Customize Game, rendering the draft and its toolbar. */
+const BoardEditorPage: React.FC<BoardEditorProps> = ({ roomBoard, onRefreshMap, onSaveBoard }) => {
   const {
     map,
     docks,
     coast,
+    roomBoardRevision,
+    sidebarTab,
+    changeSidebarTab,
     selectedCoord,
     setSelectedCoord,
     selectedHex,
+    selectedDock,
+    setSelectedDock,
     addHex,
     removeHex,
     clearNumber,
@@ -46,56 +55,49 @@ const BoardEditorPage: React.FC<BoardEditorProps> = ({ initialBoard, onRefreshMa
     setDockPort,
     placeNumber,
     paintHex,
-    resetToStandard,
-    resetToExpansion,
-    loadDraft,
+    chooseMap,
+    pendingReplacement,
     assignTerrainDraft,
-    draftDirty,
-  } = useEditorMap(initialBoard);
+    hexCount,
+    validation,
+    missingNumbers,
+    saveBoard,
+    blockedReason,
+  } = useEditorMap(roomBoard, onSaveBoard);
   const { favorites, toggle: toggleFavorite } = useMapFavorites();
-  const [selectedTerrain, setSelectedTerrain] = useState<Terrain>('Wood');
-  const [paintMode, setPaintMode] = useState(false);
-  const [tactic, setTactic] = useState<Tactic>('random');
-  const [target, setTarget] = useState<Target>('all');
-  const [terrainTactic, setTerrainTactic] = useState<Tactic>('random');
-  const [terrainTarget, setTerrainTarget] = useState<TerrainTarget>('land only');
-  const [excludeWater, setExcludeWater] = useState(true);
-  const [toolbarDrag, setToolbarDrag] = useState<ToolbarDrag | null>(null);
-  // Sidebar tabs share the toolbar column; the active one also flips the
-  // canvas into docks mode (grips, add-handles, dock selection).
-  const [tab, setTab] = useState<SidebarTab>('terrain');
-  const [selectedDock, setSelectedDock] = useState<number | null>(null);
-  const [pendingPort, setPendingPort] = useState<PortType>('generic');
-  const docksMode = tab === 'docks';
-
-  const validation = validateLayouts(toHexLayouts(map));
-  // Every hex that can carry a number (not Desert/Water) must have one before
-  // the game can start.
-  const missingNumbers = countMissingNumbers(map);
+  const [tools, setTools] = useState(() => ({ ...DEFAULT_TOOLS, roomBoardRevision }));
+  if (tools.roomBoardRevision !== roomBoardRevision) {
+    setTools({ ...DEFAULT_TOOLS, roomBoardRevision });
+  }
+  const {
+    selectedTerrain, paintMode, tactic, target, terrainTactic, terrainTarget,
+    excludeWater, toolbarDrag, pendingPort,
+  } = tools;
+  const updateTools = (next: Partial<typeof DEFAULT_TOOLS>) => {
+    setTools((current) => ({ ...current, ...next }));
+  };
+  const docksMode = sidebarTab === 'docks';
 
   // Counts of each terrain and each roll number, for the summary panel.
-  const terrainCounts = countTerrain(map);
-  const numberCounts = countRollNumbers(map);
+  const { terrainCounts, numberCounts } = useMemo(() => ({
+    terrainCounts: countTerrain(map),
+    numberCounts: countRollNumbers(map),
+  }), [map]);
 
-  const endToolbarDrag = () => setToolbarDrag(null);
+  const endToolbarDrag = () => updateTools({ toolbarDrag: null });
 
   /** Palette click: with a dock selected it reassigns that dock's port;
       otherwise it just arms the type for the next added dock. */
   const portClick = (p: PortType) => {
     if (selectedDock !== null) setDockPort(selectedDock, p);
-    setPendingPort(p);
-  };
-
-  const dockRemove = (i: number) => {
-    removeDock(i);
-    setSelectedDock((s) => (s === i ? null : s !== null && s > i ? s - 1 : s));
+    updateTools({ pendingPort: p });
   };
 
   return (
     <div className="w-full flex flex-col items-center gap-4">
       <EditorTopBar
         onRefreshMap={onRefreshMap}
-        hexCount={Object.keys(map).length}
+        hexCount={hexCount}
         validation={validation}
         missingNumbers={missingNumbers}
       />
@@ -103,6 +105,7 @@ const BoardEditorPage: React.FC<BoardEditorProps> = ({ initialBoard, onRefreshMa
         {/* Canvas */}
         <div className="flex-1 h-[650px] border border-ink-faint/50 rounded-lg overflow-hidden bg-canvas-sunken">
           <BoardEditorCanvas
+            roomBoardRevision={roomBoardRevision}
             map={map}
             selectedTerrain={selectedTerrain}
             selectedCoord={selectedCoord}
@@ -124,7 +127,7 @@ const BoardEditorPage: React.FC<BoardEditorProps> = ({ initialBoard, onRefreshMa
             selectedDock={selectedDock}
             onSelectDock={setSelectedDock}
             onAddDock={(to) => addDock(to, pendingPort)}
-            onRemoveDock={dockRemove}
+            onRemoveDock={removeDock}
           />
         </div>
 
@@ -137,52 +140,52 @@ const BoardEditorPage: React.FC<BoardEditorProps> = ({ initialBoard, onRefreshMa
               { key: 'docks', label: 'Docks' },
               { key: 'maps', label: 'Maps' },
             ]}
-            active={tab}
-            onChange={setTab}
+            active={sidebarTab}
+            onChange={changeSidebarTab}
           />
-          {tab === 'terrain' && (
+          {sidebarTab === 'terrain' && (
             <TerrainPalette
               paintMode={paintMode}
-              onTogglePaintMode={() => setPaintMode((p) => !p)}
+              onTogglePaintMode={() => updateTools({ paintMode: !paintMode })}
               terrainCounts={terrainCounts}
               activeTerrain={selectedCoord ? selectedHex?.terrain ?? null : selectedTerrain}
-              onTerrainClick={(t) => (selectedCoord ? setTerrain(t) : setSelectedTerrain(t))}
+              onTerrainClick={(t) => selectedCoord ? setTerrain(t) : updateTools({ selectedTerrain: t })}
               onTerrainDragStart={(e, t) => {
                 e.dataTransfer.setData('text/plain', `terrain:${t}`);
                 e.dataTransfer.effectAllowed = 'move';
                 setCustomDragImage(e, 'terrain', t);
-                setToolbarDrag({ kind: 'terrain', value: t });
+                updateTools({ toolbarDrag: { kind: 'terrain', value: t } });
               }}
               onDragEnd={endToolbarDrag}
               terrainTactic={terrainTactic}
               terrainTarget={terrainTarget}
               excludeWater={excludeWater}
-              onTerrainTacticChange={setTerrainTactic}
-              onTerrainTargetChange={setTerrainTarget}
-              onExcludeWaterChange={setExcludeWater}
+              onTerrainTacticChange={(terrainTactic) => updateTools({ terrainTactic })}
+              onTerrainTargetChange={(terrainTarget) => updateTools({ terrainTarget })}
+              onExcludeWaterChange={(excludeWater) => updateTools({ excludeWater })}
               onAssignTerrain={() => assignTerrainDraft(terrainTactic, terrainTarget, excludeWater)}
             />
           )}
-          {tab === 'numbers' && (
+          {sidebarTab === 'numbers' && (
             <NumberPalette
               selectedNumber={selectedHex?.rollNumber ?? null}
               numberCounts={numberCounts}
               tactic={tactic}
               target={target}
-              onTacticChange={setTactic}
-              onTargetChange={setTarget}
+              onTacticChange={(tactic) => updateTools({ tactic })}
+              onTargetChange={(target) => updateTools({ target })}
               onNumberClick={setNumber}
               onNumberDragStart={(e, n) => {
                 e.dataTransfer.setData('text/plain', `number:${n}`);
                 e.dataTransfer.effectAllowed = 'move';
                 setCustomDragImage(e, 'number', n);
-                setToolbarDrag({ kind: 'number', value: n });
+                updateTools({ toolbarDrag: { kind: 'number', value: n } });
               }}
               onDragEnd={endToolbarDrag}
               onAssign={() => assign(tactic, target)}
             />
           )}
-          {tab === 'docks' && (
+          {sidebarTab === 'docks' && (
             <DockPalette
               docks={docks}
               selectedDockIndex={selectedDock}
@@ -192,32 +195,23 @@ const BoardEditorPage: React.FC<BoardEditorProps> = ({ initialBoard, onRefreshMa
                 e.dataTransfer.setData('text/plain', `port:${p}`);
                 e.dataTransfer.effectAllowed = 'move';
                 setCustomDragImage(e, 'port', p);
-                setToolbarDrag({ kind: 'port', value: p });
+                updateTools({ toolbarDrag: { kind: 'port', value: p } });
               }}
               onDragEnd={endToolbarDrag}
-              onRandomize={() => {
-                randomizeDocks();
-                setSelectedDock(null); // indices churn; nothing to point at
-              }}
-              onRemoveDock={dockRemove}
+              onRandomize={randomizeDocks}
+              onRemoveDock={removeDock}
             />
           )}
-          {tab === 'maps' && (
+          {sidebarTab === 'maps' && (
             <MapsPalette
               maps={MAP_CATALOG}
               favorites={favorites}
-              draftDirty={draftDirty}
+              pendingReplacement={pendingReplacement}
               onToggleFavorite={toggleFavorite}
-              onLoad={(entry) => loadDraft(entry.layouts, entry.docks)}
-              onGenerate={(kind) => (kind === 'standard' ? resetToStandard() : resetToExpansion())}
+              onChoose={chooseMap}
             />
           )}
-          <SavePanel
-            map={map}
-            docks={docks}
-            validation={validation}
-            missingNumbers={missingNumbers}
-          />
+          <SavePanel blockedReason={blockedReason} onSave={saveBoard} />
         </div>
       </div>
     </div>

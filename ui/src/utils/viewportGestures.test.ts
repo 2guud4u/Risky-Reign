@@ -4,8 +4,6 @@ import {
   beginPinch,
   panStep,
   pinchStep,
-  touchesDragHandle,
-  DRAG_HANDLE_SELECTOR,
 } from './viewportGestures';
 
 const CENTER = { x: 0, y: 0 };
@@ -82,21 +80,5 @@ describe('pinchStep', () => {
     const g = pinch(5);
     const out = pinchStep(g, { clientX: 0, clientY: 0 }, { clientX: 4, clientY: 0 }, RECT, HALF_W, 12, 1, 8);
     expect(out).toBeNull();
-  });
-});
-
-describe('touchesDragHandle', () => {
-  it('detects a drag handle and its descendants', () => {
-    document.body.innerHTML = `
-      <svg><g ${DRAG_HANDLE_SELECTOR.slice(1, -1)}><circle id="inner"/></g><circle id="plain"/></svg>`;
-    const inner = document.getElementById('inner')!;
-    const plain = document.getElementById('plain')!;
-    expect(touchesDragHandle(inner)).toBe(true);
-    expect(touchesDragHandle(plain)).toBe(false);
-  });
-
-  it('is false for non-element targets', () => {
-    expect(touchesDragHandle(null)).toBe(false);
-    expect(touchesDragHandle(document)).toBe(false);
   });
 });

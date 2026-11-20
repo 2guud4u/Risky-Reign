@@ -1,6 +1,6 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { CubeCoord, Terrain, Board, DockSpec, HexLayout, extractDocks, randomDocks } from 'common';
-import { EditorMap, Tactic, Target, TerrainTarget } from './types';
+import { useCallback, useMemo, useState } from 'react';
+import { CubeCoord, Terrain, Board, DockSpec, HexNode, extractDocks, randomDocks, validateLayouts } from 'common';
+import { BoardDraftChoice, BoardEditorProps, EditorMap, SidebarTab, Tactic, Target, TerrainTarget } from './types';
 import {
   applyTerrain,
   assignNumbers,
@@ -9,38 +9,96 @@ import {
   canCarryNumber,
   computeCoastRing,
   coordKey,
+  countMissingNumbers,
   dockSpanTo,
   expansionBoardMap,
   standardBoardMap,
+  toHexLayouts,
 } from './utils';
 
-/**
- * The editor's working state: the sparse `EditorMap`, the currently selected
- * hex, and every mutation the canvas / toolbar can perform. All mutators are
- * pure `EditorMap → EditorMap` transforms applied through `setMap`, so they
- * stay safe under React's double-invocation of updaters.
- */
-export function useEditorMap(initialBoard?: Board) {
-  const [map, setMap] = useState<EditorMap>(() => (initialBoard ? boardToMap(initialBoard) : standardBoardMap()));
-  const [selectedCoord, setSelectedCoord] = useState<string | null>(null);
-  // Dock draft: indices into `coast`. Seeded from the room board so the
-  // editor shows the live harbors; absent board => fresh random layout.
-  const [docks, setDocks] = useState<DockSpec[]>(() => {
-    if (initialBoard) return extractDocks(initialBoard);
-    return randomDocks(computeCoastRing(standardBoardMap()).length);
+type Draft = { map: EditorMap; docks: DockSpec[] };
+
+type IndexedHexes = Record<string, Pick<HexNode, 'terrain' | 'rollNumber'>>;
+
+function sameHexes(a: IndexedHexes, b: IndexedHexes): boolean {
+  if (a === b) return true;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => {
+    const other = b[key];
+    return other && a[key].terrain === other.terrain && a[key].rollNumber === other.rollNumber;
   });
-  // Signature of the draft as last seeded/loaded — the "hand-edited" check the
-  // marketplace uses before replacing the canvas. Any map/dock mutation that
-  // diverges from this baseline makes the draft dirty again.
-  const baselineRef = useRef<string | null>(null);
-  const signature = (m: EditorMap, d: DockSpec[]) =>
-    JSON.stringify(
-      Object.values(m)
-        .map((h) => [h.coord.q, h.coord.r, h.terrain, h.rollNumber])
-        .sort()
-    ) + JSON.stringify(d.map((x) => [x.port, x.coast]));
-  const draftDirty = signature(map, docks) !== baselineRef.current;
-  if (baselineRef.current === null) baselineRef.current = signature(map, docks);
+}
+
+function sameDocks(a: DockSpec[], b: DockSpec[]): boolean {
+  return a === b || (a.length === b.length && a.every(({ port, coast }, i) =>
+    port === b[i].port && coast.length === b[i].coast.length &&
+    coast.every((index, j) => index === b[i].coast[j])
+  ));
+}
+
+/** Editable room content uses canonical geometry keys, not snapshot order or metadata. */
+function sameRoomBoard(a: Board, b: Board): boolean {
+  if (!sameHexes(a.hexes, b.hexes)) return false;
+  const keys = Object.keys(a.vertices);
+  return keys.length === Object.keys(b.vertices).length && keys.every((key) => {
+    const other = b.vertices[key];
+    return other && (a.vertices[key].port ?? null) === (other.port ?? null);
+  });
+}
+
+function draftFromBoard(board: Board): Draft {
+  return { map: boardToMap(board), docks: extractDocks(board) };
+}
+
+/** Owns the working map, its edit baseline, and reconciliation with the applied room board. */
+export function useEditorMap(roomBoard: Board, onSaveBoard: BoardEditorProps['onSaveBoard']) {
+  const [seenRoomBoard, setSeenRoomBoard] = useState(roomBoard);
+  const [roomBoardRevision, setRoomBoardRevision] = useState(0);
+  const [baseline, setBaseline] = useState(() => draftFromBoard(roomBoard));
+  const [map, setMap] = useState(baseline.map);
+  const [docks, setDocks] = useState(baseline.docks);
+  const [selectedCoord, setSelectedCoord] = useState<string | null>(null);
+  const [selectedDock, setSelectedDock] = useState<number | null>(null);
+  const [sidebarTab, setSidebarTab] = useState<SidebarTab>('terrain');
+  const [pendingChoice, setPendingChoice] = useState<BoardDraftChoice | null>(null);
+
+  const replaceDraft = (next: Draft) => {
+    setMap(next.map);
+    setDocks(next.docks);
+    setBaseline(next);
+    setSelectedCoord(null);
+    setSelectedDock(null);
+    setPendingChoice(null);
+  };
+
+  if (roomBoard !== seenRoomBoard) {
+    setSeenRoomBoard(roomBoard);
+    if (!sameRoomBoard(roomBoard, seenRoomBoard)) {
+      // Only an actual change to the applied board invalidates the draft.
+      // Reconcile before rendering children, including stale selections.
+      replaceDraft(draftFromBoard(roomBoard));
+      setRoomBoardRevision(roomBoardRevision + 1);
+      setSidebarTab('terrain');
+    }
+  }
+
+  const changeSidebarTab = (next: SidebarTab) => {
+    setSidebarTab(next);
+    if (next !== 'maps') setPendingChoice(null);
+  };
+
+  const { layouts, validation, missingNumbers } = useMemo(() => {
+    const layouts = toHexLayouts(map);
+    return { layouts, validation: validateLayouts(layouts), missingNumbers: countMissingNumbers(map) };
+  }, [map]);
+  const blockedReason = !validation.allowed
+    ? validation.reason ?? 'Invalid board layout'
+    : missingNumbers > 0
+      ? `${missingNumbers} hex${missingNumbers > 1 ? 'es are' : ' is'} missing a number.`
+      : null;
+  const saveBoard = () => {
+    if (blockedReason === null) onSaveBoard(layouts, docks);
+  };
 
   // The coast ring follows the map; dock indices are positions along it.
   const coast = useMemo(() => computeCoastRing(map), [map]);
@@ -81,6 +139,7 @@ export function useEditorMap(initialBoard?: Board) {
       server uses for fresh maps). */
   const randomizeDocks = useCallback(() => {
     setDocks(randomDocks(coastLen));
+    setSelectedDock(null); // indices churn; nothing to point at
   }, [coastLen]);
 
   /** Place a new dock at coast index `to` (len-1 span; occupied/invalid no-op). */
@@ -98,6 +157,7 @@ export function useEditorMap(initialBoard?: Board) {
   /** Remove dock `i` (trash drop / Delete button). */
   const removeDock = useCallback((i: number) => {
     setDocks((ds) => ds.filter((_, idx) => idx !== i));
+    setSelectedDock((s) => (s === i ? null : s !== null && s > i ? s - 1 : s));
   }, []);
 
   /** Set dock `i`'s port type (palette click while selected). */
@@ -213,53 +273,44 @@ export function useEditorMap(initialBoard?: Board) {
     });
   }, []);
 
-  const resetToStandard = () => {
-    const m = standardBoardMap();
-    setMap(m);
-    // Map resets re-roll the docks over the new coast (the map's own reset,
-    // so the draft doesn't keep stale indices against a different ring).
-    const d = randomDocks(computeCoastRing(m).length);
-    setDocks(d);
-    setSelectedCoord(null);
-    baselineRef.current = signature(m, d);
-  };
-
-  const resetToExpansion = () => {
-    const m = expansionBoardMap();
-    setMap(m);
-    const d = randomDocks(computeCoastRing(m).length);
-    setDocks(d);
-    setSelectedCoord(null);
-    baselineRef.current = signature(m, d);
-  };
-
-  /**
-   * Load a marketplace/preset layout into the draft: exact hexes + authored
-   * docks replace the current map, selections clear, and the dirty baseline
-   * re-seeds so the fresh load itself doesn't count as hand-edited.
-   */
-  const loadDraft = (layouts: HexLayout[], draftDocks: DockSpec[]) => {
-    const m: EditorMap = {};
-    for (const l of layouts) {
-      m[coordKey(l.coord)] = {
-        coord: l.coord,
-        terrain: l.terrain as Terrain,
-        rollNumber: l.rollNumber,
-      };
+  const applyChoice = (choice: BoardDraftChoice) => {
+    if (typeof choice === 'string') {
+      const next = choice === 'standard' ? standardBoardMap() : expansionBoardMap();
+      replaceDraft({ map: next, docks: randomDocks(computeCoastRing(next).length) });
+    } else {
+      const next: EditorMap = {};
+      for (const { coord, terrain, rollNumber } of choice.layouts) {
+        next[coordKey(coord)] = { coord, terrain: terrain as Terrain, rollNumber };
+      }
+      replaceDraft({ map: next, docks: choice.docks });
     }
-    setMap(m);
-    setDocks(draftDocks);
-    setSelectedCoord(null);
-    baselineRef.current = signature(m, draftDocks);
+  };
+
+  const chooseMap = (choice: BoardDraftChoice) => {
+    // A loaded or generated draft is a new hand-edit baseline, even if it
+    // has never been submitted to the room.
+    if (sameHexes(map, baseline.map) && sameDocks(docks, baseline.docks)) applyChoice(choice);
+    else setPendingChoice(choice);
+  };
+
+  const pendingReplacement = pendingChoice === null ? null : {
+    choice: pendingChoice,
+    replace: () => applyChoice(pendingChoice),
+    keep: () => setPendingChoice(null),
   };
 
   return {
     map,
     docks,
     coast,
+    roomBoardRevision,
+    sidebarTab,
+    changeSidebarTab,
     selectedCoord,
     setSelectedCoord,
     selectedHex,
+    selectedDock,
+    setSelectedDock,
     addHex,
     removeHex,
     clearNumber,
@@ -276,10 +327,13 @@ export function useEditorMap(initialBoard?: Board) {
     setDockPort,
     placeNumber,
     paintHex,
-    resetToStandard,
-    resetToExpansion,
-    loadDraft,
+    chooseMap,
+    pendingReplacement,
     assignTerrainDraft,
-    draftDirty,
+    hexCount: layouts.length,
+    validation,
+    missingNumbers,
+    saveBoard,
+    blockedReason,
   };
 }
