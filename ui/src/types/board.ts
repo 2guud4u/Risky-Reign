@@ -26,12 +26,11 @@ export interface PortGroup {
   vertices: PixelCoord[];
 }
 
-/** In-progress soldier drag: which soldier left which vertex, and where it may land. */
+/** The soldier and its origin; targets are read from the live room. */
 export interface SoldierDragState {
   soldierId: string;
   ownerName: string;
   fromVertexId: string;
-  validTargets: string[];
 }
 
 /**

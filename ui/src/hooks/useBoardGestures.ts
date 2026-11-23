@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import type { BoardUIState, PixelCoord } from 'common';
-import { movableSoldierIds, robberPlacementTargets, robberTargets, soldierMoveTargets } from '../board/selectors';
+import { movableSoldierIds, robberPlacementTargets, robberTargets, soldierMovesFrom } from '../board/selectors';
 import { DROP_THRESHOLD_FRACTION, PAN_THRESHOLD, PROJ_SIZE } from '../constants';
-import { useGameActions, useGameState } from '../contexts/GameContext';
+import { useGameActions, useGameState, useSelection } from '../contexts/GameContext';
 import { useSocket } from '../contexts/SocketContext';
 import type { DragSettle, SoldierDragState } from '../types/board';
 import { mouseToSvgPoint, nearestWithin } from '../utils/boardInteraction';
@@ -33,6 +33,7 @@ export function useBoardGestures(
   robberMove: RobberMove | null
 ) {
   const { gameRoom, currentPlayer } = useGameState();
+  const { sailingShipId } = useSelection();
   const { setSelectedObject, showToast } = useGameActions();
   const { moveSoldier, moveRobber, moveRobberAfterWin } = useSocket();
   const board = gameRoom?.board;
@@ -40,7 +41,7 @@ export function useBoardGestures(
   const { startPan, panTo, startPinch, pinchTo, ...viewport } = useBoardViewport(svgRef, baseSize, screen, !!base);
 
   const { movable, badgeChoices } = useMemo(() => {
-    const ids = movableSoldierIds(gameRoom, playerName);
+    const ids = sailingShipId ? [] : movableSoldierIds(gameRoom, playerName);
     const choices = new Map<string, string>();
     if (board) {
       for (const id of ids) {
@@ -49,7 +50,7 @@ export function useBoardGestures(
       }
     }
     return { movable: new Set(ids), badgeChoices: choices };
-  }, [board, gameRoom, playerName]);
+  }, [board, gameRoom, playerName, sailingShipId]);
 
   const robber = useMemo(() => {
     if (!robberMove || !board || !base) return null;
@@ -73,6 +74,10 @@ export function useBoardGestures(
   const consumedClick = useRef(false);
   const [drag, setDrag] = useState<{ piece: Piece; at: PixelCoord } | null>(null);
   const [settle, setSettle] = useState<DragSettle | null>(null);
+  const soldierDrag = drag?.piece.kind === 'soldier' ? drag.piece.soldier : null;
+  const targets = useMemo(() => soldierDrag && gameRoom && playerName
+    ? soldierMovesFrom(gameRoom, playerName, soldierDrag.fromVertexId, [soldierDrag.soldierId])
+    : [], [gameRoom, playerName, soldierDrag]);
   const clearSettle = useCallback(() => setSettle(null), []);
 
   const begin = useCallback((e: ReactPointerEvent, piece?: Piece) => {
@@ -110,7 +115,7 @@ export function useBoardGestures(
     if (gesture.current || !board || ownerName !== playerName) return;
     const id = soldierId ?? badgeChoices.get(vertexId);
     if (!id || !movable.has(id) || board.soldiers[id]?.vertexId !== vertexId) return;
-    begin(e, { kind: 'soldier', soldier: { soldierId: id, ownerName, fromVertexId: vertexId, validTargets: soldierMoveTargets(board, vertexId) } });
+    begin(e, { kind: 'soldier', soldier: { soldierId: id, ownerName, fromVertexId: vertexId } });
   }, [begin, board, playerName, badgeChoices, movable]);
 
   const onRobberPress = useCallback((e: ReactPointerEvent) => {
@@ -189,14 +194,20 @@ export function useBoardGestures(
         return;
       }
       const { soldierId, fromVertexId, ownerName } = piece.soldier;
-      if (!movable.has(soldierId) || board.soldiers[soldierId]?.vertexId !== fromVertexId) return;
+      if (!gameRoom || !playerName || !movable.has(soldierId) || board.soldiers[soldierId]?.vertexId !== fromVertexId) return;
       const vertexAt = (id: string) => board.vertices[id]?.position ?? null;
-      const id = nearestWithin(soldierMoveTargets(board, fromVertexId), from, DROP_RADIUS, vertexAt);
-      if (id) moveSoldier(soldierId, id);
-      else if (nearestWithin(Object.keys(board.vertices), from, DROP_RADIUS, vertexAt)) {
+      const target = nearestWithin(
+        soldierMovesFrom(gameRoom, playerName, fromVertexId, [soldierId]),
+        from, DROP_RADIUS, (choice) => choice.kind === 'blocked' ? null : vertexAt(choice.vertexId),
+      );
+      if (target) {
+        moveSoldier(soldierId, target.vertexId);
+        // Crossing is pending, so don't show an optimistic landing.
+        if (target.kind === 'wallGate') return;
+      } else if (nearestWithin(Object.keys(board.vertices), from, DROP_RADIUS, vertexAt)) {
         showToast('Soldiers can only move along a road');
       }
-      const to = vertexAt(id ?? fromVertexId);
+      const to = vertexAt(target?.vertexId ?? fromVertexId);
       if (to) setSettle({ kind: 'soldier', from, to, color: currentPlayer?.name === ownerName ? currentPlayer.color : undefined });
     };
 
@@ -222,7 +233,7 @@ export function useBoardGestures(
       window.removeEventListener('blur', cancel);
       window.removeEventListener('keydown', escape);
     };
-  }, [base, board, cancel, currentPlayer, movable, moveSoldier, panTo, pinchTo, robber, selectRobberTarget, setSelectedObject, showToast, startPan, svgRef]);
+  }, [base, board, cancel, currentPlayer, gameRoom, movable, moveSoldier, panTo, pinchTo, playerName, robber, selectRobberTarget, setSelectedObject, showToast, startPan, svgRef]);
 
   return {
     viewport,
@@ -236,7 +247,8 @@ export function useBoardGestures(
     robberTargetIds: robber?.ids ?? null,
     selectRobberTarget,
     dragFeedback: {
-      drag: drag?.piece.kind === 'soldier' ? drag.piece.soldier : null,
+      drag: soldierDrag,
+      targets,
       robberDrag: drag?.piece.kind === 'robber',
       mousePos: drag?.at ?? null,
       settle,

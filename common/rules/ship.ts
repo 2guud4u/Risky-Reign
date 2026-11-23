@@ -26,6 +26,7 @@ import {
   isCoastVertex,
   isWaterVertex,
 } from '../utils/water';
+import { boardBusy } from './pending';
 import { refundSoldierAction, type UndoRules } from './undo';
 
 const pass: BuildCheck = { allowed: true, reason: null };
@@ -89,30 +90,68 @@ export function applyBuildShip(
   room.turnState.undoLog.push({ kind: 'buildShip', shipId });
 }
 
-/**
- * Move check: Action phase, your turn; the ship steps to an adjacent water
- * vertex (a settlement there is fine — the ship docks over it) with no other
- * ship on it and has a step left this phase. A crewed ship moves only for its
- * owner; an empty ship may be moved by anyone (and changes hands).
- */
-export function canMoveShip(room: GameRoom, player: Player, shipId: string, vertexId: VertexId): BuildCheck {
-  if (!room.shipsEnabled) return fail('Ships are disabled in this game');
+type SailingRoom = Pick<GameRoom, 'shipsEnabled' | 'turnState' | 'board'>;
+
+function sailingShip(room: SailingRoom, playerName: string, shipId: string):
+  { board: Board; ship: ShipObj; steps: number } | { reason: string } {
+  if (!room.shipsEnabled) return { reason: 'Ships are disabled in this game' };
   const turn = room.turnState;
-  if (turn.player !== player.name) return fail('Not your turn');
-  if (turn.phase !== 'Action') return fail('Ships can only move in the Action phase');
+  if (turn.player !== playerName) return { reason: 'Not your turn' };
+  if (turn.phase !== 'Action') return { reason: 'Ships can only move in the Action phase' };
   const board = room.board;
   const ship = board?.ships[shipId];
-  if (!board || !ship) return fail('Ship not found');
-  const crew = troopsAboard(board, shipId);
-  if (crew.length > 0 && ship.ownerId !== player.name)
-    return fail('Only the owner can move a crewed ship');
+  if (!board || !ship) return { reason: 'Ship not found' };
+  if (ship.ownerId !== playerName && troopsAboard(board, shipId).length > 0)
+    return { reason: 'Only the owner can move a crewed ship' };
+  const steps = turn.shipSteps?.[shipId] ?? 0;
+  if (steps <= 0) return { reason: 'This ship has no movement left this phase' };
+  return { board, ship, steps };
+}
+
+function sailDestinationCheck(board: Board, vertexId: VertexId): BuildCheck {
   if (!board.vertices[vertexId]) return fail('Vertex not found');
   if (!isWaterVertex(board, vertexId)) return fail('Ships can only sail to sea or coast vertices');
-  if (!adjacentVertexIds(board, ship.vertexId).includes(vertexId))
-    return fail('Ships move one adjacent vertex at a time');
   if (shipAt(board, vertexId)) return fail('A ship already occupies that vertex');
-  if ((turn.shipSteps[shipId] ?? 0) <= 0) return fail('This ship has no movement left this phase');
   return pass;
+}
+
+/** Validate one hop — the ship must move to an open water neighbor. */
+export function canMoveShip(room: SailingRoom, player: Pick<Player, 'name'>, shipId: string, vertexId: VertexId): BuildCheck {
+  const start = sailingShip(room, player.name, shipId);
+  if ('reason' in start) return fail(start.reason);
+  if (!adjacentVertexIds(start.board, start.ship.vertexId).includes(vertexId))
+    return fail('Ships move one adjacent vertex at a time');
+  return sailDestinationCheck(start.board, vertexId);
+}
+
+/** Shortest legal hop list to each reachable destination, and why none are offered. */
+export function planShipSail(
+  room: SailingRoom & Pick<GameRoom, 'battleState' | 'wallGate' | 'cannonShot'>,
+  playerName: string,
+  shipId: string,
+): {
+  check: BuildCheck;
+  paths: Map<VertexId, VertexId[]>;
+} {
+  const paths = new Map<VertexId, VertexId[]>();
+  const busy = boardBusy(room);
+  if (busy) return { check: fail(busy), paths };
+  const start = sailingShip(room, playerName, shipId);
+  if ('reason' in start) return { check: fail(start.reason), paths };
+
+  const { board, ship, steps } = start;
+  const queue: { at: VertexId; path: VertexId[] }[] = [{ at: ship.vertexId, path: [] }];
+  for (let i = 0; i < queue.length; i++) {
+    const { at, path } = queue[i];
+    for (const next of adjacentVertexIds(board, at)) {
+      if (next === ship.vertexId || paths.has(next) || !sailDestinationCheck(board, next).allowed) continue;
+      const extended = [...path, next];
+      paths.set(next, extended);
+      if (extended.length < steps) queue.push({ at: next, path: extended });
+    }
+  }
+  const check = paths.size > 0 ? pass : fail('No open water vertex next to this ship');
+  return { check, paths };
 }
 
 /** Keep the crew on the ship's vertex (they ride it). */

@@ -105,7 +105,7 @@ function cannonStep(shot: CannonShot): CannonStep {
   return shot.cannonRoll === null || shot.victims.some((v) => v.roll === null) ? 'pending' : 'reveal';
 }
 
-/** An absent roller triggers all owed dice. True means some dice still lack a seat. */
+/** Fill disconnected seats now; connected dice keep their existing deadline. */
 function settleOfflineCannonShot(room: GameRoom): boolean {
   const shot = room.cannonShot;
   if (room.gameStatus !== 'playing' || !shot || cannonStep(shot) !== 'pending') return false;
@@ -115,12 +115,14 @@ function settleOfflineCannonShot(room: GameRoom): boolean {
     return cannonStep(shot) === 'pending';
   }
   const rollers = owedRollers(shot);
+  let offline: Set<string> | undefined;
   for (const name of rollers) {
-    if (room.players.some((p) => p.name === name && p.connected)) continue;
-    if (rollOwedCannonDice(room, shot, rollers)) applyBonuses(room);
-    return cannonStep(shot) === 'pending';
+    if (!room.players.find((p) => p.name === name)?.connected) (offline ??= new Set()).add(name);
   }
-  return false;
+  if (!offline) return false;
+  if (rollOwedCannonDice(room, shot, offline)) applyBonuses(room);
+  // No timer can make progress if every still-owed die has no seat.
+  return offline.size === rollers.size && cannonStep(shot) === 'pending';
 }
 
 function rollOwedCannonDice(room: GameRoom, shot: CannonShot, rollers?: ReadonlySet<string>): boolean {

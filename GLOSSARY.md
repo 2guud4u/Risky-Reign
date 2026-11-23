@@ -8,7 +8,7 @@
 | Notice rail | The top-center column: turn status bar (phase, undo, end turn), your-turn toast, trade pop-ups, and waiting/action notices, stacked so they can't overlap. |
 | Turn timeline | The dropdown under the phase button: current + next 25 turns as colored nodes; ~5 visible, rest scroll horizontally. |
 | Action bubbles | The contextual buttons docked as a vertical column on the right edge when a vertex/edge/robber is selected on the board. |
-| Combat replay | A resolved battle round or ranged cannon shot shown from the troops’ pre-impact poses. With reduced motion, the dice and results remain visible without the replay. |
+| Combat replay | A replay of the actual matchups and outcomes from a resolved battle round or ranged Cannon shot, shown from the troops’ pre-impact poses. With reduced motion, the dice and results remain visible without the replay. |
 | Players panel | The scrollable column of player chips opened by the 👤 button on the map's left edge. |
 | Player chip | One compact row per player: color dot, name, bonus glyphs (🛤️⚔️👑⛵), ⭐VP, 🃏cards. |
 | Hand tray | The wood-grain bar along the bottom edge: resource cards fanned left, dev cards right with a Buy tile; collapses to a pull tab on phones. |
@@ -45,7 +45,7 @@
 
 | Term | Meaning |
 |------|---------|
-| Cannon | A healthy soldier upgraded on your settlement (1 wood + 1 ore); injured soldiers must heal first. In melee it always pairs as its side's lowest roll (facing the enemy's weakest die); it cannot be injured — a lost roll kills it — and it wins its ties (no home-field advantage). |
+| Cannon | A healthy soldier upgraded on your settlement (1 wood + 1 ore); injured soldiers must heal first. In melee it pairs by its roll like any other troop; it cannot be injured — a lost roll kills it — and it wins its ties (no home-field advantage). |
 | Stationed | A cannon emplaced to fire: it can attack (range: one intersection away, or splash) but cannot move until unstationed. Distinct from a freshly-spawned infantry soldier's garrisoned state. |
 | Splash attack | A stationed cannon's area attack (costs 1 ore) at the vertex one intersection away or its own vertex: the cannon's die and every soldier's die are rolled by their owners like a battle — including the firer's own troops — the cannon itself is immune and each roll resolves independently. |
 | Wall | A road upgraded (2 bricks, flipped 90°) that blocks enemy soldiers. Crossing requires the wall gate; a stationed cannon adjacent to it breaks it on a roll of 4+ (5+ while its owner holds The Great Wall) or outright with an Explosive shot. On capture a wall changes hands exactly like the road it sits on. |

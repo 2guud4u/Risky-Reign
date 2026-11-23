@@ -1,4 +1,5 @@
-import { GameRoom, Player } from 'common';
+import { GameRoom, Player, restoreResolvedRound } from 'common';
+import { DEV_PRESET } from '../devPreset';
 
 /**
  * Serialize a `GameRoom` to its persistent snapshot and back. The snapshot is
@@ -12,7 +13,7 @@ import { GameRoom, Player } from 'common';
  * a `migrate` arm when a rules change alters what must be persisted.
  */
 
-export const SNAPSHOT_VERSION = 3;
+export const SNAPSHOT_VERSION = 5;
 
 /** Persistent player: identity + game state + seat token (kept so a live
     socket's saved token still re-attaches after a server restart). Runtime
@@ -86,6 +87,9 @@ export function fromSnapshot(id: string, snap: GameSnapshot): GameRoom {
     })),
     spectators: [],
     lastActivityAt: Date.now(),
+    // Dev mode follows the running server's env flag, not the snapshot:
+    // a room paused in dev and resumed in prod must not keep dev actions.
+    devMode: DEV_PRESET,
   };
 }
 
@@ -99,6 +103,10 @@ export function fromSnapshot(id: string, snap: GameSnapshot): GameRoom {
  * dropped — it only ever covers the current phase. It also strips road ids
  * that the old road builder pushed into `vertex.roadIds`, which holds the
  * board's edge ids.
+ * v3 → v4 records the last resolved battle round from its retained dice.
+ * v4 → v5 removes the battle repositioning phase: an in-flight
+ * 'repositioning' battle becomes 'finished' and its reposition bookkeeping
+ * is dropped — soldiers stay wherever they already are.
  */
 export function migrate(snapshot: unknown, fromVersion: number): GameSnapshot {
   if (fromVersion === SNAPSHOT_VERSION) return snapshot as GameSnapshot;
@@ -127,6 +135,13 @@ export function migrate(snapshot: unknown, fromVersion: number): GameSnapshot {
         vertex.roadIds = vertex.roadIds.filter((id) => !!board.edges[id]);
       }
     }
+  }
+  if (fromVersion <= 3 && snap.battleState) restoreResolvedRound(snap.battleState);
+  if (fromVersion <= 4 && snap.battleState) {
+    const battle = snap.battleState as { phase?: string; injuredSettled?: unknown; repositionTurn?: unknown };
+    if (battle.phase === 'repositioning') battle.phase = 'finished';
+    delete battle.injuredSettled;
+    delete battle.repositionTurn;
   }
   return snap;
 }

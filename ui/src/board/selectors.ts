@@ -1,20 +1,16 @@
 import {
   Board,
-  GameRoom,
   HexId,
-  Player,
   PublicGameRoom,
   SoldierObj,
   TurnState,
   VertexId,
-  adjacentVertexIds,
   boardBusy,
   canKnightSpawnAt,
   canMoveRobberAdjacent,
-  canMoveShip,
+  canMoveSoldierTo,
   canPlaceRobberOn,
-  isWaterVertex,
-  shipAt,
+  moveCrossesWall,
 } from 'common';
 
 /**
@@ -98,61 +94,54 @@ export function movableSoldierIds(
     .map((s) => s.id);
 }
 
-/**
- * Vertices a soldier leaving `vertexId` may be dropped on: the far end of
- * every road-connected edge (soldiers move along roads — `canMoveSoldierTo`
- * rejects anything else).
- */
-export function soldierMoveTargets(board: Board, vertexId: VertexId): VertexId[] {
-  const vertex = board.vertices[vertexId];
-  if (!vertex) return [];
-  const targets: VertexId[] = [];
-  for (const edgeId of vertex.roadIds) {
-    const edge = board.edges[edgeId];
-    if (!edge || edge.roadId === null) continue; // no road on this edge
-    targets.push(edge.vertexAId === vertexId ? edge.vertexBId : edge.vertexAId);
-  }
-  return targets;
-}
+export type SoldierMoveTarget = { vertexId: VertexId } & (
+  | { kind: 'blocked'; reason: string }
+  | { kind: 'move' | 'wallGate'; soldierIds: string[] }
+);
 
-/**
- * BFS paths a ship may sail this Action phase: each reachable water vertex
- * (sea or coast, no other ship) within `shipSteps` single-vertex hops, mapped
- * to the hop list that gets it there — `moveShip` steps one adjacent vertex
- * per call, so a sail is emitted hop-by-hop. Mirrors `canMoveShip`.
- */
-export function sailPaths(
+/** Read one movement decision per road from the current room, in board order. */
+export function soldierMovesFrom(
   room: PublicGameRoom,
   playerName: string,
-  shipId: string
-): Map<VertexId, VertexId[]> {
-  const out = new Map<VertexId, VertexId[]>();
+  from: VertexId,
+  soldierIds: readonly string[],
+): SoldierMoveTarget[] {
   const board = room.board;
-  const ship = board?.ships[shipId];
-  if (!board || !ship) return out;
-  const steps = room.turnState?.shipSteps?.[shipId] ?? 0;
-  if (steps <= 0) return out;
-  // The rule checks want the full GameRoom/Player; the public room + name
-  // carry every field the ship rules read.
-  const asRoom = room as unknown as GameRoom;
-  const asPlayer = { name: playerName } as Player;
-  let frontier = new Map<VertexId, VertexId[]>([[ship.vertexId, []]]);
-  const seen = new Set<VertexId>([ship.vertexId]);
-  for (let depth = 1; depth <= steps && frontier.size > 0; depth++) {
-    const next = new Map<VertexId, VertexId[]>();
-    for (const [at, path] of frontier) {
-      for (const to of adjacentVertexIds(board, at)) {
-        if (seen.has(to) || !isWaterVertex(board, to) || shipAt(board, to)) continue;
-        if (!canMoveShip(asRoom, asPlayer, shipId, to).allowed) continue;
-        seen.add(to);
-        const extended = [...path, to];
-        next.set(to, extended);
-        out.set(to, extended);
+  const vertex = board?.vertices[from];
+  if (!board || !vertex) return [];
+  const busy = room.gameStatus === 'playing' ? boardBusy(room) : 'The game is not active';
+  const targets: SoldierMoveTarget[] = [];
+  for (const edgeId of vertex.roadIds) {
+    const edge = board.edges[edgeId];
+    if (!edge?.roadId) continue;
+    const vertexId = edge.vertexAId === from ? edge.vertexBId : edge.vertexAId;
+    if (!board.vertices[vertexId]) continue;
+    if (busy) {
+      targets.push({ vertexId, kind: 'blocked', reason: busy });
+      continue;
+    }
+    const movers: string[] = [];
+    let reason: string | null = null;
+    let kind: 'move' | 'wallGate' = 'move';
+    for (const id of soldierIds) {
+      const soldier = board.soldiers[id];
+      if (soldier?.vertexId !== from) continue;
+      const check = canMoveSoldierTo(board, room.turnState, playerName, id, vertexId);
+      if (!check.allowed) {
+        reason ??= check.reason;
+        continue;
+      }
+      movers.push(id);
+      // All eligible movers here share an owner and origin. A gate can take only the first.
+      if (movers.length === 1 && room.wallsEnabled && moveCrossesWall(board, soldier, vertexId)) {
+        kind = 'wallGate';
+        break;
       }
     }
-    frontier = next;
+    targets.push(movers.length ? { vertexId, kind, soldierIds: movers }
+      : { vertexId, kind: 'blocked', reason: reason ?? 'No picked soldier can move this way' });
   }
-  return out;
+  return targets;
 }
 
 /**

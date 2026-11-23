@@ -73,7 +73,7 @@ export function presentPendingActions(room: PublicGameRoom, player: PublicPlayer
       notices.push({ key: 'devcard', mine: false, text: `${choice.player} is choosing a card` });
     }
     if (knightSpawn) {
-      notices.push({ key: 'knight-spawn', mine: true, text: 'Knight: click a glowing ring to spawn a soldier there.' });
+      notices.push({ key: 'knight-spawn', mine: true, text: 'Knight: select a glowing ring, then confirm Spawn Soldier.' });
     }
     if (robber) {
       const mine = robber.player === me;
@@ -81,19 +81,19 @@ export function presentPendingActions(room: PublicGameRoom, player: PublicPlayer
       const text = !mine
         ? `${robber.player} must move the robber (${seven ? 'rolled a 7' : 'knight card'}).`
         : !seven
-          ? 'Knight: drag the robber to a new hex.'
+          ? 'Knight: select a highlighted hex or drag the robber there.'
           : owed !== null
             ? 'You rolled a 7 — discard first, then drag the robber to a new hex.'
             : !canPlaceRobber
               ? 'You rolled a 7 — waiting for the others to discard, then drag the robber to a new hex.'
-              : 'You rolled a 7 — drag the robber to a new hex.';
+              : 'You rolled a 7 — select a highlighted hex or drag the robber there.';
       notices.push({ key: 'robber', mine, text });
     }
     if (winner) {
       const mine = winner === me;
       notices.push({
         key: 'robber-win', mine,
-        text: mine ? 'You defeated the robber — drag the black robber to a highlighted adjacent hex to move it.' :
+        text: mine ? 'You defeated the robber — choose a highlighted adjacent hex, or use Move Robber.' :
           `${winner} defeated the robber and must move it to an adjacent hex.`,
       });
     }

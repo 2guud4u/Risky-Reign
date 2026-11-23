@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { boardActions, type BoardActionEmit } from './actions';
+import { planShipSail } from 'common';
 import type { Board, PublicGameRoom, PublicPlayer, SoldierObj } from 'common';
 
 /**
@@ -85,7 +86,7 @@ describe('disembark bubble', () => {
     // Two identical soldiers would render as two indistinguishable "Land
     // soldier" chips — one chip per kind with a count instead.
     expect(disembark?.choices?.map((c) => c.label)).toEqual(['Land soldier (3)']);
-    expect(disembark?.choices?.[0].eligible).toBe(true);
+    expect(disembark?.choices?.[0].check.allowed).toBe(true);
   });
 
   it('keeps different kinds as separate chips', () => {
@@ -113,8 +114,158 @@ describe('disembark bubble', () => {
       },
     }).find((a) => a.key === 'disembark');
     expect(disembark?.choices).toHaveLength(1);
-    disembark?.choices?.[0].run();
+    disembark?.choices?.[0].run?.();
     expect(landed).toEqual(['s2@S']);
     room.turnState.soldiersActedThisTurn = [];
   });
+});
+
+it('offers group movement along a road but only one attempt at an enemy Wall gate', () => {
+  const land: Board = {
+    ...board,
+    vertices: {
+      ...board.vertices,
+      S: { ...board.vertices.S, roadIds: ['SC', 'SW'] },
+      W: { ...board.vertices.C, id: 'W', position: { x: -60, y: 0 }, roadIds: ['SW'] },
+    },
+    edges: {
+      SC: { ...board.edges.SC, roadId: 'road' },
+      SW: { ...board.edges.SC, id: 'SW', roadId: 'wall', vertexBId: 'W' },
+    },
+    roads: {
+      road: { id: 'road', edgeId: 'SC', ownerId: 'me', builtAt: 0, isWall: false },
+      wall: { id: 'wall', edgeId: 'SW', ownerId: 'opponent', builtAt: 0, isWall: true },
+    },
+    soldiers: {
+      lead: troop('lead', { aboardShipId: null, injured: true }),
+      wing: troop('wing', { aboardShipId: null }),
+    },
+  };
+  const moves: string[] = [];
+  const actions = boardActions({
+    board: land, room: { ...room, board: land, gameStatus: 'playing', wallsEnabled: true }, me,
+    selection: { type: 'vertex', id: 'S' }, selectedSoldierIds: ['lead', 'wing'], coachKey: null,
+    emit: {
+      ...emit,
+      moveSoldier: (id, target) => { moves.push(`${id}@${target}`); },
+      setSelectedSoldierIds: () => {},
+    },
+  });
+  const choices = actions.find((a) => a.key === 'move')?.choices ?? [];
+  const usable = choices.filter((c) => c.check.allowed);
+  expect(usable.map((c) => c.label)).toEqual(['Move 2 to E', 'Attempt Wall gate to W']);
+  for (const choice of usable) choice.run?.();
+  expect(moves).toEqual(['lead@C', 'wing@C', 'lead@W']);
+});
+
+it('plots two consecutive hops without offering a route through another ship', () => {
+  const coast: Board = {
+    ...board,
+    vertices: {
+      ...board.vertices,
+      C: { ...board.vertices.C, roadIds: ['SC', 'CD'] },
+      D: { ...board.vertices.C, id: 'D', position: { x: 120, y: 0 }, roadIds: ['CD'] },
+    },
+    edges: {
+      ...board.edges,
+      CD: { ...board.edges.SC, id: 'CD', vertexAId: 'C', vertexBId: 'D' },
+    },
+    soldiers: {},
+  };
+  expect([...planShipSail({ ...room, board: coast }, me.name, 'ship1').paths]).toEqual([
+    ['C', ['C']], ['D', ['C', 'D']],
+  ]);
+  const blocked = { ...coast, ships: { ...coast.ships, blocker: { id: 'blocker', vertexId: 'C', ownerId: 'rival' } } };
+  const plan = planShipSail({ ...room, board: blocked }, me.name, 'ship1');
+  expect(plan.check.allowed).toBe(false);
+  expect(plan.paths.has('D')).toBe(false);
+});
+
+it('commands the selected ship’s cannon, not a cannon at the same dock', () => {
+  const berth: Board = {
+    ...board,
+    soldiers: {
+      shore: troop('shore', { type: 'cannon', aboardShipId: null }),
+      crew: troop('crew', { type: 'cannon' }),
+    },
+  };
+  const stationed: string[] = [];
+  const actions = boardActions({
+    board: berth, room: { ...room, board: berth }, me,
+    selection: { type: 'ship', id: 'ship1' }, selectedSoldierIds: ['shore'], coachKey: null,
+    emit: { ...emit, stationCannon: (id) => stationed.push(id) },
+  });
+  expect(actions.find((a) => a.key === 'station')?.check.allowed).toBe(true);
+  actions.find((a) => a.key === 'station')?.run?.();
+  expect(stationed).toEqual(['crew']);
+  expect(actions.find((a) => a.key === 'embark')).toBeUndefined();
+});
+
+it('upgrades only as many picked soldiers as the hand can pay for', () => {
+  const garrison: Board = {
+    ...board,
+    vertices: { ...board.vertices, S: { ...board.vertices.S, settlementId: 'home' } },
+    settlements: { home: { id: 'home', vertexId: 'S', ownerId: me.name, level: 'settlement', builtAt: 0 } },
+    soldiers: {
+      first: troop('first', { aboardShipId: null }),
+      second: troop('second', { aboardShipId: null }),
+    },
+  };
+  const upgraded: string[] = [];
+  const actions = boardActions({
+    board: garrison, room: { ...room, board: garrison },
+    me: { ...me, resources: { Wood: 1, Ore: 1, Brick: 0, Wheat: 0, Sheep: 0 } },
+    selection: { type: 'vertex', id: 'S' }, selectedSoldierIds: ['first', 'second'], coachKey: null,
+    emit: { ...emit, upgradeCannon: (id) => upgraded.push(id) },
+  });
+  const upgrade = actions.find((a) => a.key === 'upgrade-cannon');
+  expect(upgrade?.check.allowed).toBe(true);
+  upgrade?.run?.();
+  expect(upgraded).toEqual(['first']);
+});
+
+it('offers a battle with healthy picks without committing the injured picks', () => {
+  const rival = { ...me, name: 'rival' };
+  const battlefield: Board = {
+    ...board,
+    soldiers: {
+      ready: troop('ready', { aboardShipId: null }),
+      injured: troop('injured', { aboardShipId: null, injured: true }),
+      defender: troop('defender', { aboardShipId: null, owner: rival.name }),
+    },
+  };
+  const sent: string[][] = [];
+  const actions = boardActions({
+    board: battlefield, room: { ...room, board: battlefield, players: [me, rival] }, me,
+    selection: { type: 'vertex', id: 'S' }, selectedSoldierIds: ['ready', 'injured'], coachKey: null,
+    emit: { ...emit, startAttack: (ids, at, defender) => sent.push([...ids, at, defender!]) },
+  });
+  const target = actions.find((a) => a.key === 'attack')?.choices?.[0];
+  expect(target?.check.allowed).toBe(true);
+  target?.run?.();
+  expect(sent).toEqual([['ready', 'S', 'rival']]);
+});
+
+it('can breach a wall without ore while the paid shot explains why it is blocked', () => {
+  const defended: Board = {
+    ...board,
+    edges: { SC: { ...board.edges.SC, roadId: 'wall' } },
+    roads: { wall: { id: 'wall', edgeId: 'SC', ownerId: 'rival', isWall: true, builtAt: 0 } },
+    soldiers: { gun: troop('gun', { aboardShipId: null, type: 'cannon', stationed: true }) },
+  };
+  const fired: [string, string, boolean | undefined][] = [];
+  const actions = boardActions({
+    board: defended, room: { ...room, board: defended, wallsEnabled: true }, me,
+    selection: { type: 'vertex', id: 'S' }, selectedSoldierIds: ['gun'], coachKey: null,
+    emit: { ...emit, cannonAttackWall: (id, edge, paid) => fired.push([id, edge, paid]) },
+  });
+  const wall = actions.find((a) => a.key === 'attack-wall');
+  expect(wall?.check.allowed).toBe(true);
+  expect(wall?.choices?.find((a) => a.label === 'Explosive shot')?.check).toMatchObject({
+    allowed: false, reason: expect.stringMatching(/not enough ore/i),
+  });
+  const target = wall?.choices?.find((a) => a.label === 'Single shot')?.choices?.[0];
+  expect(target?.check.allowed).toBe(true);
+  target?.run?.();
+  expect(fired).toEqual([['gun', 'SC', false]]);
 });

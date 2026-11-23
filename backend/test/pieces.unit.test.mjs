@@ -364,6 +364,52 @@ test("a pending ranged shot freezes the board and seats the victim's roll", () =
   );
 });
 
+test("an offline Cannon victim does not take a connected shooter's roll before the original deadline", (t) => {
+  const start = 10_000;
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: start });
+  const room = freshRoom();
+  t.after(() => store.removeRoom(room.id));
+  const [v, w] = inlandPath(room, 2);
+  const cannon = soldier(room, "A", v, { type: "cannon", stationed: true });
+  const target = soldier(room, "B", w);
+  settlement(room, "B", w);
+  settlement(room, "C", inlandPath(room, 6)[5]);
+  room.turnTimerMs = 60_000;
+  room.phaseTimerEndsAt = start + 30_000;
+
+  const received = [];
+  const io = { to: (id) => ({ emit: (_event, state) => {
+    if (id !== "sock-A") return;
+    received.push({
+      cannon: state.cannonShot?.cannonRoll,
+      victim: state.cannonShot?.victims[0].roll,
+      outcome: state.cannonShot?.victims[0].outcome,
+      targetPresent: !!state.board.soldiers[target.id],
+      phaseDeadline: state.phaseTimerEndsAt,
+    });
+  } }) };
+  assert.equal(run(room, "cannonAttack", "A", { soldierId: cannon.id, targetSoldierId: target.id }).error, undefined);
+  publishRoomUpdate(io, room);
+  t.mock.timers.tick(common.WALL_SHOT_ROLL_MS - 100);
+  P(room, "B").connected = false;
+  withRoll(2, () => publishRoomUpdate(io, room));
+  assert.deepEqual(received, [
+    { cannon: null, victim: null, outcome: null, targetPresent: true, phaseDeadline: null },
+    { cannon: null, victim: 2, outcome: null, targetPresent: true, phaseDeadline: null },
+  ]);
+
+  t.mock.timers.tick(99);
+  assert.equal(received.length, 2);
+  withRoll(5, () => t.mock.timers.tick(1));
+  assert.deepEqual(received.slice(2), [{
+    cannon: 5, victim: 2, outcome: "kill", targetPresent: false,
+    phaseDeadline: start + common.WALL_SHOT_ROLL_MS + 30_000,
+  }]);
+  t.mock.timers.tick(common.CANNON_SHOT_REVEAL_MS);
+  assert.equal(received.length, 4);
+  assert.equal(received[3].cannon, undefined);
+});
+
 test("cannon shots and wall attacks cannot be undone (nor anything before them)", () => {
   for (const shoot of ["cannonAttack", "cannonSplash", "cannonAttackWall"]) {
     const room = freshRoom();
@@ -666,7 +712,7 @@ test("undoing a ship move leaves troops that have since left the ship where they
   const t = soldier(room, "A", w, { aboardShipId: sh.id });
   room.turnState.shipSteps[sh.id] = 2;
   run(room, "moveShip", "A", { shipId: sh.id, vertexId: c });
-  t.aboardShipId = null; // left the ship (e.g. repositioned after a battle)
+  t.aboardShipId = null; // left the ship (e.g. stepped off after a battle)
   assert.equal(run(room, "undoBuild", "A").error, undefined);
   assert.equal(sh.vertexId, w);
   assert.equal(t.vertexId, c);
@@ -839,6 +885,25 @@ test("snapshot v2 → v3 strips stray road ids from vertex.roadIds and drops the
   const out = migrate(JSON.parse(JSON.stringify(room)), 2);
   assert.ok(!out.board.vertices[v.id].roadIds.includes("r_stray"));
   assert.deepEqual(out.turnState.undoLog, []);
+});
+
+test("a saved v3 battle keeps the opponents from its last resolved round", () => {
+  const room = freshRoom();
+  const [vertexId] = inlandPath(room, 2);
+  const a = soldier(room, "A", vertexId);
+  const d1 = soldier(room, "B", vertexId, { type: "cannon", stationed: true });
+  const d6 = soldier(room, "B", vertexId, { type: "cannon", stationed: true });
+  room.battleState = {
+    attacker: "A", defender: "B", vertexId, round: 1, phase: "repositioning",
+    states: {
+      A: { soldiers: [{ soldier: a, rollNum: 5, injured: true, dead: false }] },
+      B: { soldiers: [d1, d6].map((troop, i) => ({ soldier: troop, rollNum: i ? 6 : 1, injured: false, dead: false })) },
+    },
+  };
+  const resumed = migrate(JSON.parse(JSON.stringify(room)), 3);
+  assert.deepEqual(resumed.battleState.resolvedRound, [
+    { attackerId: a.id, defenderId: d6.id, outcome: "injureAttacker" },
+  ]);
 });
 
 // ── The Admiral ─────────────────────────────────────────────────────────

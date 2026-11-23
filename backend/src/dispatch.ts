@@ -30,6 +30,7 @@ import { TURN_ACTIONS } from './actions/turn';
 import { BATTLE_ACTIONS } from './actions/battle';
 import { ROOM_ACTIONS } from './actions/room';
 import { PIECE_ACTIONS } from './actions/pieces';
+import { DEV_ACTIONS } from './actions/dev';
 import { broadcastPausedInfo } from './handlers/room/shared';
 /** What an action returns. `{ error }` short-circuits; effects run on success. */
 export interface ActionResult {
@@ -83,6 +84,7 @@ const ACTIONS: ActionTable = {
   ...BATTLE_ACTIONS,
   ...ROOM_ACTIONS,
   ...PIECE_ACTIONS,
+  ...DEV_ACTIONS,
 };
 
 /** Perform a returned effect on the wire. */

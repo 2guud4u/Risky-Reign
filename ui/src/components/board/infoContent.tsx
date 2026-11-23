@@ -302,7 +302,7 @@ export const BattlesPanel: React.FC = () => (
         body: (
           <Bullets
             items={[
-              'Each side sorts its rolls from highest to lowest and pairs highest against highest; cannons always pair as their side’s lowest roll.',
+              'Each side sorts its rolls from highest to lowest and pairs highest against highest.',
               'The defender wins ties — except a cannon in the pair, which always wins its own ties.',
             ]}
           />

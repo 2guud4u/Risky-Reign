@@ -23,6 +23,5 @@ export {
 export { resolveBattleOutcome } from './outcome';
 export {
   resolveBattleRoundIfComplete,
-  escapeInjuredSurvivors,
+  restoreResolvedRound,
 } from './resolution';
-export { roadNeighbors, injuredLeftToMove, nextRepositionTurn } from './reposition';

@@ -10,10 +10,10 @@ Specific Battle rules
 When attacking, you choose how many soldiers to attack with. Defender defend with whatever is on the defending turf. The attacker can continue attack as long as they have soldier but soldier amount is locked.
 When battling in turf with a mix between injured and full health soldiers, only the full health soldiers fight. Once they are all gone the battle ends — the injured defenders do not fight on and stay injured. Attacking them is a separate fight that needs a new action.
 When cannon splash attack on own tile, canon itself is immune but ally troops can still get hit
-When mix fight with cannon in turf, cannon is lowest roll
+When mix fight with cannon in turf, the cannon pairs by its roll like any other troop
 Reroll if tie on ambiguous turf
 Attacker
-After a battle, the attacker gets to move their injured soldiers away first (before the defender repositions theirs)
+After a battle, all surviving soldiers stay where they fought — injured ones remain injured on the battle vertex
 If the attacker ends a battle early while both sides still have troops, the attacker flees and the battle counts as a defender win (it feeds the Conqueror bonus).
 
 
@@ -30,7 +30,7 @@ To get a soldier you need: 1 sheep 1 wheat
 Injured soldiers can still move and heal (they just can’t attack). Injured state can not attack (see below).
 You can not create and move soldier on the same turn
 Healed soldiers can not move on the same turn
-You can attack injured soldiers, it initiates another combat you must roll number higher than theirs if their number is higher, they get to do a movement action. If not, they die.a
+You can attack injured soldiers, it initiates another combat you must roll number higher than theirs if their number is higher, they survive and stay injured. If not, they die.
 Injured soldiers can be healed by paying 2 of each card used to create the soldier. No duplicates.
 Injured state can not attack
 Soldiers go into injured state if they lose in a battle where the opponent roll number is <2 than your roll. If greater, they just die. 
@@ -51,10 +51,10 @@ Cannon
 Upgrade a healthy soldier to a cannon on your settlement/city with 1 rock and 1 wood (an injured soldier must heal first). Starts unstationed. Downgrading back to soldier costs your action and works anywhere.
 Actions: ranged attack, wall attack, station, unstation, move — each costs the cannon's one action per phase. Fire opens a shot-type menu before aiming.
 Can only move while unstationed. Can only attack while stationed.
-Ranged attack: stationed — Fire offers Single shot (aim by direction, one compass chip per valid target) or Chain shot (1 rock: aim at a vertex one intersection away or the cannon's own vertex, the cannon immune). Firing opens a duel panel like a battle: the shooter rolls the cannon's die and each targeted soldier's owner rolls that die; the shot resolves when every die is in — win = margin rules on the target, ties go to the cannon, lose = nothing happens. A silent roller is rolled for after 10s. Everyone sees the resolved shot briefly.
+Ranged attack: stationed — Fire offers Single shot (aim by direction, one compass chip per valid target) or Chain shot (1 rock: aim at a vertex one intersection away or the cannon's own vertex, the cannon immune). Firing opens a duel panel like a battle: the shooter rolls the cannon's die and each targeted soldier's owner rolls that die. The game immediately rolls only the dice owed by disconnected players. Connected players can still roll until the original 10-second deadline, when the game rolls any remaining dice. The shot resolves when every die is in — win = margin rules on the target, ties go to the cannon, lose = nothing happens. Everyone sees the resolved shot briefly.
 Wall attack: stationed next to a wall — Single shot rolls 4+ (5+ against a Great Wall holder's wall) to break it back into a road; Explosive shot pays 1 rock and breaks it outright, no die. A fired wall shot is committed: the board waits on the table while the breach die is owed, then through its short reveal.
 Shots are final: a ranged attack, chain shot or wall attack can't be undone, and neither can anything you did before it that phase.
-Melee: a cannon in a normal battle always pairs as its side's lowest roll — it faces the enemy's weakest die. It wins its ties (no home field advantage) and dies on ANY lost roll — cannons are never injured.
+Melee: a cannon in a normal battle pairs by its roll like any other troop — highest against highest. It wins its ties (no home field advantage) and dies on ANY lost roll — cannons are never injured.
 On a ship: a cannon can station aboard and fire at targets 1 intersection from the ship's vertex (naval artillery).
 
 

@@ -20,7 +20,9 @@ import { setTutorialHints, useTutorialHints } from '../utils/tutorial';
 import { GAME_HEX_SIZE } from 'common';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
-import { Settings, Lightbulb, Maximize, Minimize, Pause, LogOut } from 'lucide-react';
+import { Settings, Lightbulb, Maximize, Minimize, Pause, LogOut, Wrench } from 'lucide-react';
+import DevPanel, { devPayloadFor, SOLDIER_DEFAULTS } from '../components/DevPanel';
+import type { DevArmed, SoldierOpts } from '../components/DevPanel';
 
 
 /**
@@ -32,7 +34,7 @@ const Game: React.FC = () => {
   const { gameRoom, currentPlayer } = useGameState();
   const { clearRoomState } = useGameActions();
   const bubbles = useBoardActions();
-  const { leaveGame: emitLeaveGame, pauseGame: emitPauseGame } = useSocket();
+  const { leaveGame: emitLeaveGame, pauseGame: emitPauseGame, devSpawn } = useSocket();
   const [menuOpen, setMenuOpen] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   // True after the user asked for full screen but the browser can't grant it
@@ -43,6 +45,12 @@ const Game: React.FC = () => {
   const [pauseOpen, setPauseOpen] = useState(false);
   const [hostPassword, setHostPassword] = useState('');
   const [lobbyPassword, setLobbyPassword] = useState('');
+  // Dev panel (devMode rooms only): the armed board action, soldier spawn
+  // options, and the drawer's open flag all live here so BoardView clicks
+  // and the panel share them.
+  const [devOpen, setDevOpen] = useState(false);
+  const [devArmed, setDevArmed] = useState<DevArmed>(null);
+  const [devSoldierOpts, setDevSoldierOpts] = useState<SoldierOpts>(SOLDIER_DEFAULTS);
   const hintsOn = useTutorialHints();
   // Track the real fullscreen state so the label stays right when the user
   // leaves it with a gesture or Esc.
@@ -92,6 +100,44 @@ const Game: React.FC = () => {
     };
   }, [gameRoom, currentPlayer]);
 
+
+  // A board click while the dev panel has an action armed: translate it to a
+  // devSpawn payload (or, for remove-soldier, remember the vertex so the
+  // panel's soldier picker can list who stands there).
+  const handleDevTarget = (target: { vertexId?: string; edgeId?: string }) => {
+    if (!devArmed || !gameRoom) return;
+    if (devArmed.kind === 'remove' && devArmed.what === 'soldier') {
+      if (target.vertexId && !devArmed.vertexId) {
+        setDevArmed({ kind: 'remove', what: 'soldier', vertexId: target.vertexId });
+      } else if (target.vertexId && devArmed.vertexId === target.vertexId) {
+        // Same vertex re-clicked: remove all of my soldiers there.
+        devSpawn({
+          kind: 'remove',
+          what: 'soldier',
+          vertexId: target.vertexId,
+        });
+        setDevArmed(null);
+      } else if (target.vertexId) {
+        setDevArmed({ kind: 'remove', what: 'soldier', vertexId: target.vertexId });
+      }
+      return;
+    }
+    const board = gameRoom.board;
+    let id: string | undefined;
+    if (devArmed.kind === 'remove' && target.vertexId && board) {
+      const vertex = board.vertices[target.vertexId];
+      if (devArmed.what === 'settlement') id = vertex?.settlementId ?? undefined;
+      else if (devArmed.what === 'ship') {
+        // Ships stack on a vertex; remove the first one found there.
+        id = Object.values(board.ships).find((s) => s.vertexId === target.vertexId)?.id;
+      }
+    } else if (devArmed.kind === 'remove' && target.edgeId && board) {
+      id = board.edges[target.edgeId]?.roadId ?? undefined;
+    }
+    const payload = devPayloadFor(devArmed, { ...target, ...(id ? { id } : {}) }, devSoldierOpts);
+    if (payload) devSpawn(payload);
+    setDevArmed(null);
+  };
 
   // Spectators (no seat) see the same board read-only: every seat-only panel
   // (resources, trade, prompts, bubbles) renders nothing without a player.
@@ -163,6 +209,20 @@ const Game: React.FC = () => {
                 className="w-full !justify-start !text-ink-soft !text-[13px] !font-semibold hover:!bg-canvas-sunken"
               >
                 Pause game…
+              </Button>
+            )}
+            {gameRoom.devMode && currentPlayer && (
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={<Wrench size={15} />}
+                onClick={() => {
+                  setMenuOpen(false);
+                  setDevOpen((o) => !o);
+                }}
+                className="w-full !justify-start !text-ink-soft !text-[13px] !font-semibold hover:!bg-canvas-sunken"
+              >
+                Dev tools
               </Button>
             )}
             <Button
@@ -246,7 +306,12 @@ const Game: React.FC = () => {
               <GameIcon name="eye" size={13} className="inline -mt-0.5" /> Spectating
             </div>
           )}
-          <BoardView hexSize={GAME_HEX_SIZE} pending={pending.board} />
+          <BoardView
+            hexSize={GAME_HEX_SIZE}
+            pending={pending.board}
+            devArmed={devOpen ? devArmed : null}
+            onDevTarget={handleDevTarget}
+          />
           <ResourceDisplay />
           {/* Trade window, opened from the 🔄 button in the top-left corner. */}
           <TradeButton />
@@ -257,9 +322,23 @@ const Game: React.FC = () => {
           {/* Player info column, toggled by the 👤 button under 💬. */}
           <PlayersButton />
           {/* Actions for the selected vertex/edge/robber, as bubbles on the map. */}
-          {bubbles && <ActionBubbles actions={bubbles.actions} resetKey={bubbles.resetKey} />}
+          {bubbles && <ActionBubbles key={bubbles.resetKey} actions={bubbles.actions} sailing={bubbles.sailing} />}
           {/* Setup walkthrough + idle "Need help?" card (left edge of the map). */}
           <TutorialCoach />
+          {/* Dev tools drawer (devMode rooms, seated players only). */}
+          {gameRoom.devMode && currentPlayer && (
+            <DevPanel
+              open={devOpen}
+              onClose={() => {
+                setDevOpen(false);
+                setDevArmed(null);
+              }}
+              armed={devArmed}
+              setArmed={setDevArmed}
+              soldierOpts={devSoldierOpts}
+              setSoldierOpts={setDevSoldierOpts}
+            />
+          )}
         </div>
       </div>
 

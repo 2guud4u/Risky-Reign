@@ -32,16 +32,16 @@ const room = {
   turnState: { player: 'me', phase: 'Action', soldiersActedThisTurn: [], soldiersHealedThisTurn: [], soldiersCreatedThisTurn: [] },
 } as unknown as PublicGameRoom;
 
-function BoardInRoom() {
+function BoardInRoom({ snapshot = room }: { snapshot?: PublicGameRoom }) {
   const { setGameRoom, setCurrentPlayer } = useGameActions();
   const { socket: connection, joinRoom } = useSocket();
   useEffect(() => {
     if (connection) joinRoom(me.name, room.id);
   }, [connection, joinRoom]);
   useEffect(() => {
-    setGameRoom(room);
+    setGameRoom(snapshot);
     setCurrentPlayer(me);
-  }, [setGameRoom, setCurrentPlayer]);
+  }, [snapshot, setGameRoom, setCurrentPlayer]);
   return <BoardView hexSize={60} />;
 }
 
@@ -59,13 +59,16 @@ describe('board gestures', () => {
   let root: Root;
   let svg: SVGSVGElement;
 
+  const show = (snapshot?: PublicGameRoom) => act(() => root.render(
+    <GameRoomProvider><SocketProvider><BoardInRoom snapshot={snapshot} /></SocketProvider></GameRoomProvider>,
+  ));
   beforeEach(() => {
     vi.useFakeTimers();
     socket.emit.mockClear();
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
-    act(() => root.render(<GameRoomProvider><SocketProvider><BoardInRoom /></SocketProvider></GameRoomProvider>));
+    show();
     svg = container.querySelector('svg[data-board-svg]')!;
     // Happy DOM has no SVG layout. Make board and screen coordinates coincide.
     svg.createSVGPoint = () => ({ x: 0, y: 0, matrixTransform() { return this; } }) as DOMPoint;
@@ -107,6 +110,24 @@ describe('board gestures', () => {
     pointer(svg, 'pointermove', 220, 120, 1, 'touch');
     pointer(svg, 'pointerup', 220, 120, 1, 'touch');
     expect(moves()).toEqual([{ roomId: 'room', soldierId: 'mine', targetVertexId: 'b' }]);
+  });
+
+  it('marks an enemy Wall and requests a crossing without showing a landed soldier', () => {
+    show({
+      ...room, wallsEnabled: true,
+      board: {
+        ...board,
+        roads: { road: { ...board.roads.road, isWall: true, ownerId: opponent.name } },
+        soldiers: { ...board.soldiers, mine: { ...board.soldiers.mine, injured: true } },
+      },
+    });
+    pointer(badge(me.color), 'pointerdown', 120, 140);
+    pointer(svg, 'pointermove', 220, 120);
+    expect(svg.textContent).toContain('Wall gate');
+    expect(moves()).toEqual([]);
+    pointer(svg, 'pointerup', 220, 120);
+    expect(moves()).toEqual([{ roomId: 'room', soldierId: 'mine', targetVertexId: 'b' }]);
+    expect(svg.querySelector(`circle[fill="${me.color}"][pointer-events="none"]`)).toBeNull();
   });
 
   it('zooms with two empty-board touches, then pans with the remaining finger', () => {

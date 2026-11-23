@@ -3,6 +3,7 @@ import { SoldierObj } from 'common';
 import {
   FORMATION_PILL_FONT,
   FORMATION_PILL_H,
+  FORMATION_ROW_SPACING,
   CHECK_BADGE_COLOR,
   CHECK_BADGE_R_FRAC,
   CHECK_BADGE_Y_OFF,
@@ -131,6 +132,54 @@ const SoldierGroup: React.FC<SoldierGroupProps> = ({
       </g>
     );
   }
+
+  // Soldiers in a back rank are mostly covered by the rank in front. Their
+  // sprite still catches clicks on the visible head, but the painted pixels
+  // are sparse there; give each occluded soldier a transparent hit strip over
+  // the band guaranteed to stay above every soldier in front of it. The strip
+  // ends at the front rank's top edge, so it never steals clicks from it.
+  army.soldiers.forEach((fs, i) => {
+    const s = fs.soldier;
+    const selectable = selectableSoldierIds?.has(s.id) ?? false;
+    const draggable = draggableSoldierIds?.has(s.id) ?? false;
+    const clickable = selectable && onSoldierClick;
+    const pressable = draggable && onSoldierDragStart;
+    if (!clickable && !pressable) return;
+
+    const left = fs.x - fs.w / 2;
+    const right = fs.x + fs.w / 2;
+    const top = fs.y - fs.h / 2;
+    let coverTop = Infinity;
+    for (let j = i + 1; j < army.soldiers.length; j += 1) {
+      const front = army.soldiers[j];
+      // Only a rank in front (a full row spacing down-screen) occludes this
+      // soldier; same-rank neighbors only overlap by a pixel or two.
+      if (front.y - fs.y < FORMATION_ROW_SPACING / 2) continue;
+      const frontLeft = front.x - front.w / 2;
+      const frontRight = front.x + front.w / 2;
+      if (frontRight <= left || frontLeft >= right) continue;
+      coverTop = Math.min(coverTop, front.y - front.h / 2);
+    }
+    if (!Number.isFinite(coverTop)) return;
+    const height = coverTop - top;
+    if (height <= 0) return;
+
+    elements.push(
+      <rect
+        key={`hit-${s.id}`}
+        data-soldier-hit={s.id}
+        x={left}
+        y={top}
+        width={right - left}
+        height={height}
+        fill="transparent"
+        pointerEvents="all"
+        style={{ cursor: draggable ? 'grab' : clickable ? 'pointer' : undefined }}
+        onClick={clickable ? () => onSoldierClick(s.id) : undefined}
+        onPointerDown={pressable ? (e) => onSoldierDragStart(e, army.ownerName, s.id) : undefined}
+      />
+    );
+  });
 
   // Count pill under the front rank: the whole army's strength, tinted by owner.
   if (army.group.length > army.soldiers.length) {

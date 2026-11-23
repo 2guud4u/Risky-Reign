@@ -1,10 +1,13 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
-import { applyFireRangedShot, applyRollCannonShot, type BattleState, type GameRoom, type Player, type SoldierObj } from 'common';
+import {
+  applyFireRangedShot, applyRollCannonShot, applyRoundCasualties, resolveBattleRoundIfComplete,
+  type BattleState, type Board, type GameRoom, type Player, type SoldierObj,
+} from 'common';
 import { computeShotFights, useCombatReducedMotion, useCombatReplay } from './combatReplay';
 import Button from '../components/ui/Button';
-import { computeRoundReplay, layoutSide } from './battleModal';
+import { computeRoundReplay, layoutSide, presentBattleRound } from './battleModal';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -62,25 +65,66 @@ describe('combat replay', () => {
     }
   });
 
+  it.each([{ order: [1, 6] }, { order: [6, 1] }])(
+    'shows the actual opponents and casualties when the Cannon dice are listed $order',
+    ({ order }) => {
+      const attackers = [5, 3].map((rollNum) => ({
+        soldier: { ...soldier(`infantry-${rollNum}`, false), owner: 'Attacker' },
+        rollNum, injured: false, dead: false,
+      }));
+      const defenders = order.map((rollNum) => ({
+        soldier: { ...soldier(`cannon-${rollNum}`, false, 'cannon'), stationed: true },
+        rollNum, injured: false, dead: false,
+      }));
+      const board = {
+        soldiers: Object.fromEntries([...attackers, ...defenders].map(({ soldier }) => [soldier.id, soldier])),
+      } as Board;
+      const resolved = resolveBattleRoundIfComplete({
+        attacker: 'Attacker', defender: 'Defender', vertexId: 'target', round: 1, phase: 'rolling',
+        states: { Attacker: { soldiers: attackers }, Defender: { soldiers: defenders } },
+      });
+      applyRoundCasualties(board, resolved);
+      expect(board.soldiers['infantry-5'].injured).toBe(true);
+      expect(board.soldiers['infantry-3'].injured).toBe(false);
+      expect(board.soldiers['cannon-1']).toBeUndefined();
+
+      // A returning viewer gets the room's resolved state, not the original roll events.
+      const battle: BattleState = JSON.parse(JSON.stringify(resolved));
+      const a = battle.states.Attacker.soldiers;
+      const d = battle.states.Defender.soldiers;
+      const center = { x: 10, y: 20 };
+      const matchup = presentBattleRound(battle);
+      const replay = computeRoundReplay(matchup, layoutSide(center, a, true, battle.phase),
+        layoutSide(center, d, false, battle.phase), center, {});
+      expect({
+        dice: matchup.map(({ a, d, text }) => [a, d, text]),
+        replay: replay?.fights.map(({ attacker, defender, outcome }) => [attacker.id, defender.id, outcome]),
+      }).toEqual({
+        dice: [[5, 6, 'Attacker injured'], [3, 1, 'Defender killed']],
+        replay: [['infantry-5', 'cannon-6', 'injureAttacker'], ['infantry-3', 'cannon-1', 'killDefender']],
+      });
+    }
+  );
+
   it.each([
     { alreadyInjured: false, pose: 'soldier', outcome: 'injureDefender' },
     { alreadyInjured: true, pose: 'injured', outcome: 'killDefender' },
   ])('uses the defender’s opening pose before $outcome', ({ alreadyInjured, pose, outcome }) => {
     const attacker = { soldier: { ...soldier('a', false), owner: 'Attacker' }, rollNum: 5, injured: false, dead: false };
-    const defender = { soldier: soldier('d', alreadyInjured), rollNum: 4, injured: true, dead: alreadyInjured };
-    const battle: BattleState = {
+    const defender = { soldier: soldier('d', alreadyInjured), rollNum: 4, injured: alreadyInjured, dead: false };
+    const battle = resolveBattleRoundIfComplete({
       attacker: 'Attacker',
       defender: 'Defender',
       vertexId: 'target',
-      phase: 'betweenRounds',
+      phase: 'rolling',
       round: 1,
       injuredFight: alreadyInjured,
       states: { Attacker: { soldiers: [attacker] }, Defender: { soldiers: [defender] } },
-    };
+    });
     const center = { x: 10, y: 20 };
     const attackers = layoutSide(center, [attacker], true, battle.phase);
     const defenders = layoutSide(center, [defender], false, battle.phase, alreadyInjured);
-    const fight = computeRoundReplay(battle, attackers, defenders, center, {})?.fights[0];
+    const fight = computeRoundReplay(presentBattleRound(battle), attackers, defenders, center, {})?.fights[0];
     expect([fight?.defender.kind, fight?.outcome]).toEqual([pose, outcome]);
   });
 

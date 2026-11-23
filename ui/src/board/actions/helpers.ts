@@ -1,6 +1,7 @@
-import type { BuildCheck } from 'common';
+import type { BuildCheck, VertexNode } from 'common';
 import { BubbleAction } from '../../components/board/ActionBubbles';
-import { ALLOWED } from './types';
+import { BoardActionsInput, ALLOWED } from './types';
+import { BoardRules } from './rules';
 
 /**
  * The "first eligible wins" result used across the catalog: the first
@@ -13,31 +14,73 @@ export function firstAllowed<T>(
   runCheck: (candidate: T) => BuildCheck,
   fallback: BuildCheck = { allowed: false, reason: 'Nothing can do that' }
 ): { candidate: T | null; check: BuildCheck } {
-  const checks = candidates.map((candidate) => ({ candidate, check: runCheck(candidate) }));
-  const ok = checks.find((c) => c.check.allowed);
+  let firstCheck: BuildCheck | undefined;
+  for (const candidate of candidates) {
+    const check = runCheck(candidate);
+    if (check.allowed) return { candidate, check };
+    firstCheck ??= check;
+  }
+  return { candidate: null, check: firstCheck ?? fallback };
+}
+
+/**
+ * A menu is available when it has at least one usable choice. When blocked,
+ * report the first choice's reason, or the supplied reason for an empty menu.
+ */
+export function choiceGroup(
+  base: Omit<BubbleAction, 'check' | 'run' | 'choices' | 'instant' | 'closeOnRun'>,
+  choices: BubbleAction[],
+  fallback: BuildCheck
+): BubbleAction {
+  const anyEligible = choices.some((c) => c.check.allowed);
   return {
-    candidate: ok?.candidate ?? null,
-    check: ok?.check ?? checks[0]?.check ?? fallback,
+    ...base,
+    check: anyEligible ? ALLOWED : choices[0]?.check ?? fallback,
+    choices,
   };
 }
 
 /**
- * The choice-pill descriptor shape repeated across the catalog: a parent
- * bubble that expands into `choices` instead of confirming, enabled when at
- * least one choice is eligible, otherwise greyed with the first choice's
- * reason (or `fallback` when the pill is empty). `run` is a no-op — an
- * expanded bubble is a menu, not a button.
+ * The per-defender attack menu shared by soldier and cannon groups: one
+ * choice chip per enemy owner with troops on this vertex, committing only
+ * the healthy picked attackers. `key` keeps the bubble unique when both
+ * unit kinds can offer it on the same vertex.
  */
-export function choiceGroup(
-  base: Omit<BubbleAction, 'check' | 'run' | 'choices'>,
-  choices: BubbleAction[],
-  fallback: BuildCheck
-): BubbleAction {
-  const anyEligible = choices.some((c) => c.eligible);
-  return {
-    ...base,
-    check: anyEligible ? ALLOWED : choices[0]?.check ?? fallback,
-    run: () => {},
+export function attackMenu(
+  input: BoardActionsInput,
+  vertex: VertexNode,
+  rules: BoardRules,
+  group: string[],
+  key = 'attack'
+): BubbleAction | null {
+  const { room, board, me, emit } = input;
+  const enemyOwners = new Set<string>();
+  for (const soldier of Object.values(board.soldiers)) {
+    if (soldier.vertexId === vertex.id && soldier.owner !== me.name) enemyOwners.add(soldier.owner);
+  }
+  if (enemyOwners.size === 0) return null;
+  const attackers = group.filter((id) => !board.soldiers[id].injured);
+  const choices: BubbleAction[] = [...enemyOwners].map((defender) => {
+    const check = rules.attackCheck(attackers.length > 0 ? attackers : group, vertex.id, defender);
+    return {
+      key: `attack-${defender}`,
+      icon: 'attack',
+      label: defender,
+      costText: '1 action per attacker',
+      check,
+      run: () => emit.startAttack(attackers, vertex.id, defender),
+      color: room.players.find((p) => p.name === defender)?.color,
+    };
+  });
+  return choiceGroup(
+    {
+      key,
+      icon: 'attack',
+      label: attackers.length > 0 ? `Attack with ${attackers.length}` : 'Attack',
+      costText: attackers.length < group.length ? 'Choose a rival (injured troops stay behind)' : 'Choose a rival',
+      family: 'combat',
+    },
     choices,
-  };
+    { allowed: false, reason: 'No enemy to attack here' }
+  );
 }

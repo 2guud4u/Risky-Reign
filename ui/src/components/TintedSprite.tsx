@@ -30,7 +30,7 @@ export const TintedSprite: React.FC<{
       transform={transform}
       pointerEvents={pointerEvents}
       // Never let the browser's native image-drag ghost start: it swallows
-      // pointer events and breaks custom drag (e.g. repositioning troops).
+      // pointer events and breaks custom drag.
       // `draggable` isn't a typed SVG prop; the attr + -webkit-user-drag both apply.
       {...({ draggable: false } as object)}
       style={{ WebkitUserDrag: 'none' } as React.CSSProperties}

@@ -195,11 +195,20 @@ export interface SoldierBattleState {
  *  - 'rolling'        : both sides are rolling one die per (living) soldier for the current round.
  *  - 'betweenRounds'  : a round just resolved, both sides still have survivors; the attacker decides
  *                       whether to continue to another round or let the battle end.
- *  - 'repositioning'  : the battle is over; players drag their injured soldiers to adjacent
- *                       vertices (or leave them in place) before dismissing the battle window.
- *  - 'finished'       : the battle window is being dismissed (transient; not broadcast).
+ *  - 'finished'       : the battle is over; survivors (injured included) stay on the battle
+ *                       vertex and the window waits for dismissal.
  */
-export type BattlePhase = 'rolling' | 'betweenRounds' | 'repositioning' | 'finished';
+export type BattlePhase = 'rolling' | 'betweenRounds' | 'finished';
+
+export type BattlePairOutcome =
+  | 'killAttacker' | 'injureAttacker' | 'killDefender' | 'injureDefender' | 'escape';
+
+/** The committed opponents and verdict for one pair of rolled dice. */
+export interface BattleRoundPair {
+  attackerId: string;
+  defenderId: string;
+  outcome: BattlePairOutcome;
+}
 
 export interface BattleState {
   /** Player name who started the attack. */
@@ -214,37 +223,24 @@ export interface BattleState {
   phase: BattlePhase;
   /** 1-based round number (increments each time the attacker continues). */
   round: number;
+  /** Result of the current round, kept through the finished phase and cleared before the next roll. */
+  resolvedRound?: readonly BattleRoundPair[];
   /**
    * True while the injured defenders roll off against the attacker's
    * survivors (Rules.md lines 9, 30): set when the target vertex held only
    * injured enemy troops, or when a mixed group's last healthy defender fell
    * mid-battle. Injured defenders DO roll (unlike a normal battle, where
    * injured troops are out of the fight). Resolution is a roll-off: if the
-   * injured defender rolls higher they flee (stay injured, can move);
-   * otherwise they die.
+   * injured defender rolls higher they survive the roll-off (stay injured,
+   * still on the vertex); otherwise they die.
    */
   injuredFight?: boolean;
-  /**
-   * Current resting vertex per injured soldier. Present during 'repositioning'
-   * — it records each injured troop's board position so the UI can move them
-   * (they start at the battle vertex and MUST move one road-step to a
-   * neighboring vertex, unless the battle vertex has no road out).
-   */
-  injuredSettled?: Record<string, string>;
   /**
    * True when this battle is a 1v1 fight against the robber (the "defender"
    * is the robber, auto-rolled). The outcome is a single roll-off: the
    * attacker wins only on a strictly higher roll (the robber wins ties).
    */
   robberFight?: boolean;
-  /**
-   * Whose repositioning turn it is during the 'repositioning' phase: the
-   * attacker moves their injured troops away first, then the defender
-   * (Rules.md: "attacker gets to move injured soldiers away first").
-   * A side with no injured troops is auto-skipped; null once both sides
-   * are done (or had nothing to reposition).
-   */
-  repositionTurn?: 'attacker' | 'defender' | null;
   /**
    * Set when the attacker ended the battle early while both sides still had
    * fighting troops: the attacker forfeits and the defender is credited the

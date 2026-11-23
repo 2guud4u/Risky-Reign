@@ -6,10 +6,9 @@ import { motion, AnimatePresence, useIsPresent } from 'motion/react';
 import MiniView from '../components/MiniView';
 import GameIcon from '../components/ui/GameIcon';
 import { playerColorMap } from '../utils/soldierPlacement';
-import { useBattleReposition } from '../hooks/useBattleReposition';
 import {
   clashLineSpread,
-  computeDiceMatchup,
+  presentBattleRound,
   computeRoundReplay,
   computeWaitingLines,
   FALLBACK_OWNER_COLOR,
@@ -22,7 +21,6 @@ import { BattleStepper } from '../components/battle/BattleStepper';
 import { BetweenRoundsControls } from '../components/battle/BetweenRoundsControls';
 import { DiceMatchupPanel } from '../components/battle/DiceMatchupPanel';
 import { MapFightLayer } from '../components/battle/FightStage';
-import { RepositionOverlay } from '../components/battle/RepositionOverlay';
 import { RollingPrompt } from '../components/battle/RollingPrompt';
 import { BATTLE_MINI_MIN_VIEW_SIZE } from '../components/battle/constants';
 
@@ -60,21 +58,13 @@ const BattleModalInner: React.FC<{
 }> = ({ gameRoom, currentPlayer, battle, board }) => {
   const reduce = useCombatReducedMotion();
   const isPresent = useIsPresent();
-  const { rollBattleDie, continueBattle, endBattle, exitBattle, repositionSoldier, finishRepositioning, moveRobberAfterWin } =
+  const { rollBattleDie, continueBattle, endBattle, exitBattle, moveRobberAfterWin } =
     useSocket();
 
   // The troop whose roll is in flight (clicked, awaiting the result) —
   // gives instant feedback so the click doesn't feel dead.
   const [rollingSoldierId, setRollingSoldierId] = useState<string | null>(null);
 
-  // Hooks must run unconditionally, before the early return below.
-  const reposition = useBattleReposition({
-    board,
-    battle,
-    currentPlayer,
-    repositionSoldier,
-    finishRepositioning,
-  });
   // Clear the pending-roll marker once the result arrives (the troop has a
   // rollNum) or the phase is no longer 'rolling' — the '…' must not linger.
   useEffect(() => {
@@ -116,34 +106,26 @@ const BattleModalInner: React.FC<{
   const defenderAlive = defenderSoldiers.some((s) => !s.dead && !s.injured);
   const attackerAlive = attackerSoldiers.some((s) => !s.dead && !s.injured);
 
-  const outcome = phase === 'repositioning' || phase === 'finished' ? resolveBattleOutcome(battle) : null;
+  const outcome = phase === 'finished' ? resolveBattleOutcome(battle) : null;
 
   // During 'betweenRounds' this round's casualties are hidden (pending), so
   // every troop that rolled is still on the clash line.
   const attackerSlots = layoutSide(center, attackerSoldiers, true, phase, false);
   const defenderSlots = layoutSide(center, defenderSoldiers, false, phase, !!battle.injuredFight);
   const troopSpread = clashLineSpread(battle, phase);
+  const matchup = presentBattleRound(battle);
 
   // The round number is scoped to the mounted battle. Freeze the arena scene
   // once, and release it immediately on retreat, exit, or reduced motion.
   const roundKey = phase === 'rolling' ? null : battle.round;
   const replay = useCombatReplay(
     roundKey,
-    isPresent && !reduce && !!vertex && (phase !== 'repositioning' || !!battle.robberFight),
-    () => computeRoundReplay(battle, attackerSlots, defenderSlots, center, colors)
+    isPresent && !reduce && !!vertex,
+    () => computeRoundReplay(matchup, attackerSlots, defenderSlots, center, colors)
   );
 
   const waitingLines = computeWaitingLines(battle, phase);
-  const matchup = computeDiceMatchup(battle, attackerSoldiers, defenderSoldiers, phase);
 
-  // Retreat bookkeeping for the progress bar and the "2/3 moved" meter.
-  const { moverName, myStagedCount, selectedTroop, validTargets, stagedTroops, placedTroops } = reposition;
-  const moverTotal = moverName
-    ? [...stagedTroops, ...placedTroops].filter((t) => t.ownerName === moverName).length
-    : 0;
-  const pickableIds = new Set(
-    reposition.isMyRepositionTurn ? stagedTroops.filter((t) => t.ownerName === me).map((t) => t.soldierId) : []
-  );
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-2 md:p-4">
@@ -167,11 +149,10 @@ const BattleModalInner: React.FC<{
               align="right"
             />
           </h2>
-          {!battle.robberFight && <BattleStepper phase={phase} retreatPending={!!moverName} round={battle.round} />}
+          {!battle.robberFight && <BattleStepper phase={phase} round={battle.round} />}
         </div>
         <div className="flex-1 min-h-0 flex flex-col md:flex-row gap-4 overflow-y-auto md:overflow-visible">
-          {/* The arena: the vertex mini-map with both armies on it, or (when
-              repositioning) the injured troops and where they can retreat. */}
+          {/* The arena: the vertex mini-map with both armies on it. */}
           <div className="relative min-w-0 min-h-[240px] md:flex-1 md:min-h-0">
             {vertex && (
               <MiniView
@@ -180,40 +161,22 @@ const BattleModalInner: React.FC<{
                 id={battle.vertexId}
                 playerColors={colors}
                 showGarrisonedSoldiers={false}
-                svgRef={reposition.svgRef}
-                {...(phase === 'repositioning' ? reposition.svgHandlers : {})}
                 minViewSize={BATTLE_MINI_MIN_VIEW_SIZE}
                 className="h-full w-full"
               >
-                {phase === 'repositioning' ? (
-                  <RepositionOverlay
-                    board={board}
-                    battleVertexId={battle.vertexId}
-                    stagedTroops={stagedTroops}
-                    placedTroops={placedTroops}
-                    selectedId={selectedTroop?.soldierId ?? null}
-                    targets={validTargets}
-                    pickableIds={pickableIds}
-                    colors={colors}
-                    drag={reposition.drag}
-                    onTroopPress={reposition.startTroopPress}
-                    onAssign={reposition.assignTo}
-                  />
-                ) : (
-                  <BattleArmies
-                    center={center}
-                    attackerSlots={attackerSlots}
-                    defenderSlots={defenderSlots}
-                    troopSpread={troopSpread}
-                    canRoll={canRoll}
-                    rollingSoldierId={rollingSoldierId}
-                    colors={colors}
-                    onRoll={handleRoll}
-                    hiddenIds={replay?.input.hiddenIds}
-                  />
-                )}
+                <BattleArmies
+                  center={center}
+                  attackerSlots={attackerSlots}
+                  defenderSlots={defenderSlots}
+                  troopSpread={troopSpread}
+                  canRoll={canRoll}
+                  rollingSoldierId={rollingSoldierId}
+                  colors={colors}
+                  onRoll={handleRoll}
+                  hiddenIds={replay?.input.hiddenIds}
+                />
                 {/* Draw the opening lineup over the mini-map, then hand the
-                    arena back to the armies or repositioning view. */}
+                    arena back to the armies. */}
                 {replay && (
                   <MapFightLayer
                     key={roundKey}
@@ -232,7 +195,7 @@ const BattleModalInner: React.FC<{
               <RollingPrompt waitingLines={waitingLines} rolling={rollingSoldierId !== null} myRollPending={myRollPending} />
             )}
 
-            {(phase === 'betweenRounds' || phase === 'finished' || (phase === 'repositioning' && !battle.robberFight)) && (
+            {(phase === 'betweenRounds' || (phase === 'finished' && !battle.robberFight)) && (
               <DiceMatchupPanel matchup={matchup} attacker={battle.attacker} defender={battle.defender} />
             )}
 
@@ -252,9 +215,6 @@ const BattleModalInner: React.FC<{
               robberDefeatedBy={gameRoom.robberDefeatedBy}
               moveRobberAfterWin={moveRobberAfterWin}
               onExit={() => exitBattle()}
-              moverName={moverName}
-              myStagedCount={myStagedCount}
-              moverTotal={moverTotal}
             />
           </div>
         </div>

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BuildCheck, Player, canBuyDevelopmentCard, playableDevCardIndexes, DevelopmentCardPrice, DEVELOPMENT_CARD_META, RESOURCES } from 'common';
+import { canBuyDevelopmentCard, pendingBlock, playableDevCardIndexes, DevelopmentCardPrice, DEVELOPMENT_CARD_META, RESOURCES } from 'common';
 import { useGameState } from '../contexts/GameContext';
 import { useSocket } from '../contexts/SocketContext';
 import { DEV_CARD_ICONS, RESOURCE_ICONS } from '../utils/resourceIcons';
@@ -10,13 +10,8 @@ import { ChevronDown, ChevronUp } from 'lucide-react';
 import { C } from '../theme';
 
 /**
- * The current player's hand, rendered as a card tray centered on the bottom
- * edge: resource cards fanned on the left, dev cards on the right, and a
- * dashed Buy tile at the end. The action bubbles orbit the selected board
- * point instead of bottom-center, so this strip never collides with them.
- *
- * Phones start collapsed to a pull-tab so the board keeps the height; the
- * tab reopens the tray. Desktop keeps the tray open.
+ * The current player's hand tray: resources, playable development cards,
+ * and the two-step Buy tile. Phones start collapsed to a pull-tab.
  */
 const ResourceDisplay: React.FC = () => {
   const { gameRoom, currentPlayer } = useGameState();
@@ -24,27 +19,23 @@ const ResourceDisplay: React.FC = () => {
   const [collapsed, setCollapsed] = useState(
     () => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches,
   );
-  // Which dev card is selected (shows its Play chip). Cleared when the hand
-  // changes so a stale chip can't fire on a shifted card index.
-  const [selCard, setSelCard] = useState<number | null>(null);
-  const [buyOpen, setBuyOpen] = useState(false);
-
-  const me: Player | null = currentPlayer;
-  const isMyTurn = !!me && !!gameRoom && gameRoom.turnState.player === me.name;
-
-  // The server's own purchase rule (shared from common): an empty deck is
-  // reshuffled server-side, so it never blocks a purchase.
-  const buyCheck: BuildCheck = me
-    ? canBuyDevelopmentCard(gameRoom!.turnState, me)
-    : { allowed: false, reason: null };
-
+  const [choice, setChoice] = useState<{ hand: string; item: 'buy' | number } | null>(null);
+  const me = currentPlayer;
   if (!gameRoom || !me) return null;
 
-  const handleDrawDevCard = () => drawDevelopmentCard();
-  const handlePlayDevCard = (cardIndex: number) => {
-    playDevelopmentCard(cardIndex);
-    setSelCard(null);
-  };
+  const turn = gameRoom.turnState;
+  const canAct = gameRoom.gameStatus === 'playing' && !me.eliminated;
+  const isMyTurn = canAct && turn.player === me.name;
+  // Playing a Knight from the board can shift card indexes. Only confirm a
+  // card still in the hand it was selected from.
+  const hand = JSON.stringify([gameRoom.id, turn.phase, turn.player, me.developmentCards, me.devCardsBoughtThisTurn]);
+  const open = choice?.hand === hand ? choice.item : null;
+  const buyOpen = open === 'buy';
+  const buyCheck = canAct
+    ? canBuyDevelopmentCard(turn, me)
+    : { allowed: false, reason: 'You cannot buy cards now' };
+  const playBlock = pendingBlock(gameRoom, me.name, 'playDevelopmentCard');
+  const playableIndexes = playableDevCardIndexes(me);
 
   return (
     <div
@@ -56,7 +47,10 @@ const ResourceDisplay: React.FC = () => {
       {/* Pull tab: phones start collapsed so the board keeps the height. */}
       <Button
         variant="unstyled"
-        onClick={() => setCollapsed(!collapsed)}
+        onClick={() => {
+          setCollapsed(!collapsed);
+          setChoice(null);
+        }}
         aria-label={collapsed ? 'Show your hand' : 'Hide your hand'}
         title={collapsed ? 'Show your hand' : 'Hide your hand'}
         className="absolute bottom-full left-1/2 -translate-x-1/2 w-16 h-7 rounded-t-lg bg-canvas-raised border border-b-0 border-ink-faint/40 text-ink-faint shadow-card hover:text-ink"
@@ -110,13 +104,9 @@ const ResourceDisplay: React.FC = () => {
           )}
           {me.developmentCards.map((card, i) => {
             const meta = DEVELOPMENT_CARD_META[card];
-            // A card bought this turn can't be played until next turn — the
-            // shared predicate knows which indexes are fresh.
-            const lockedThisTurn = !playableDevCardIndexes(me).includes(i);
-            const playable = isMyTurn && !lockedThisTurn;
-            // First click selects the card (lifts it + shows the Play chip);
-            // the second click on the Play chip (or the card again) plays it.
-            const selected = selCard === i;
+            const lockedThisTurn = !playableIndexes.includes(i);
+            const playable = isMyTurn && !lockedThisTurn && !playBlock;
+            const selected = open === i;
             return (
               <Button
                 key={`${card}-${i}`}
@@ -124,12 +114,13 @@ const ResourceDisplay: React.FC = () => {
                 disabled={!playable}
                 onClick={() => {
                   if (selected) {
-                    handlePlayDevCard(i);
+                    playDevelopmentCard(i);
+                    setChoice(null);
                     return;
                   }
-                  setSelCard(i);
+                  setChoice({ hand, item: i });
                 }}
-                title={`${meta.label}${lockedThisTurn ? ' — playable next turn' : playable ? ' — tap to select, tap again to play' : ''}`}
+                title={`${meta.label}${lockedThisTurn ? ' — playable next turn' : playBlock ? ` — ${playBlock}` : playable ? ' — tap to select, tap again to play' : ''}`}
                 className={`relative flex flex-col items-center justify-center w-12 h-[68px] rounded-lg border-2 shadow-card transition-transform ${
                   selected ? '-translate-y-2 ring-2 ring-gold' : ''
                 } ${lockedThisTurn ? 'opacity-50' : 'hover:-translate-y-1.5'} bg-gold-pale border-gold-soft`}
@@ -149,13 +140,14 @@ const ResourceDisplay: React.FC = () => {
             variant="unstyled"
             onClick={() => {
               if (!buyOpen) {
-                setBuyOpen(true);
+                setChoice({ hand, item: 'buy' });
                 return;
               }
-              setBuyOpen(false);
-              if (buyCheck.allowed) handleDrawDevCard();
+              setChoice(null);
+              if (buyCheck.allowed) drawDevelopmentCard();
             }}
-            disabled={buyOpen && !buyCheck.allowed}
+            aria-expanded={buyOpen}
+            aria-label={buyOpen && buyCheck.allowed ? 'Confirm: Buy development card' : 'Buy development card'}
             title={buyOpen ? (buyCheck.allowed ? `Buy for ${priceLabel(DevelopmentCardPrice)} — tap again` : buyCheck.reason ?? "Can't buy") : `Buy a development card (${priceLabel(DevelopmentCardPrice)})`}
             className={`flex flex-col items-center justify-center gap-0.5 rounded-lg border-2 text-[11px] font-bold transition-all ${
               buyOpen ? 'w-auto px-2 h-[68px]' : 'w-12 h-[68px]'
@@ -163,7 +155,7 @@ const ResourceDisplay: React.FC = () => {
               buyOpen
                 ? buyCheck.allowed
                   ? 'bg-gold border-gold-deep text-white border-solid'
-                  : 'bg-canvas-raised/80 border-ink-faint/50 border-dashed text-ink-soft cursor-default'
+                  : 'bg-canvas-raised/80 border-ink-faint/50 border-dashed text-ink-soft'
                 : 'border-dashed border-white/60 text-white/85 cursor-pointer hover:bg-canvas-raised/10'
             }`}
           >

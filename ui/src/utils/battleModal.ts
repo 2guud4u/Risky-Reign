@@ -1,14 +1,15 @@
 import {
+  BattlePairOutcome,
   BattlePhase,
   BattleState,
-  Board,
   PixelCoord,
+  SoldierObj,
   SoldierBattleState,
   activeSoldiersOf,
   MAX_PER_ROUND,
 } from 'common';
 import type { Fight, FightTroop } from '../components/battle/FightStage';
-import { DiceMatch, RepositionTroop, TroopSlot } from '../types/battleModal';
+import { DiceMatch, TroopSlot } from '../types/battleModal';
 import {
   CENTER_GAP,
   COL_W,
@@ -113,20 +114,6 @@ export function layoutSide(
   return slots;
 }
 
-/**
- * Injured survivors of this battle, keyed by their current resting vertex
- * (from the repositioning map), so each can be dragged one road-step at a time.
- */
-export function injuredTroopsOf(battle: BattleState, board: Board): RepositionTroop[] {
-  const settled = battle.injuredSettled ?? {};
-  const list: RepositionTroop[] = [];
-  for (const [soldierId, vertexId] of Object.entries(settled)) {
-    const s = board.soldiers[soldierId];
-    if (s && s.injured) list.push({ soldierId, ownerName: s.owner, vertexId });
-  }
-  return list;
-}
-
 /** Troops still fighting this round: rolled and not dead/injured (pending-aware). */
 const countInFight = (
   soldiers: SoldierBattleState[],
@@ -175,143 +162,59 @@ export function computeWaitingLines(battle: BattleState, phase: BattlePhase): st
   return waitingLines;
 }
 
-/** Matched-up dice for the just-resolved round (highest vs highest, ...). */
-export function computeDiceMatchup(
-  battle: BattleState,
-  attackerSoldiers: SoldierBattleState[],
-  defenderSoldiers: SoldierBattleState[],
-  phase: BattlePhase
-): DiceMatch[] {
-  const matchup: DiceMatch[] = [];
-  if (phase === 'betweenRounds' || phase === 'finished' || phase === 'repositioning') {
-    // Compare everyone holding a die: the server clears every die when the
-    // next round starts, so only this round's rollers hold one. That keeps
-    // the final round's dice on screen once the battle is over, even though
-    // their casualties are committed by then.
-    // Mirror resolvePairs: in a normal fight cannons pair as their side's
-    // lowest roll, win their ties (cannon-vs-cannon goes to the defender),
-    // and die on any lost roll.
-    const isCannon = (s: SoldierBattleState) => s.soldier.type === 'cannon';
-    const byRoll = (x: SoldierBattleState, y: SoldierBattleState) =>
-      (!battle.injuredFight && (isCannon(x) ? 1 : isCannon(y) ? -1 : 0)) ||
-      (y.rollNum ?? 0) - (x.rollNum ?? 0);
-    const aList = attackerSoldiers.filter((s) => s.rollNum !== null).sort(byRoll);
-    const dList = defenderSoldiers.filter((s) => s.rollNum !== null).sort(byRoll);
-    for (let i = 0; i < Math.min(aList.length, dList.length); i++) {
-      const ar = aList[i].rollNum ?? 0;
-      const dr = dList[i].rollNum ?? 0;
-      const atkCannon = isCannon(aList[i]);
-      const defCannon = isCannon(dList[i]);
-      let text: string;
-      let cls: string;
-      if (battle.injuredFight) {
-        // Injured fight: the injured defender wins only on a strictly higher
-        // roll (they flee, stay injured); a tie or loss kills them.
-        if (dr > ar) {
-          [text, cls] = ['Defender escapes', 'text-sky'];
-        } else {
-          [text, cls] = ['Defender killed', 'text-clay'];
-        }
-      } else if (ar > dr || (ar === dr && atkCannon && !defCannon)) {
-        [text, cls] =
-          ar - dr >= 2 || defCannon ? ['Defender killed', 'text-clay'] : ['Defender injured', 'text-gold'];
-      } else {
-        // Defender wins ties (a cannon dies on any lost roll).
-        [text, cls] =
-          dr - ar >= 2 || atkCannon ? ['Attacker killed', 'text-clay'] : ['Attacker injured', 'text-gold'];
-      }
-      matchup.push({ a: ar, d: dr, text, cls });
-    }
+const ROUND_LABELS: Record<BattlePairOutcome, [string, string]> = {
+  killAttacker: ['Attacker killed', 'text-clay'],
+  injureAttacker: ['Attacker injured', 'text-gold'],
+  killDefender: ['Defender killed', 'text-clay'],
+  injureDefender: ['Defender injured', 'text-gold'],
+  escape: ['Defender escapes', 'text-sky'],
+};
+
+type RoundMatch = DiceMatch & {
+  attacker: SoldierObj;
+  defender: SoldierObj;
+  outcome: BattlePairOutcome;
+  sack: boolean;
+};
+
+/** Read the committed opponents and verdicts, never re-pair a finished round. */
+export function presentBattleRound(battle: BattleState): RoundMatch[] {
+  const matchup: RoundMatch[] = [];
+  if (!battle.resolvedRound) return matchup;
+  const attackers = battle.states[battle.attacker]?.soldiers;
+  const defenders = battle.states[battle.defender]?.soldiers;
+  for (const { attackerId, defenderId, outcome } of battle.resolvedRound) {
+    const attacker = attackers?.find((s) => s.soldier.id === attackerId);
+    const defender = defenders?.find((s) => s.soldier.id === defenderId);
+    if (attacker?.rollNum == null || defender?.rollNum == null) continue;
+    const [text, cls] = ROUND_LABELS[outcome];
+    matchup.push({
+      a: attacker.rollNum, d: defender.rollNum, text, cls, outcome,
+      attacker: attacker.soldier, defender: defender.soldier,
+      sack: !!battle.robberFight && outcome === 'killDefender',
+    });
   }
   return matchup;
 }
 
-/**
- * The choreography for the just-resolved round: one Fight per resolved pair,
- * in pair order (the stage staggers rows by index). Mirrors `resolvePairs`,
- * `resolveInjuredFight` and the robber roll-off in common/utils/battle — the
- * server already marked casualties, so outcomes come from the same dice +
- * flags the resolver used.
- */
-function computeFights(
-  battle: BattleState,
-  attackerSoldiers: SoldierBattleState[],
-  defenderSoldiers: SoldierBattleState[],
-  colors: Record<string, string>
-): Fight[] {
-  const troopOf = (s: SoldierBattleState): FightTroop => {
-    // The committed troop describes the opening pose; s.injured can already
-    // include a wound from the very roll being replayed.
-    const sld = s.soldier;
-    const kind = sld.owner === 'Robber'
-      ? 'robber'
-      : sld.type === 'cannon'
-        ? sld.stationed ? 'cannonStationed' : 'cannonUnstationed'
-        : sld.injured ? 'injured' : 'soldier';
-    return { id: sld.id, kind, color: colors[sld.owner] ?? FALLBACK_OWNER_COLOR, roll: s.rollNum };
-  };
-
-  if (battle.robberFight) {
-    const a = attackerSoldiers[0];
-    const r = defenderSoldiers[0] ?? battle.states['Robber']?.soldiers[0];
-    if (!a || !r) return [];
-    // The attacker wins only on a strictly higher roll; the robber wins ties.
-    const won = (a.rollNum ?? 0) > (r.rollNum ?? 0);
-    return [{ attacker: troopOf(a), defender: troopOf(r), outcome: won ? 'killDefender' : 'killAttacker', sack: won }];
-  }
-
-  const isCannon = (s: SoldierBattleState) => s.soldier.type === 'cannon';
-  const byRoll = (x: SoldierBattleState, y: SoldierBattleState) =>
-    (!battle.injuredFight && (isCannon(x) ? 1 : isCannon(y) ? -1 : 0)) ||
-    (y.rollNum ?? 0) - (x.rollNum ?? 0);
-  const aList = attackerSoldiers.filter((s) => s.rollNum !== null).sort(byRoll);
-  const dList = defenderSoldiers.filter((s) => s.rollNum !== null).sort(byRoll);
-
-  const fights: Fight[] = [];
-  for (let i = 0; i < Math.min(aList.length, dList.length); i++) {
-    const atk = aList[i];
-    const def = dList[i];
-    const ar = atk.rollNum ?? 0;
-    const dr = def.rollNum ?? 0;
-    const atkCannon = isCannon(atk);
-    const defCannon = isCannon(def);
-    const f: Fight = { attacker: troopOf(atk), defender: troopOf(def), outcome: 'draw' };
-    if (battle.injuredFight) {
-      // The injured defender flees on a strictly higher roll, dies otherwise.
-      f.outcome = dr > ar ? 'escape' : 'killDefender';
-    } else if (ar > dr || (ar === dr && atkCannon && !defCannon)) {
-      // Attacker wins; an unstationed cannon takes the win by rolling away.
-      f.outcome = atk.soldier.stationed === false && atkCannon ? 'flee'
-        : ar - dr >= 2 || defCannon ? 'killDefender' : 'injureDefender';
-    } else {
-      // Defender wins ties (a cannon dies on any lost roll).
-      f.outcome = def.soldier.stationed === false && defCannon ? 'flee'
-        : dr - ar >= 2 || atkCannon ? 'killAttacker' : 'injureAttacker';
-    }
-    fights.push(f);
-  }
-  // Only unstationed cannons left on the line: the round resolves as a draw.
-  if (fights.length === 0 && aList.length > 0 && dList.length > 0) {
-    fights.push({ attacker: troopOf(aList[0]), defender: troopOf(dList[0]), outcome: 'draw' });
-  }
-  return fights;
-}
-
 /** The arena's immutable opening frame: poses and row positions travel together. */
 export function computeRoundReplay(
-  battle: BattleState,
+  matchup: readonly RoundMatch[],
   attackerSlots: TroopSlot[],
   defenderSlots: TroopSlot[],
   center: PixelCoord,
   colors: Record<string, string>
 ) {
-  const fights = computeFights(
-    battle,
-    battle.states[battle.attacker]?.soldiers ?? [],
-    battle.states[battle.defender]?.soldiers ?? [],
-    colors
-  );
-  if (fights.length === 0) return null;
+  if (!matchup.length) return null;
+  const troopOf = (soldier: SoldierObj, roll: number): FightTroop => {
+    const kind = soldier.owner === 'Robber' ? 'robber'
+      : soldier.type === 'cannon' ? (soldier.stationed ? 'cannonStationed' : 'cannonUnstationed')
+      : soldier.injured ? 'injured' : 'soldier';
+    return { id: soldier.id, kind, color: colors[soldier.owner] ?? FALLBACK_OWNER_COLOR, roll };
+  };
+  const fights: Fight[] = matchup.map(({ a, d, attacker, defender, outcome, sack }) => ({
+    attacker: troopOf(attacker, a), defender: troopOf(defender, d), outcome, sack,
+  }));
 
   const hiddenIds = new Set<string>();
   fights.forEach((fight, i) => {

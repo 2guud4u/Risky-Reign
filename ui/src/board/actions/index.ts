@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { boardBusy, type PublicGameRoom } from 'common';
 import { useGameActions, useGameState, useSelection } from '../../contexts/GameContext';
 import { useSocket } from '../../contexts/SocketContext';
 import { useSetupCoach } from '../../hooks/useSetupCoach';
@@ -7,17 +8,27 @@ import { BubbleAction } from '../../components/board/ActionBubbles';
 import {
   BoardActionEmit,
   BoardActionsInput,
+  ResolvedSelection,
   resolveSelection,
 } from './types';
 import { makeRules } from './rules';
 import { vertexBuildActions, edgeBuildActions } from './build';
 import { soldierActions } from './soldier';
+import { cannonActions } from './cannon';
 import { robberActions } from './robber';
 import { shipActions } from './ship';
 
 export type { BoardActionEmit, BoardActionsInput } from './types';
 export { resolveSelection } from './types';
 export { nothingBuildable } from './rules';
+
+function actableAtSelection(room: PublicGameRoom, playerName: string, selected: ResolvedSelection): string[] {
+  if (selected.kind !== 'vertex' && selected.kind !== 'ship') return [];
+  const vertexId = selected.kind === 'vertex' ? selected.vertex.id : selected.ship.vertexId;
+  const shipId = selected.kind === 'ship' ? selected.ship.id : null;
+  return actableSoldierIds(room, playerName, vertexId)
+    .filter((id) => room.board?.soldiers[id]?.aboardShipId === shipId);
+}
 
 /**
  * The one action catalog: every bubble a selection can show, produced as
@@ -28,16 +39,18 @@ export { nothingBuildable } from './rules';
  */
 export function boardActions(input: BoardActionsInput): BubbleAction[] {
   const { board, room, me, selection } = input;
-  const rules = makeRules(room, board, me);
+  if (me.eliminated || room.gameStatus === 'finished' || boardBusy(room)) return [];
   const selected = resolveSelection(board, selection);
   if (!selected) return [];
+  const rules = makeRules(room, board, me);
 
   if (selected.kind === 'vertex') {
     const vertex = selected.vertex;
-    const actableIds = actableSoldierIds(room, me.name, vertex.id);
+    const actableIds = actableAtSelection(room, me.name, selected);
     return [
       ...vertexBuildActions(input, vertex, rules),
       ...soldierActions(input, vertex, rules, actableIds),
+      ...cannonActions(input, vertex, rules, actableIds),
     ];
   }
   if (selected.kind === 'edge') {
@@ -46,12 +59,14 @@ export function boardActions(input: BoardActionsInput): BubbleAction[] {
   if (selected.kind === 'ship') {
     const ship = selected.ship;
     const vertex = board.vertices[ship.vertexId];
-    const actableIds = vertex ? actableSoldierIds(room, me.name, vertex.id) : [];
     return [
       ...shipActions(input, ship, rules),
-      // Aboard troops act from the ship's vertex (station/fire/splash etc.).
-      ...(vertex && (room.cannonsEnabled || room.shipsEnabled)
-        ? soldierActions(input, vertex, rules, actableIds)
+      // Ship selection commands only its crew, not the troops on the dock.
+      ...(vertex
+        ? [
+            ...soldierActions(input, vertex, rules, actableAtSelection(room, me.name, selected)),
+            ...cannonActions(input, vertex, rules, actableAtSelection(room, me.name, selected)),
+          ]
         : []),
     ];
   }
@@ -62,42 +77,42 @@ export function boardActions(input: BoardActionsInput): BubbleAction[] {
  * The hook form of `boardActions`: wires the contexts, owns the "a newly
  * selected vertex starts with every actable soldier picked" effect, and
  * reports the `resetKey` (selection identity) that collapses an expanded
- * bubble when the selection changes. Returns null when there is nothing to
+ * bubble when the selection or turn step changes. Returns null when there is nothing to
  * show — no room/board, spectating, or a stale selection.
  */
-export function useBoardActions(): { actions: BubbleAction[]; resetKey: string } | null {
+export function useBoardActions(): { actions: BubbleAction[]; resetKey: string; sailing: boolean } | null {
   const { gameRoom, currentPlayer } = useGameState();
-  const { selectedObject, selectedSoldierIds } = useSelection();
+  const { selectedObject, selectedSoldierIds, sailingShipId } = useSelection();
   const { setSelectedSoldierIds, setSailingShipId } = useGameActions();
   const socket = useSocket();
   const coach = useSetupCoach(gameRoom?.board ?? null);
 
-  // The vertex whose soldiers pre-pick on selection: the clicked vertex, or
-  // the vertex a selected ship sits on (its troops act from there).
-  const vertexId =
-    selectedObject?.type === 'vertex'
-      ? selectedObject.id
-      : selectedObject?.type === 'ship'
-        ? (gameRoom?.board?.ships[selectedObject.id]?.vertexId ?? null)
-        : null;
-  const actableIds = actableSoldierIds(gameRoom, currentPlayer?.name, vertexId);
+  const board = gameRoom?.board;
+  const selected = board && selectedObject ? resolveSelection(board, selectedObject) : null;
+  const vertexId = selected?.kind === 'vertex' ? selected.vertex.id : null;
+  const playerName = currentPlayer?.name;
+  const actableIds = selected && vertexId && gameRoom && playerName
+    ? actableAtSelection(gameRoom, playerName, selected)
+    : [];
   const canPick = actableIds.length > 0;
 
-  // A newly selected vertex starts with every soldier that can act picked;
-  // leaving it (or the Action phase ending) drops the picks.
+  // Pre-pick on a new land selection or when troops there can act again.
+  // Ordinary room updates keep the player's picks; spent troops drop out
+  // of the action group without unpicking the remaining troops.
   useEffect(() => {
-    if (!vertexId || !currentPlayer) return;
+    if (!vertexId || !playerName) return;
     setSelectedSoldierIds(actableIds);
     return () => setSelectedSoldierIds([]);
-    // The picks belong to the vertex + whether any soldier is pickable, not
-    // to the changing actableIds array identity.
+    // The picks belong to the selection, not the changing actableIds array.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vertexId, canPick]);
+  }, [vertexId, playerName, gameRoom?.id, canPick]);
 
-  if (!gameRoom?.board || !currentPlayer || !selectedObject) return null;
-  const board = gameRoom.board;
-  const selected = resolveSelection(board, selectedObject);
-  if (!selected) return null;
+  if (!board || !gameRoom || !currentPlayer || !selectedObject || !selected) return null;
+  const sailing = selected.kind === 'ship' && sailingShipId === selected.ship.id;
+  const selectionId = selected.kind === 'robber' ? selected.robberHexId : selectedObject.id;
+  const { phase, player } = gameRoom.turnState;
+  const resetKey = JSON.stringify([gameRoom.id, selected.kind, selectionId, phase, player, sailing, boardBusy(gameRoom)]);
+  if (sailing) return { actions: [], resetKey, sailing };
 
   const emit: BoardActionEmit = {
     buildSettlement: socket.buildSettlement,
@@ -123,7 +138,6 @@ export function useBoardActions(): { actions: BubbleAction[]; resetKey: string }
     cannonAttackWall: socket.cannonAttackWall,
     upgradeRoadToWall: socket.upgradeRoadToWall,
     buildShip: socket.buildShip,
-    moveShip: socket.moveShip,
     embarkSoldier: socket.embarkSoldier,
     disembarkSoldier: socket.disembarkSoldier,
     convertShipToSettlement: socket.convertShipToSettlement,
@@ -138,7 +152,5 @@ export function useBoardActions(): { actions: BubbleAction[]; resetKey: string }
     coachKey: coach?.key ?? null,
     emit,
   });
-  const resetKey =
-    selected.kind === 'robber' ? `robber-${selected.robberHexId}` : selectedObject.id;
-  return { actions, resetKey };
+  return { actions, resetKey, sailing };
 }

@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { soldierMoveTargets } from './selectors';
-import type { Board } from 'common';
+import { expect, it } from 'vitest';
+import { soldierMovesFrom } from './selectors';
+import type { Board, PublicGameRoom, SoldierObj } from 'common';
 
 /** Minimal board: three vertices in a row, edges A-B (road) and B-C (no road). */
 const board = {
@@ -17,11 +17,19 @@ const board = {
   soldiers: {},
 } as unknown as Board;
 
-describe('soldierMoveTargets', () => {
-  it('only road-connected vertices are valid targets', () => {
-    expect(soldierMoveTargets(board, 'A')).toEqual(['B']);
-    // B connects by road to A only — BC has no road.
-    expect(soldierMoveTargets(board, 'B')).toEqual(['A']);
-    expect(soldierMoveTargets(board, 'C')).toEqual([]);
-  });
+it('offers an existing road in both directions but never an unbuilt edge', () => {
+  for (const [from, expected] of [['A', ['B']], ['B', ['A']], ['C', []]] as const) {
+    const troop: SoldierObj = {
+      id: 'mine', owner: 'me', vertexId: from, injured: false, type: 'infantry', stationed: false, aboardShipId: null,
+    };
+    const room = {
+      board: { ...board, soldiers: { mine: troop } },
+      gameStatus: 'playing',
+      turnState: {
+        player: 'me', phase: 'Action', soldiersActedThisTurn: [], soldiersCreatedThisTurn: [], soldiersHealedThisTurn: [],
+      },
+    } as unknown as PublicGameRoom;
+    const targets = soldierMovesFrom(room, 'me', from, ['mine']).filter((target) => target.kind !== 'blocked');
+    expect(targets.map((target) => target.vertexId)).toEqual(expected);
+  }
 });

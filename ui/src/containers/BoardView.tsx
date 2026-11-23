@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
-import { BOARD_RADIUS, domainToPresentation, BoardUIState } from 'common';
+import { BOARD_RADIUS, domainToPresentation, BoardUIState, planShipSail } from 'common';
 import { useGameActions, useGameState, usePlayers, useSelection } from '../contexts/GameContext';
 import { useSocket } from '../contexts/SocketContext';
 import Button from '../components/ui/Button';
@@ -7,8 +7,7 @@ import { useOnEffect } from '../effects';
 import { SoldierBadges } from '../components/SoldierBadges';
 import { BoardSoldiers } from '../components/board/BoardSoldiers';
 import { playerColorMap } from '../utils/soldierPlacement';
-import { actableSoldierIds, knightSpawnTargets, sailPaths } from '../board/selectors';
-import { mouseToSvgPoint, nearestWithin } from '../utils/boardInteraction';
+import { actableSoldierIds, knightSpawnTargets } from '../board/selectors';
 import { HexLayer } from '../components/board/HexLayer';
 import { EdgeLayer, VertexLayer } from '../components/board/PieceLayers';
 import { StructureLayer } from '../components/board/StructureLayer';
@@ -32,6 +31,7 @@ import {
   SELECT_FOCUS_ZOOM,
 } from '../constants';
 import type { BoardPendingActions } from './game/pendingPresentation';
+import type { DevArmed } from '../components/DevPanel';
 import {
   countSoldiersByVertexAndOwner,
   groupPortVertices,
@@ -53,7 +53,13 @@ import { C } from '../theme';
  * phase, panning (drag empty space) and zooming (wheel / double-click).
  * Escape clears the selection and cancels any in-progress drag.
  */
-const BoardView: React.FC<{ hexSize: number; pending?: BoardPendingActions }> = ({ hexSize, pending }) => {
+const BoardView: React.FC<{
+  hexSize: number;
+  pending?: BoardPendingActions;
+  /** Dev panel's armed action — when set, vertex/edge clicks fire it. */
+  devArmed?: DevArmed;
+  onDevTarget?: (target: { vertexId?: string; edgeId?: string }) => void;
+}> = ({ hexSize, pending, devArmed, onDevTarget }) => {
   const { gameRoom, currentPlayer } = useGameState();
   const { selectedObject, selectedSoldierIds, sailingShipId } = useSelection();
   const { setSelectedObject, setSelectedSoldierIds } = useGameActions();
@@ -126,25 +132,20 @@ const BoardView: React.FC<{ hexSize: number; pending?: BoardPendingActions }> = 
     robberTargetIds,
     selectRobberTarget,
     dragFeedback,
-  } = useBoardGestures(svgRef, baseSize, isPlaying ? containerSize : null, base, pending?.robberMove ?? null);
+  } = useBoardGestures(svgRef, baseSize, isPlaying ? containerSize : null, base, sailingShipId ? null : pending?.robberMove ?? null);
 
   const { focusOn, restoreView, fitView, zoomToFit, forgetView } = viewport;
 
   // Sail pick-mode: the reachable water vertices (BFS within shipSteps) and
   // their hop paths. A click emits one moveShip per hop along the path.
-  const sailTargetPaths = useMemo(() => {
-    if (!gameRoom || !currentPlayer || !sailingShipId) return new Map<string, string[]>();
-    return sailPaths(gameRoom, currentPlayer.name, sailingShipId);
-  }, [gameRoom, currentPlayer, sailingShipId]);
-  // The target the path preview snaps to — the reachable vertex nearest the
-  // cursor, so the route is drawn while the pointer is merely close.
+  const sailTargetPaths = useMemo(
+    () => gameRoom && currentPlayer && sailingShipId && !currentPlayer.eliminated && isPlaying
+      ? planShipSail(gameRoom, currentPlayer.name, sailingShipId).paths
+      : null,
+    [gameRoom, currentPlayer, sailingShipId, isPlaying],
+  );
   const [sailHoverId, setSailHoverId] = useState<string | null>(null);
-  const sailHoverPath = sailHoverId ? sailTargetPaths.get(sailHoverId) : undefined;
-  // Remember sail mode across the clear so its zoomed-out view isn't
-  // unwound by the selection-clear restore below.
-  const wasSailingRef = useRef(false);
-  // One commit per press: a vertex click and its bubbled svg click both fire.
-  const sailCommittedRef = useRef(false);
+  const sailHoverPath = sailHoverId ? sailTargetPaths?.get(sailHoverId) : undefined;
   // Entering pick mode zooms out to frame the ship with every reachable
   // vertex (once per ship — later room updates don't re-frame).
   const sailFittedRef = useRef<string | null>(null);
@@ -152,6 +153,10 @@ const BoardView: React.FC<{ hexSize: number; pending?: BoardPendingActions }> = 
     if (!sailingShipId || !board) {
       sailFittedRef.current = null;
       setSailHoverId(null);
+      return;
+    }
+    if (!sailTargetPaths?.size) {
+      setSelectedObject(null);
       return;
     }
     if (sailFittedRef.current === sailingShipId) return;
@@ -162,59 +167,18 @@ const BoardView: React.FC<{ hexSize: number; pending?: BoardPendingActions }> = 
       .filter((p): p is { x: number; y: number } => !!p);
     if (ship) points.unshift(board.vertices[ship.vertexId]?.position ?? { x: 0, y: 0 });
     zoomToFit(points, SAIL_FIT_PADDING);
-     
-  }, [sailingShipId, board, sailTargetPaths, zoomToFit]);
+  }, [sailingShipId, board, sailTargetPaths, zoomToFit, setSelectedObject]);
 
-  /** Commit the sail to `targetId` (one moveShip per hop) and exit pick-mode. */
+  /** Only a highlighted destination commits the plotted hops. */
   const commitSail = useCallback(
-    (targetId: string | null) => {
-      if (sailCommittedRef.current || !sailingShipId) return;
-      const path = targetId ? sailTargetPaths.get(targetId) : undefined;
-      if (!path) return;
-      sailCommittedRef.current = true;
+    (targetId: string) => {
+      const path = sailTargetPaths?.get(targetId);
+      if (!path || !sailingShipId) return;
       for (const hop of path) moveShip(sailingShipId, hop);
+      forgetView(); // Keep the route framed after a sail, not after a cancel.
       setSelectedObject(null);
-      setTimeout(() => {
-        sailCommittedRef.current = false;
-      }, 0);
     },
-    [sailingShipId, sailTargetPaths, moveShip, setSelectedObject]
-  );
-
-  /** The reachable sail target nearest a board-space point, or null. */
-  const nearestSailTarget = useCallback(
-    (pos: { x: number; y: number } | null): string | null => {
-      if (!pos || !base) return null;
-      return nearestWithin(
-        sailTargetPaths.keys(),
-        pos,
-        Number.POSITIVE_INFINITY,
-        (id) => base.vertices[id]?.position ?? null
-      );
-    },
-    [base, sailTargetPaths]
-  );
-
-  // Touch selects a sail ring directly; only mouse/pen clicks snap to a ring.
-  const lastPointerTypeRef = useRef('mouse');
-  const handleBoardPointerDown = useCallback((e: React.PointerEvent) => {
-    if (e.isPrimary !== false) lastPointerTypeRef.current = e.pointerType;
-    onPointerDown(e);
-  }, [onPointerDown]);
-  const handleBoardPointerMove = useCallback((e: React.PointerEvent) => {
-    if (sailingShipId && e.pointerType !== 'touch') {
-      const id = nearestSailTarget(mouseToSvgPoint(e, svgRef.current));
-      setSailHoverId(id);
-    }
-  }, [sailingShipId, nearestSailTarget]);
-  // Any board click commits the previewed sail — except pan-drags (drift)
-  // and touch taps away from a ring (they may be abandoned pans).
-  const handleBoardClick = useCallback(
-    (e: React.MouseEvent) => {
-      if (!sailingShipId || lastPointerTypeRef.current === 'touch') return;
-      commitSail(nearestSailTarget(mouseToSvgPoint(e, svgRef.current)));
-    },
-    [sailingShipId, nearestSailTarget, commitSail]
+    [sailingShipId, sailTargetPaths, moveShip, forgetView, setSelectedObject]
   );
   const handleBoardContextMenu = useCallback(
     (e: React.MouseEvent) => {
@@ -225,43 +189,30 @@ const BoardView: React.FC<{ hexSize: number; pending?: BoardPendingActions }> = 
     [sailingShipId, setSelectedObject]
   );
 
-  // Clearing the selection (the ✕ bubble or Escape) glides back to the view
-  // from before the click-to-focus — except after sail pick-mode, which
-  // keeps its zoomed-out frame.
+  // Dismissing a selection or canceling a route restores the pre-focus view.
   useEffect(() => {
-    if (!selectedObject) {
-      const wasSailing = wasSailingRef.current;
-      wasSailingRef.current = false;
-      (wasSailing ? forgetView : restoreView)();
-    }
-  }, [selectedObject, restoreView, forgetView]);
-  useEffect(() => {
-    wasSailingRef.current = wasSailingRef.current || !!sailingShipId;
-  }, [sailingShipId]);
+    if (!selectedObject) restoreView();
+  }, [selectedObject, restoreView]);
   // An action asking for the whole board (the robber's Move bubble) glides
   // out to the fit view so every highlighted target hex is on screen.
   useOnEffect('boardFit', fitView);
 
-  // Clicking a vertex or edge selects it and glides the board in, centered on
-  // it (an edge centers on its midpoint). During sail pick-mode any mouse
-  // click commits the snapped sail (touch ignores taps outside the rings).
-  // The waiting-room preview board stays static.
+  // Inspect the spot unless the board is asking for a sail destination.
   const handleVertexClick = useCallback(
     (vertexId: string) => {
-      if (sailingShipId) {
-        if (lastPointerTypeRef.current === 'touch') return;
-        commitSail(nearestSailTarget(base?.vertices[vertexId]?.position ?? null));
+      if (sailingShipId) return;
+      if (devArmed && onDevTarget) {
+        onDevTarget({ vertexId });
         return;
       }
       setSelectedObject({ type: 'vertex', id: vertexId });
       const v = base?.vertices[vertexId];
       if (v && isPlaying) focusOn(v.position, SELECT_FOCUS_ZOOM);
     },
-    [setSelectedObject, base, isPlaying, focusOn, sailingShipId, nearestSailTarget, commitSail]
+    [setSelectedObject, base, isPlaying, focusOn, sailingShipId, devArmed, onDevTarget]
   );
 
   // Clicking a ship selects it (its bubbles offer Sail / Settle / Disembark).
-  // During sail pick-mode the click resolves the pending sail instead.
   const handleShipClick = useCallback(
     (shipId: string) => {
       if (sailingShipId) return;
@@ -326,14 +277,9 @@ const BoardView: React.FC<{ hexSize: number; pending?: BoardPendingActions }> = 
 
   const handleEdgeClick = useCallback(
     (edgeId: string) => {
-      if (sailingShipId) {
-        if (lastPointerTypeRef.current === 'touch') return;
-        const e2 = base?.edges[edgeId];
-        commitSail(
-          nearestSailTarget(
-            e2 ? { x: (e2.start.x + e2.end.x) / 2, y: (e2.start.y + e2.end.y) / 2 } : null
-          )
-        );
+      if (sailingShipId) return;
+      if (devArmed && onDevTarget) {
+        onDevTarget({ edgeId });
         return;
       }
       setSelectedObject({ type: 'edge', id: edgeId });
@@ -342,7 +288,7 @@ const BoardView: React.FC<{ hexSize: number; pending?: BoardPendingActions }> = 
         focusOn({ x: (e.start.x + e.end.x) / 2, y: (e.start.y + e.end.y) / 2 }, SELECT_FOCUS_ZOOM);
       }
     },
-    [setSelectedObject, base, isPlaying, focusOn, sailingShipId, nearestSailTarget, commitSail]
+    [setSelectedObject, base, isPlaying, focusOn, sailingShipId, devArmed, onDevTarget]
   );
 
   const onRobberHover = useCallback(
@@ -351,9 +297,10 @@ const BoardView: React.FC<{ hexSize: number; pending?: BoardPendingActions }> = 
   );
   // Clicking the robber selects it: its Attack / Move bubbles open.
   const onRobberClick = useCallback(() => {
+    if (sailingShipId) return;
     const robberHex = board && Object.values(board.hexes).find((h) => h.robber);
     if (robberHex) setSelectedObject({ type: 'robber', id: robberHex.id });
-  }, [board, setSelectedObject]);
+  }, [board, setSelectedObject, sailingShipId]);
   // Presentation assigns the Knight handoff to the board; selectors own
   // which vertices are legal targets.
   const spawnPending = !!pending?.knightSpawn;
@@ -418,11 +365,9 @@ const BoardView: React.FC<{ hexSize: number; pending?: BoardPendingActions }> = 
           viewBox={viewport.viewBox}
           style={{ touchAction: 'none', cursor: sailingShipId ? 'crosshair' : undefined }}
           onDragStart={(e) => e.preventDefault()}
-          onPointerDown={handleBoardPointerDown}
-          onPointerMove={handleBoardPointerMove}
+          onPointerDown={onPointerDown}
           onPointerLeave={onPointerLeave}
           onClickCapture={onClickCapture}
-          onClick={handleBoardClick}
           onContextMenu={handleBoardContextMenu}
           onDoubleClick={viewport.onDoubleClick}
         >
@@ -469,42 +414,6 @@ const BoardView: React.FC<{ hexSize: number; pending?: BoardPendingActions }> = 
             onClick={handleShipClick}
           />
 
-          {/* Sail targets: every water vertex the sailing ship can reach
-              within its remaining steps (blue rings, badged with the hop
-              count; hovering previews the route). */}
-          {sailingShipId && sailTargetPaths.size > 0 && (
-            <>
-              {sailHoverPath && board.ships[sailingShipId] && (
-                <polyline
-                  points={[board.ships[sailingShipId].vertexId, ...sailHoverPath]
-                    .map((id) => board.vertices[id]?.position)
-                    .filter(Boolean)
-                    .map((p) => `${p!.x},${p!.y}`)
-                    .join(' ')}
-                  fill="none"
-                  stroke={C['sky.soft']}
-                  strokeWidth={4}
-                  strokeDasharray="10 8"
-                  strokeLinecap="round"
-                  opacity={0.8}
-                  style={{ pointerEvents: 'none' }}
-                />
-              )}
-              <SpawnTargetLayer
-                targets={[...sailTargetPaths].map(([id, path]) => ({
-                  id,
-                  position: board.vertices[id].position,
-                  badge: path.length,
-                }))}
-                onSelect={(id) => commitSail(id)}
-                label="Sail here"
-                tone="blue"
-              />
-            </>
-          )}
-
-
-
           {/* Soldiers: count badges below DETAIL_ZOOM_IN; individual soldier
               SVGs at or above that zoom. */}
           {viewport.detailed ? (
@@ -539,7 +448,39 @@ const BoardView: React.FC<{ hexSize: number; pending?: BoardPendingActions }> = 
           />
 
           {/* Knight spawn targets (pulsing rings), above the soldiers. */}
-          {spawnTargets.length > 0 && <SpawnTargetLayer targets={spawnTargets} onSelect={handleVertexClick} />}
+          {!sailingShipId && spawnTargets.length > 0 && <SpawnTargetLayer targets={spawnTargets} onSelect={handleVertexClick} />}
+
+          {/* Sail rings sit above the troops and preview the chosen route. */}
+          {sailingShipId && !!sailTargetPaths?.size && (
+            <>
+              {sailHoverPath && board.ships[sailingShipId] && (
+                <polyline
+                  points={[board.ships[sailingShipId].vertexId, ...sailHoverPath]
+                    .map((id) => board.vertices[id].position)
+                    .map(({ x, y }) => `${x},${y}`)
+                    .join(' ')}
+                  fill="none"
+                  stroke={C['sky.soft']}
+                  strokeWidth={4}
+                  strokeDasharray="10 8"
+                  strokeLinecap="round"
+                  opacity={0.8}
+                  pointerEvents="none"
+                />
+              )}
+              <SpawnTargetLayer
+                targets={[...sailTargetPaths].map(([id, path]) => ({
+                  id,
+                  position: board.vertices[id].position,
+                  badge: path.length,
+                }))}
+                onSelect={commitSail}
+                onHover={setSailHoverId}
+                label="Sail here"
+                tone="blue"
+              />
+            </>
+          )}
 
           {/* "Move me" hint over the robber while it's my move (hidden mid-drag). */}
           {robberTargetIds && !dragFeedback.robberDrag && robberHex && (

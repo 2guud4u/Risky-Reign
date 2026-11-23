@@ -1,33 +1,29 @@
-import { pendingBlock } from 'common';
-import type { Board, BuildCheck } from 'common';
+import { canPlayDevelopmentCard, cubeToPixel, pendingBlock } from 'common';
+import type { Board } from 'common';
 import { BubbleAction } from '../../components/board/ActionBubbles';
 import { actableSoldierIds, robberTargets } from '../selectors';
-import { hexDirectionOf } from '../../utils/direction';
+import { directionOf, hexDirectionOf } from '../../utils/direction';
 import { emitEffect } from '../../effects';
-import { BoardActionsInput, ALLOWED } from './types';
+import { BoardActionsInput, ALLOWED, asDomain } from './types';
 import { BoardRules } from './rules';
+import { choiceGroup, firstAllowed } from './helpers';
+import { PROJ_SIZE } from '../../constants';
 
 /** A short label for a vertex next to the robber: its other hex tokens. */
 const vertexLabel = (board: Board, vertexId: string, robberHexId: string): string => {
-  const tokens =
-    board.vertices[vertexId]?.hexIds
-      .filter((id) => id !== robberHexId)
-      .map((id) => board.hexes[id])
-      .map((h) => (h && h.rollNumber != null ? `${h.rollNumber} ${h.terrain}` : null))
-      .filter(Boolean) ?? [];
-  return tokens.length > 0 ? tokens.join(' ') : 'this vertex';
+  const vertex = board.vertices[vertexId];
+  const from = { position: cubeToPixel(board.hexes[robberHexId].coord, PROJ_SIZE) };
+  const direction = directionOf(from, vertex);
+  const tokens = vertex.hexIds
+    .filter((id) => id !== robberHexId)
+    .map((id) => board.hexes[id])
+    .flatMap((h) => h?.rollNumber != null ? [`${h.rollNumber} ${h.terrain}`] : []);
+  return tokens.length > 0 ? `${direction} · ${tokens.join(' / ')}` : `${direction} corner`;
 };
 
 /**
- * The robber's own bubbles (click the robber on the map):
- * - Attack: a 1v1 robber fight, expanded as a column — one chip per vertex
- *   next to the robber where one of your soldiers can fight. Greyed with the
- *   backend's reason when nobody can.
- * - Move: with a pending move (rolled 7, played Knight, won fight) one click
- *   zooms the board out so every highlighted target hex fits; after a won
- *   fight the move is one-hex-only, so it expands into direction chips like
- *   a soldier move; otherwise it confirms spending a Knight card for the
- *   same move. Greyed when neither applies.
+ * Fight from a corner, move one hex after winning, show pending destinations,
+ * or confirm playing a Knight to start a move.
  */
 export const robberActions = (
   input: BoardActionsInput,
@@ -51,12 +47,8 @@ export const robberActions = (
   const perVertex = adjacentVertexIds
     .map((vertexId) => {
       const ids = actableSoldierIds(room, name, vertexId);
-      const fighter = ids.find((id) => rules.fightRobberCheck(id, vertexId).allowed);
-      return {
-        vertexId,
-        fighter,
-        firstCheck: ids.length > 0 ? rules.fightRobberCheck(ids[0], vertexId) : null,
-      };
+      const { candidate: fighter, check } = firstAllowed(ids, (id) => rules.fightRobberCheck(id, vertexId));
+      return { vertexId, fighter, firstCheck: ids.length ? check : null };
     })
     .filter((v) => v.fighter || v.firstCheck);
   const fightChoices: BubbleAction[] = perVertex
@@ -65,35 +57,24 @@ export const robberActions = (
       key: `attack-${v.vertexId}`,
       icon: 'attack',
       label: vertexLabel(board, v.vertexId, robberHexId),
-      costText: '1 soldier',
+      costText: 'Uses 1 soldier’s action',
       check: ALLOWED,
       run: () => emit.fightRobber(v.fighter!, v.vertexId),
-      eligible: true,
     }));
-  const fightCheck: BuildCheck = fightChoices.length
-    ? ALLOWED
-    : winPending
-      ? { allowed: false, reason: 'You won — move the robber one hex over' }
-      : room.battleState
-        ? { allowed: false, reason: 'A battle is already in progress' }
-        : turn.phase !== 'Action'
-          ? { allowed: false, reason: 'Can only fight the robber during Action phase' }
-          : !isMyTurn
-            ? { allowed: false, reason: 'Not your turn to act' }
-            : adjacentVertexIds.every((v) => actableSoldierIds(room, name, v).length === 0)
-              ? { allowed: false, reason: 'None of your soldiers is next to the robber' }
-              : perVertex.find((v) => v.firstCheck)?.firstCheck ??
-                { allowed: false, reason: 'No soldier can fight the robber' };
-  actions.push({
+  const noFight = winPending
+    ? 'You won — move the robber one hex over'
+    : turn.phase !== 'Action'
+      ? 'Can only fight the robber during Action phase'
+      : !isMyTurn
+        ? 'Not your turn to act'
+        : 'No available soldier next to the robber';
+  actions.push(choiceGroup({
     key: 'attack',
     icon: 'attack',
-    label: 'Attack',
-    costText: 'Pick a soldier to fight',
-    check: fightCheck,
-    run: () => {}, // expanded bubble: a soldier is picked instead
-    choices: fightChoices,
+    label: 'Fight the Robber',
+    costText: 'Choose a corner to fight from',
     family: 'combat',
-  });
+  }, fightChoices, perVertex[0]?.firstCheck ?? { allowed: false, reason: noFight }));
 
   // ---- Move ----
   if (winPending) {
@@ -116,54 +97,43 @@ export const robberActions = (
           costText: `${direction} · ${where}`,
           check: ALLOWED,
           run: () => emit.moveRobberAfterWin(hexId),
-          eligible: true,
+          closeOnRun: true,
           direction,
           angle,
         };
       });
-    actions.push({
-      key: 'move',
+    actions.push(choiceGroup({
+      key: 'move-after-win',
       icon: 'robber',
-      label: 'Move',
-      costText: 'Pick a direction',
-      check: moveChoices.length ? ALLOWED : { allowed: false, reason: 'No legal hex next to the robber' },
-      run: () => emitEffect('boardFit'),
-      choices: moveChoices,
+      label: 'Move Robber',
+      costText: 'Choose an adjacent hex',
       family: 'combat',
-    });
+    }, moveChoices, { allowed: false, reason: 'No legal hex next to the robber' }));
   } else if (robberPending) {
     // Rolled 7 or played Knight: any hex is legal — no direction list can
     // cover that, so the bubble just zooms out to the highlighted targets.
     const block = pendingBlock(room, name, 'moveRobber');
     actions.push({
-      key: 'move',
+      key: 'show-robber-destinations',
       icon: 'robber',
-      label: 'Move',
-      costText: 'Pick a highlighted hex',
+      label: 'Show robber destinations',
+      costText: '',
       check: block ? { allowed: false, reason: block } : ALLOWED,
       run: () => emitEffect('boardFit'),
+      instant: true,
       family: 'combat',
     });
   } else {
-    const cards = me.developmentCards;
-    const knightIndex = cards.findIndex(
-      (card, i) => card === 'knight' && i < cards.length - me.devCardsBoughtThisTurn
-    );
-    const moveCheck: BuildCheck =
-      !isMyTurn
-        ? { allowed: false, reason: 'Only on your turn' }
-        : room.battleState
-          ? { allowed: false, reason: 'A battle is already in progress' }
-          : room.devCardChoice
-            ? { allowed: false, reason: 'Resolve your card choice first' }
-            : knightIndex === -1
-              ? { allowed: false, reason: 'You need a Knight card to move the robber' }
-              : ALLOWED;
+    const knightIndex = me.developmentCards.indexOf('knight');
+    const { asRoom, asMe } = asDomain(room, me);
+    const moveCheck = knightIndex === -1
+      ? { allowed: false, reason: 'You need a Knight card to move the robber' }
+      : canPlayDevelopmentCard(asRoom, asMe, knightIndex);
     actions.push({
-      key: 'move',
+      key: 'knight-move-robber',
       icon: 'robber',
-      label: 'Move',
-      costText: 'Knight card',
+      label: 'Play Knight to Move Robber',
+      costText: '1 Knight card · choose a hex next (no steal)',
       check: moveCheck,
       run: () => {
         if (knightIndex === -1) return;

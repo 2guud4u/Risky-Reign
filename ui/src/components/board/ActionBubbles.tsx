@@ -6,16 +6,8 @@ import Button from '../ui/Button';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { C } from '../../theme';
 
-declare global {
-  interface Window {
-    /** Test/debug hook: force family grouping regardless of viewport. */
-    __FORCE_GROUP__?: boolean;
-  }
-}
-
-
 /** One action shown as a bubble on the map. */
-export interface BubbleAction {
+export type BubbleAction = {
   key: string;
   /** GameIcon name shown in the collapsed bubble. */
   icon: IconName;
@@ -24,49 +16,47 @@ export interface BubbleAction {
   costText: React.ReactNode;
   /** The backend's own rule check: allowed, or the reason it isn't. */
   check: BuildCheck;
-  run: () => void;
   /**
-   * Optional sub-options: expanding this bubble turns it into a pill
-   * containing them instead of a confirm (e.g. heal: pick Wheat or Sheep).
-   */
-  choices?: BubbleAction[];
-  /**
-   * Choices only: whether this option is usable. Ineligible options are not
-   * shown in the pill at all (e.g. no Wheat to pay with).
-   */
-  eligible?: boolean;
-  /**
-   * Move choices only: compass direction (N / NE / … / NW) and the arrow
-   * rotation (degrees, 0 = up) for the SVG arrow shown instead of an emoji.
+   * Target choices: compass direction and the arrow rotation (0 = up).
    */
   direction?: string;
   angle?: number;
-  /** Choice bubbles only: a player color swatch shown beside the label (attack target). */
+  /** Choice border in the target player's color. */
   color?: string;
   /** Tutorial: a bobbing 👇 points at this bubble ("click here"). */
   coach?: boolean;
-  /** Clear the map selection after confirming (placements that change the spot). */
-  closeOnRun?: boolean;
-  /** Runs on the first click (a toggle, not a purchase): no expand/confirm. */
-  instant?: boolean;
   /**
    * Overflow family this action collapses into when the flat column can't
    * fit the viewport budget (see ActionBubbles). Untagged actions never
    * group.
    */
   family?: 'build' | 'troops' | 'combat' | 'artillery' | 'ship';
-  /**
-   * Family parents only: the member actions. Opening the parent swaps the
-   * column to these, as ordinary circle bubbles stacked above it.
-   */
-  children?: BubbleAction[];
-  /** Running this chip leaves its pill open (a mode toggle, not a shot). */
-  keepsOpen?: boolean;
-  /** Toggle chips only: whether the mode is currently on (lit styling). */
-  active?: boolean;
-  /** Option chips only: show even when ineligible (greyed), for toggles. */
+  /** Option chips: show even when blocked, with their reason. */
   pinned?: boolean;
-}
+} & (
+  | {
+      run: () => void;
+      choices?: never;
+      /** Clear selection after a successful click sends the command. */
+      closeOnRun?: boolean;
+      /** Run on the first click (a toggle or a view change). */
+      instant?: boolean;
+    }
+  | {
+      choices: BubbleAction[];
+      run?: never;
+      closeOnRun?: never;
+      instant?: never;
+    }
+);
+
+/** A menu bubble: expanding it shows option chips instead of a confirm. */
+const isMenu = (a: BubbleAction): a is BubbleAction & { choices: BubbleAction[] } =>
+  'choices' in a && !!a.choices && a.choices.length > 0;
+
+/** Chips shown when a menu expands: eligible options plus pinned (greyed) ones. */
+const visibleChoices = (a: BubbleAction) =>
+  a.choices?.filter((c) => c.check.allowed || c.pinned) ?? [];
 
 interface ActionBubbleProps {
   action: BubbleAction;
@@ -159,36 +149,37 @@ const FAMILY_META: Record<
   ship: { icon: 'ship', label: 'Ship' },
 };
 
+/** Family parent: the members open as ordinary bubbles above the parent. */
+type ActionFamily = {
+  key: string;
+  icon: IconName;
+  label: string;
+  coach?: boolean;
+  members: BubbleAction[];
+};
+
 /**
  * Collapse a flat action list into family parent bubbles. Parents appear at
  * the position of their first member; order inside a family follows the
  * catalog order. Only called when the flat column can't fit the viewport —
  * with room, the renderer shows the actions flat and ignores `family`.
  */
-const groupIntoFamilies = (actions: BubbleAction[]): BubbleAction[] => {
-  const parents: Partial<Record<NonNullable<BubbleAction['family']>, BubbleAction>> = {};
-  const out: BubbleAction[] = [];
+const groupIntoFamilies = (actions: BubbleAction[]): (BubbleAction | ActionFamily)[] => {
+  const parents = new Map<BubbleAction['family'], ActionFamily>();
+  const out: (BubbleAction | ActionFamily)[] = [];
   for (const a of actions) {
     if (!a.family) {
       out.push(a);
       continue;
     }
-    let parent = parents[a.family];
+    let parent = parents.get(a.family);
     if (!parent) {
       const meta = FAMILY_META[a.family];
-      parent = {
-        key: `family-${a.family}`,
-        icon: meta.icon,
-        label: meta.label,
-        costText: '',
-        check: { allowed: true, reason: null },
-        run: () => {},
-        children: [],
-      };
-      parents[a.family] = parent;
+      parent = { key: `family-${a.family}`, icon: meta.icon, label: meta.label, members: [] };
+      parents.set(a.family, parent);
       out.push(parent);
     }
-    parent.children!.push(a);
+    parent.members.push(a);
     // A coached child's finger rides on the parent so the hint survives
     // grouping.
     if (a.coach) parent.coach = true;
@@ -210,11 +201,9 @@ const useMaxSlots = (): number => {
   return Math.max(0, Math.floor((height * 0.5) / 86) - 1);
 };
 
-
 interface ActionBubblesProps {
   actions: BubbleAction[];
-  /** Changing this collapses any expanded bubble (e.g. the selected object id). */
-  resetKey: string;
+  sailing: boolean;
 }
 
 /**
@@ -226,7 +215,7 @@ interface ActionBubblesProps {
  * reason instead of a confirm. A trailing ✕ bubble clears the selection,
  * which zooms the board back to where it was before the click.
  */
-const ActionBubbles: React.FC<ActionBubblesProps> = ({ actions, resetKey }) => {
+const ActionBubbles: React.FC<ActionBubblesProps> = ({ actions, sailing }) => {
   const { setSelectedObject } = useGameActions();
   /** The open family parent: the column shows its children instead. */
   const [openFamilyKey, setOpenFamilyKey] = useState<string | null>(null);
@@ -237,40 +226,30 @@ const ActionBubbles: React.FC<ActionBubblesProps> = ({ actions, resetKey }) => {
   const maxSlots = useMaxSlots();
   const reduce = useReducedMotion();
 
-  // A new selection starts fresh.
-  useEffect(() => {
-    setOpenFamilyKey(null);
-    setExpanded(null);
-    setExpandedGrand(null);
-  }, [resetKey]);
-
   // Flat first: while every action (plus the Close slot, already removed
   // from maxSlots) fits in half the viewport, the column shows the actions
   // one per slot as always. Past that they collapse into family parents.
   // Tiny selections (1–2 actions) never group.
   const display = useMemo(
-    () => (
-      (window.__FORCE_GROUP__ ? actions.length > 1 : actions.length > 2) &&
-      actions.length > (window.__FORCE_GROUP__ ? -1 : maxSlots)
-        ? groupIntoFamilies(actions)
-        : actions
-    ),
+    () => (actions.length > 2 && actions.length > maxSlots ? groupIntoFamilies(actions) : actions),
     [actions, maxSlots]
   );
 
   // Grouped drill-down: opening a family hides its siblings and stacks its
   // children as circle bubbles above it; `layout` slides the parent down to
   // the bottom of that stack, just over Close. Tapping it again goes back.
-  const openFamily = display.find((a) => !!a.children && a.key === openFamilyKey) ?? null;
-  const column = openFamily ? [...(openFamily.children ?? []), openFamily] : display;
+  const openFamily =
+    (display.find((a): a is ActionFamily => 'members' in a && a.key === openFamilyKey) ?? null);
+  const column = openFamily ? [...openFamily.members, openFamily] : display;
   // A chip stack is centered on its owner's slot and spreads leftward. A
   // one-chip stack fits beside the owner; a taller one reaches over the
   // neighbors' slots, so only their captions hide (the bubble icons stay).
   const stackIdx = column.findIndex(
-    (a) => a !== openFamily && expanded === a.key && !!a.choices?.some((c) => c.eligible)
+    (a) => !('members' in a) && expanded === a.key && isMenu(a)
   );
+  const stackOwner = stackIdx >= 0 ? column[stackIdx] : null;
   const stackTall =
-    stackIdx >= 0 && (column[stackIdx].choices ?? []).filter((c) => c.eligible || c.pinned).length > 1;
+    !!stackOwner && !('members' in stackOwner) && visibleChoices(stackOwner).length > 1;
   const captionCovered = (i: number) => stackTall && Math.abs(i - stackIdx) === 1;
 
   // Column item motion: `layout` glides survivors to their new slots; new
@@ -296,8 +275,8 @@ const ActionBubbles: React.FC<ActionBubblesProps> = ({ actions, resetKey }) => {
     if (a.closeOnRun) setSelectedObject(null);
   };
 
-  const onBubbleClick = (a: BubbleAction) => {
-    if (a.children) {
+  const onBubbleClick = (a: BubbleAction | ActionFamily) => {
+    if ('members' in a) {
       setOpenFamilyKey(openFamilyKey === a.key ? null : a.key);
       collapse();
       return;
@@ -315,7 +294,7 @@ const ActionBubbles: React.FC<ActionBubblesProps> = ({ actions, resetKey }) => {
     }
     // An open chip stack collapses when its bubble is tapped again; a blocked
     // bubble collapses (its reason was shown); a regular bubble confirms.
-    if (a.choices || !a.check.allowed) {
+    if (isMenu(a) || !a.check.allowed) {
       collapse();
       return;
     }
@@ -366,27 +345,27 @@ const ActionBubbles: React.FC<ActionBubblesProps> = ({ actions, resetKey }) => {
     'bubble-pop flex w-max shrink-0 items-center gap-2 min-h-10 py-1 pl-2 pr-4 rounded-full bg-canvas-raised border-2 shadow-lg text-[14px] font-bold text-ink whitespace-nowrap cursor-pointer transition-transform duration-150 hover:scale-110 active:scale-95 motion-reduce:hover:scale-100 motion-reduce:active:scale-100';
 
   /**
-   * One tap on a chip. Blocked chips show their reason (pinned toggles) or
-   * do nothing; picker chips open their own stack one level further left;
-   * everything else runs — a keepsOpen toggle leaves its stack open.
+   * One tap on a chip. Blocked chips show their reason (pinned options) or
+   * do nothing; picker chips (a nested menu) open their own stack one level
+   * further left; everything else runs.
    */
   const onOptionClick = (o: BubbleAction) => {
     if (!o.check.allowed) {
       if (o.pinned) setExpandedGrand(expandedGrand === o.key ? null : o.key);
       return;
     }
-    if (o.choices) {
+    if (isMenu(o)) {
       setExpandedGrand(expandedGrand === o.key ? null : o.key);
       return;
     }
     o.run();
-    if (!o.keepsOpen) finish(o);
+    finish(o);
   };
 
   /**
-   * One chip in a leftward stack (level 2 = a bubble's options, level 3 =
-   * a picker option's own picks). `open` decides whether a blocked pinned
-   * chip shows its reason and whether a picker is lit.
+   * One chip in a leftward stack (level 2 = a bubble's options, level 3 = a
+   * picker option's own picks). `open` decides whether a blocked pinned chip
+   * shows its reason and whether a picker is lit.
    */
   const optionChip = (o: BubbleAction, level: 2 | 3, parentLabel: string, index: number) => {
     const open = level === 2 && expandedGrand === o.key;
@@ -401,11 +380,11 @@ const ActionBubbles: React.FC<ActionBubblesProps> = ({ actions, resetKey }) => {
         className={`${chipClass} ${
           !o.check.allowed
             ? 'bg-canvas-sunken text-ink-faint'
-            : open || o.active
+            : open
               ? 'border-sky bg-sky-pale'
               : ''
         }`}
-        style={{ borderColor: o.color ?? (o.active ? C['sky'] : C['board.fallback']), animationDelay: `${index * 50}ms` }}
+        style={{ borderColor: o.color ?? C['board.fallback'], animationDelay: `${index * 50}ms` }}
       >
         {!o.check.allowed && o.pinned && open ? (
           <span className="max-w-[220px] whitespace-normal text-left text-[12px] font-semibold text-clay">
@@ -431,7 +410,7 @@ const ActionBubbles: React.FC<ActionBubblesProps> = ({ actions, resetKey }) => {
     parentLabel: string,
   ) => {
     const openPicker = level === 2 ? opts.find((o) => expandedGrand === o.key) : undefined;
-    const picks = openPicker?.choices?.filter((c) => c.eligible) ?? [];
+    const picks = openPicker ? visibleChoices(openPicker) : [];
     const pickerRow = openPicker ? opts.indexOf(openPicker) + 1 : 0;
     return (
       <div className="absolute right-full mr-3 top-1/2 -translate-y-1/2 z-30 grid grid-flow-row auto-rows-min items-center justify-items-end gap-x-3 gap-y-2">
@@ -452,7 +431,7 @@ const ActionBubbles: React.FC<ActionBubblesProps> = ({ actions, resetKey }) => {
   /** A lit (open) bubble: open family parent or open chip-stack owner. The
       family parent keeps its caption (it names the open group); a stack
       owner drops it, since its chips sit right over that spot. */
-  const litBubble = (a: BubbleAction, ariaLabel: string, caption: boolean) => (
+  const litBubble = (a: BubbleAction | ActionFamily, ariaLabel: string, caption: boolean) => (
     <div className="relative flex flex-col items-end gap-1 w-14">
       <Button
         variant="unstyled"
@@ -485,24 +464,53 @@ const ActionBubbles: React.FC<ActionBubblesProps> = ({ actions, resetKey }) => {
       // Don't let clicks here start a board pan or clear the selection.
       onMouseDown={(e) => e.stopPropagation()}
     >
-      <AnimatePresence initial={false} key={resetKey}>
+      {sailing && (
+        <p
+          role="status"
+          className="pointer-events-none absolute bottom-full mb-3 right-0 m-0 w-max max-w-[70vw] rounded-xl bg-canvas-raised px-3 py-2 text-center text-sm font-semibold text-ink shadow-card"
+        >
+          Choose a highlighted sailing destination.
+        </p>
+      )}
+      <AnimatePresence initial={false}>
         {column.map((a, i) => {
           // Open family parent: a lit circle at the bottom of its children;
           // tapping it returns to the family list.
-          if (a === openFamily) {
+          if ('members' in a && a === openFamily) {
             return (
               <motion.div key={a.key} {...itemMotion} className="relative h-[86px] flex items-center justify-center">
                 {litBubble(a, `Back from ${a.label}`, !captionCovered(i))}
               </motion.div>
             );
           }
+          if ('members' in a) {
+            return (
+              <motion.div key={a.key} {...itemMotion} className="relative h-[86px] flex items-center justify-center">
+                {a.coach && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1 drop-shadow-lg"
+                  >
+                    <span className="pointer-finger inline-block">
+                      <GameIcon name="pointer" size={44} style={{ transform: 'scaleY(-1)' }} />
+                    </span>
+                  </span>
+                )}
+                <ActionBubble
+                  action={{ key: a.key, icon: a.icon, label: a.label, costText: '', check: { allowed: true, reason: null }, run: () => onBubbleClick(a) }}
+                  open={false}
+                  hideCaption={captionCovered(i)}
+                  onClick={() => onBubbleClick(a)}
+                />
+              </motion.div>
+            );
+          }
           // A choice bubble shows its stack of eligible options when expanded;
           // with none eligible it behaves as a normal greyed bubble (reason).
-          const hasChoices = !!a.choices && a.choices.some((c) => c.eligible);
-          const isPill = hasChoices && expanded === a.key;
+          const isPill = isMenu(a) && a.choices.some((c) => c.check.allowed) && expanded === a.key;
           // Every item lives in a fixed-height slot: the collapsed bubble +
-          // its caption is ~86px tall, and the expanded pill is centered inside
-          // the same slot — siblings never shift when a bubble opens.
+          // its caption is ~86px tall, and the expanded pill is centered
+          // inside the same slot — siblings never shift when a bubble opens.
           if (!isPill) {
             return (
               <motion.div key={a.key} {...itemMotion} className="relative h-[86px] flex items-center justify-center">
@@ -522,10 +530,9 @@ const ActionBubbles: React.FC<ActionBubblesProps> = ({ actions, resetKey }) => {
           }
           // Expanded choice bubble: the bubble stays put (lit) and its options
           // pop leftward as a stack of chips.
-          const options = a.choices?.filter((c) => c.eligible || c.pinned) ?? [];
           return (
             <motion.div key={a.key} {...itemMotion} role="group" aria-label={a.label} className="relative h-[86px] flex items-center justify-center">
-              {renderChipStack(options, 2, a.label)}
+              {renderChipStack(visibleChoices(a), 2, a.label)}
               {litBubble(a, `Close ${a.label}`, false)}
             </motion.div>
           );
@@ -536,14 +543,14 @@ const ActionBubbles: React.FC<ActionBubblesProps> = ({ actions, resetKey }) => {
         <Button
           variant="unstyled"
           onClick={() => setSelectedObject(null)}
-          aria-label="Close and zoom back out"
-          title="Close"
+          aria-label={sailing ? 'Cancel sailing' : 'Close and zoom back out'}
+          title={sailing ? 'Cancel sailing' : 'Close'}
           className="w-14 h-14 rounded-full border-2 border-ink-faint/50 bg-canvas-raised shadow-lg text-2xl leading-none text-ink-soft transition-all duration-200 hover:scale-110 active:scale-95 motion-reduce:hover:scale-100 motion-reduce:active:scale-100 hover:border-ink-soft"
         >
           <GameIcon name="x" size={24} />
         </Button>
         <span aria-hidden="true" className="px-1.5 py-px rounded bg-black/60 text-[10px] font-semibold text-white">
-          Close
+          {sailing ? 'Cancel sailing' : 'Close'}
         </span>
       </motion.div>
     </div>

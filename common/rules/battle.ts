@@ -3,9 +3,9 @@
  *
  * `common/utils/battle` decides a round (state, rolls, resolution, outcome);
  * this module commits the decision to the room: casualties onto the board,
- * the Conqueror win count, the robber-fight outcome, and the repositioning
- * hand-off. These used to live in the backend handler where the robber
- * fight couldn't be unit-tested (its entry took `io` just to emit).
+ * the Conqueror win count, and the robber-fight outcome. These used to live
+ * in the backend handler where the robber fight couldn't be unit-tested
+ * (its entry took `io` just to emit).
  * Effects are returned, not performed.
  */
 import type { Board, HexId } from '../types/Board';
@@ -13,7 +13,6 @@ import type { BattleState, BuildCheck } from '../types/Logic';
 import type { GameRoom } from '../types/Room';
 import { RESOURCES } from '../Constant';
 import { canMoveRobberAdjacent, placeRobber } from '../utils/robber';
-import { nextRepositionTurn } from '../utils/battle/reposition';
 import { resolveBattleOutcome } from '../utils/battle/outcome';
 import type { GameEffect } from './effects';
 
@@ -21,30 +20,21 @@ const pass: BuildCheck = { allowed: true, reason: null };
 const fail = (reason: string): BuildCheck => ({ allowed: false, reason });
 
 /**
- * Apply a resolved round's casualties to the board. Injured survivors are
- * marked on the board and recorded in `injuredSettled` (their resting
- * vertex) so repositioning can move them along a road.
- * Returns the resting-vertex map for the battle state.
+ * Apply a resolved round's casualties to the board. Dead soldiers are
+ * removed; injured survivors are marked on their board soldier — they stay
+ * on the battle vertex like everyone else.
  */
-export function applyRoundCasualties(
-  board: Board,
-  battleState: BattleState
-): Record<string, string> {
-  const injuredSettled: Record<string, string> = {};
+export function applyRoundCasualties(board: Board, battleState: BattleState): void {
   for (const side of Object.values(battleState.states)) {
     for (const s of side.soldiers) {
       if (s.dead) {
         delete board.soldiers[s.soldier.id];
       } else if (s.injured) {
         const soldier = board.soldiers[s.soldier.id];
-        if (soldier) {
-          soldier.injured = true;
-          injuredSettled[s.soldier.id] = s.soldier.vertexId;
-        }
+        if (soldier) soldier.injured = true;
       }
     }
   }
-  return injuredSettled;
 }
 
 /**
@@ -91,22 +81,17 @@ export function canDriveBattle(room: GameRoom, playerName: string): BuildCheck {
 
 /**
  * Commit a resolved round and continue: apply casualties, then either end
- * the battle into repositioning (a side is down) or reset all rolls for the
- * next round. Assumes `canDriveBattle` passed.
+ * the battle (a side is down) or reset all rolls for the next round.
+ * Assumes `canDriveBattle` passed.
  */
 export function applyContinueBattle(room: GameRoom): void {
   const board = room.board!;
   const battle = room.battleState!;
-  const injuredSettled = applyRoundCasualties(board, battle);
+  applyRoundCasualties(board, battle);
 
   if (battleSideDown(battle)) {
     recordBattleWin(room, battle);
-    room.battleState = {
-      ...battle,
-      phase: 'repositioning',
-      injuredSettled,
-      repositionTurn: nextRepositionTurn(board, battle, null),
-    };
+    room.battleState = { ...battle, phase: 'finished' };
   } else {
     // Both sides still standing: reset ALL rolls so no troop carries a
     // stale die into the next round. Injured troops are out of the fight
@@ -121,27 +106,22 @@ export function applyContinueBattle(room: GameRoom): void {
       ...battle,
       phase: 'rolling',
       round: battle.round + 1,
-      injuredSettled,
+      resolvedRound: undefined,
     };
   }
 }
 
 /**
- * The attacker's voluntary end: commit casualties and move to repositioning.
+ * The attacker's voluntary end: commit casualties and finish the battle.
  * Ending an undecided battle is a forfeit — the defender is credited.
  * Assumes `canDriveBattle` passed.
  */
 export function applyEndBattle(room: GameRoom): void {
   const board = room.board!;
   const battle = room.battleState!;
-  const injuredSettled = applyRoundCasualties(board, battle);
+  applyRoundCasualties(board, battle);
   recordBattleWin(room, battle, true);
-  room.battleState = {
-    ...battle,
-    phase: 'repositioning',
-    injuredSettled,
-    repositionTurn: nextRepositionTurn(board, battle, null),
-  };
+  room.battleState = { ...battle, phase: 'finished' };
 }
 
 /**
@@ -151,13 +131,15 @@ export function applyEndBattle(room: GameRoom): void {
  * the player's once-per-phase fight and returns the broadcast effect.
  */
 export function applyRobberFightOutcome(room: GameRoom, battle: BattleState): GameEffect[] {
+  const pair = battle.resolvedRound?.[0];
+  if (!pair) return [];
   const board = room.board!;
   const attacker = room.players.find((p) => p.name === battle.attacker)!;
   const attackerSoldier = battle.states[battle.attacker].soldiers[0];
   const soldierId = attackerSoldier.soldier.id;
   const soldierRoll = attackerSoldier.rollNum ?? 0;
   const robberRoll = battle.states['Robber'].soldiers[0].rollNum ?? 0;
-  const won = soldierRoll > robberRoll;
+  const won = pair.outcome === 'killDefender';
 
   if (won) {
     // The winner takes the entire robber bag.

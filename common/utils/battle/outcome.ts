@@ -40,11 +40,8 @@ export function resolveBattleOutcome(battle: BattleState, earlyEnd = false): Bat
     winner = battle.defender;
     forfeitedBy = battle.forfeitedBy;
   } else if (battle.robberFight) {
-    // Nobody is marked dead in a robber fight: the attacker wins only on a
-    // strictly higher roll.
-    const soldierRoll = atk[0]?.rollNum ?? 0;
-    const robberRoll = def[0]?.rollNum ?? 0;
-    winner = soldierRoll > robberRoll ? battle.attacker : battle.defender;
+    const pair = battle.resolvedRound?.[0];
+    if (pair) winner = pair.outcome === 'killDefender' ? battle.attacker : battle.defender;
   } else if (battle.injuredFight) {
     winner = def.some((s) => !s.dead) ? battle.defender : battle.attacker;
   } else if (earlyEnd && atkAlive > 0 && defAlive > 0) {

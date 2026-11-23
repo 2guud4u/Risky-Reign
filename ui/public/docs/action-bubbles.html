@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Action Bubble Branches — Risk of Catan</title>
+<style>
+:root{--fg:#e6e6e6;--muted:#9aa0a6;--border:#333;--accent:#7aa2f7;--warn:#e0af68;--surface:#161616;--chip:#1f1f1f;}
+*{box-sizing:border-box}
+body{margin:0;background:#0f0f0f;color:var(--fg);font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;min-height:100vh}
+header{position:sticky;top:0;background:#0c0c0c;border-bottom:1px solid var(--border);padding:12px 20px;z-index:10}
+h1{margin:0 0 4px;font-size:16px;font-weight:600}
+.sub{color:var(--muted);font-size:11px}
+main{padding:14px 20px 80px;max-width:1200px}
+details{margin:1px 0}
+summary{cursor:pointer;padding:2px 6px;border-radius:4px;list-style:none;user-select:none}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"▸";display:inline-block;width:14px;color:var(--muted);transition:transform .1s}
+details[open]>summary::before{transform:rotate(90deg)}
+summary:hover{background:var(--surface)}
+.k{color:var(--accent);font-weight:600}
+.t{color:#bb9af7}
+.gate{color:var(--muted);font-size:11px}
+.gate b{color:var(--warn);font-weight:600}
+.emit{color:#565f89;font-size:10px}
+.fam{display:inline-block;font-size:9px;padding:0 5px;margin-left:6px;border-radius:8px;border:1px solid var(--border);color:var(--muted);vertical-align:1px}
+.leaf{color:#9ece6a}
+.cost{color:#e0af68}
+h2{font-size:12px;color:var(--accent);margin:22px 0 6px;text-transform:uppercase;letter-spacing:.06em}
+.note{color:var(--muted);font-size:11px;margin:4px 0 10px}
+.note code{color:#7dcfff}
+.tag{font-size:9px;padding:0 4px;border-radius:3px;background:var(--chip);color:var(--muted);margin-left:4px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Action Bubble Branches — <code>boardActions()</code></h1>
+  <div class="sub">ui/src/board/actions/{index,build,soldier,cannon,robber,ship,helpers}.ts · static map of every branch · <span class="leaf">green</span> = emits a command</div>
+</header>
+<main>
+
+<h2>Dispatch — boardActions()</h2>
+<div class="note">Early-out: <code>me.eliminated || gameStatus==='finished' || boardBusy(room)</code> → <code>[]</code>. Stale selection → <code>null</code> → <code>[]</code>.</div>
+
+<details open><summary><span class="k">selection.kind === 'vertex'</span> → vertexBuildActions + soldierActions + cannonActions</summary>
+  <details><summary>vertexBuildActions — build bubbles</summary>
+    <ul style="margin:2px 0 2px 22px;padding:0;list-style:none">
+      <li>▸ <span class="k">knight</span> <span class="fam">build</span> <span class="leaf">knightSpawnSoldier</span><br><span class="gate"><b>gate:</b> knightSpawnPending(room, me)</span></li>
+      <li>▸ <span class="k">settlement</span> <span class="fam">build</span> <span class="leaf">buildSettlement(v)</span><br><span class="gate"><b>gate:</b> phase ∈ {SetUp,Build} && !settlement · cost Free(Setup)/SettlementPrice · coach👆 possible</span></li>
+      <li>▸ <span class="k">setupCity</span> <span class="fam">build</span> <span class="leaf">buildSettlement(v, asCity)</span><br><span class="gate"><b>gate:</b> setup && !settlement && setupCities&gt;0</span></li>
+      <li>▸ <span class="k">city</span> <span class="fam">build</span> <span class="leaf">upgradeSettlementToCity</span><br><span class="gate"><b>gate:</b> Build && mine && level==='settlement'</span></li>
+      <li>▸ <span class="k">soldier</span> <span class="fam">build</span> <span class="leaf">recruitSoldier</span><br><span class="gate"><b>gate:</b> Action && mine · stays selected after run</span></li>
+      <li>▸ <span class="k">ship</span> <span class="fam">build</span> <span class="leaf">buildShip</span><br><span class="gate"><b>gate:</b> shipsEnabled && Build && isCoastVertex && !settlement</span></li>
+    </ul>
+  </details>
+  <details><summary>soldierActions — non-cannon units only (type!=='cannon'); vertex click pre-picks all actable here</summary>
+    <ul style="margin:2px 0 2px 22px;padding:0;list-style:none">
+      <li>▸ <span class="k">toggle-select-all</span> <span class="fam">troops</span> <span class="leaf">instant: setSelectedSoldierIds</span><br><span class="gate"><b>gate:</b> ≥2 actable</span></li>
+      <li>▸ <span class="k">heal</span> <span class="fam">troops</span> menu → per resource chip (pinned)<br>
+        <span class="gate">→ heal-{wheat,sheep,…} <span class="leaf">healSoldier(id, res) × injured</span> · <b>gate:</b> injured.length&gt;0 · cost N×HealSoldierAmount</span></li>
+      <li>▸ <span class="k">move</span> <span class="fam">troops</span> menu → per unique direction chip<br>
+        <span class="gate">→ move-{dir} <span class="leaf">moveSoldier(id, vertexId) × group</span> · variants: normal / blocked(greyed) / wallGate("pick a number") · <b>gate:</b> landSoldiers&gt;0</span></li>
+      <li>▸ <span class="k">attack</span> <span class="fam">combat</span> menu → per enemy owner chip (border=defender color)<br>
+        <span class="gate">→ attack-{defender} <span class="leaf">startAttack(attackers, v, defender)</span> · <b>gate:</b> enemy soldiers on vertex · injured excluded · shared attackMenu() helper</span></li>
+      <li>▸ <span class="k">capture</span> <span class="fam">combat</span> <span class="leaf">captureSettlement(id, v)</span><br><span class="gate"><b>gate:</b> onLand && foreign settlement/city · firstAllowed capturer</span></li>
+      <li>▸ <span class="k">robber</span> <span class="fam">combat</span> <span class="leaf">fightRobber(id, v)</span><br><span class="gate"><b>gate:</b> onLand && robber on vertex's hex · firstAllowed fighter</span></li>
+                  <li>▸ <span class="k">embark</span> <span class="fam">troops</span> <span class="leaf">embarkSoldier(id, shipId) × boarders</span><br><span class="gate"><b>gate:</b> shipsEnabled && ship docked here && foot soldiers picked</span></li>
+    </ul>
+  </details>
+  <details><summary>cannonActions — cannon units only (type==='cannon'); same actableIds input</summary>
+    <ul style="margin:2px 0 2px 22px;padding:0;list-style:none">
+      <li>▸ <span class="k">upgrade-cannon</span> <span class="fam">artillery</span> <span class="leaf">upgradeCannon(id) × batch</span><br><span class="gate"><b>gate:</b> cannonsEnabled && onLand && picked infantry · capacity=min affordable</span></li>
+      <li>▸ <span class="k">station</span>/<span class="k">unstation</span> <span class="fam">artillery</span> <span class="leaf">stationCannon/unstationCannon</span><br><span class="gate"><b>gate:</b> picked cannons; shown iff any unstationed/stationed</span></li>
+      <li>▸ <span class="k">cannon-attack</span> <span class="fam">combat</span> menu → per enemy owner chip<br><span class="gate">→ attack-{defender} <span class="leaf">startAttack(cannons, v, defender)</span> · shared attackMenu() · key avoids collision with soldier attack</span></li>
+      <li>▸ <span class="k">fire</span> <span class="fam">artillery</span> menu → 2 pinned submenus<br>
+        <span class="gate">→ single: per enemy-kind chip <span class="leaf">cannonAttack(cannon, target)</span><br>
+        → chain: per reachable vertex chip <span class="leaf">cannonSplash(cannon, vertex)</span> · SplashPrice<br>
+        <b>gate:</b> stationed cannon picked · one shared menu per vertex</span></li>
+      <li>▸ <span class="k">attack-wall</span> <span class="fam">artillery</span> menu → 2 pinned submenus<br>
+        <span class="gate">→ breach: roll wallHitTarget+ <span class="leaf">cannonAttackWall(id, edge, false)</span><br>
+        → blast: ExplosiveShotPrice, no roll <span class="leaf">cannonAttackWall(id, edge, true)</span><br>
+        <b>gate:</b> cannonsEnabled && wallsEnabled && adjacent wall edge exists</span></li>
+      <li>▸ <span class="k">downgrade-cannon</span> <span class="fam">artillery</span> <span class="leaf">downgradeCannon(id)</span><br><span class="gate"><b>gate:</b> picked cannons</span></li>
+    </ul>
+  </details>
+</details>
+
+<details><summary><span class="k">selection.kind === 'edge'</span> → edgeBuildActions</summary>
+  <ul style="margin:2px 0 2px 22px;padding:0;list-style:none">
+    <li>▸ <span class="k">road</span> <span class="fam">build</span> <span class="leaf">buildRoad(edge)</span><br><span class="gate"><b>gate:</b> no road on edge · Free in SetUp / "Free (Road Building)" / RoadPrice · coach👆</span></li>
+    <li>▸ <span class="k">wall</span> <span class="fam">build</span> <span class="leaf">upgradeRoadToWall(edge)</span><br><span class="gate"><b>gate:</b> wallsEnabled && own non-wall road</span></li>
+  </ul>
+</details>
+
+<details><summary><span class="k">selection.kind === 'ship'</span> → shipActions + soldierActions + cannonActions (crew only)</summary>
+  <ul style="margin:2px 0 2px 22px;padding:0;list-style:none">
+    <li>▸ <span class="k">sail</span> <span class="fam">ship</span> <span class="leaf">setSailingShipId → pick-mode</span><br><span class="gate"><b>gate:</b> shipsEnabled && Action · while sailing rail returns []</span></li>
+    <li>▸ <span class="k">convert</span> <span class="fam">ship</span> menu → per coast vertex chip<br><span class="gate">→ settle-{vid} <span class="leaf">convertShipToSettlement(ship, vid)</span> · <b>gate:</b> Build && mine · own+adjacent coast vertices</span></li>
+    <li>▸ <span class="k">disembark</span> <span class="fam">ship</span> menu → per troop-kind chip (pinned)<br><span class="gate">→ land-{kind} <span class="leaf">disembarkSoldier(id, shipVertex)</span> · <b>gate:</b> Action && own crew aboard</span></li>
+    <li>▸ soldierActions on ship vertex — split across soldierActions (non-cannons) + cannonActions (cannons); each filters crew by aboardShipId</li>
+  </ul>
+</details>
+
+<details><summary><span class="k">selection.kind === 'robber'</span> → robberActions</summary>
+  <ul style="margin:2px 0 2px 22px;padding:0;list-style:none">
+    <li>▸ <span class="k">attack</span> <span class="fam">combat</span> menu → per adjacent vertex chip (label = direction + neighbor tokens)<br><span class="gate">→ attack-{vertex} <span class="leaf">fightRobber(soldier, vertex)</span> · candidates = actableSoldierIds on robber-adjacent vertices</span></li>
+    <li>▸ <span class="k">move-after-win</span> <span class="fam">combat</span> menu → direction-arrow chips<br><span class="gate"><b>gate:</b> robberDefeatedBy.player===me · → robber-move-{hex} <span class="leaf">moveRobberAfterWin(hex)</span> · 1 hex only</span></li>
+    <li>▸ <span class="k">show-robber-destinations</span> <span class="fam">combat</span> <span class="leaf">instant: boardFit</span><br><span class="gate"><b>gate:</b> robberPending (rolled 7 / Knight move)</span></li>
+    <li>▸ <span class="k">knight-move-robber</span> <span class="fam">combat</span> <span class="leaf">playDevelopmentCard + chooseKnightEffect('robber') + boardFit</span><br><span class="gate"><b>gate:</b> else-branch · has Knight && canPlayDevelopmentCard</span></li>
+  </ul>
+</details>
+
+<h2>Simplification hotspots</h2>
+<div class="note">
+· <b>two-level menus</b>: fire→{single,chain}→targets and attack-wall→{single,explosive}→edges are the only nested choiceGroups — everything else is flat.<br>
+· <b>firstAllowed pattern</b> repeats for capture / robber-fight / station / unstation / downgrade / disembark — one "pick first eligible soldier" helper already exists; the per-action check wiring is the bulk. <b>attackMenu()</b> is now shared by soldierActions + cannonActions.<br>
+· <b>feature gates</b>: cannonsEnabled, wallsEnabled, shipsEnabled each wrap whole blocks — three independent flags, not one.<br>
+· <b>phase matrix</b>: Build vs Action vs SetUp gates are scattered per-action; a phase→allowed-actions table could replace ~10 inline checks.<br>
+· <b>choiceGroup fallback reasons</b> are hand-written strings duplicated between parent and leaf levels.
+</div>
+
+</main>
+</body>
+</html>

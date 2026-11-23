@@ -4,6 +4,8 @@ import {
   PublicGameRoom,
   PublicPlayer,
   ResourceKey,
+  adjacentVertexIds,
+  boardBusy,
   canBuildRoadOn,
   canBuildSettlementAt,
   canBuildShip,
@@ -17,7 +19,6 @@ import {
   canEmbarkSoldier,
   canFightRobber,
   canHealSoldierAt,
-  canMoveShip,
   canPlaceSetupCityAt,
   canRecruitSoldierAt,
   canStartBattle,
@@ -57,7 +58,6 @@ export interface BoardRules {
   cannonWallCheck: (soldierId: string, edgeId: string, explosive?: boolean) => BuildCheck;
   wallCheck: (edgeId: string) => BuildCheck;
   buildShipCheck: (vertexId: string) => BuildCheck;
-  moveShipCheck: (shipId: string, vertexId: string) => BuildCheck;
   embarkCheck: (soldierId: string, shipId: string) => BuildCheck;
   disembarkCheck: (soldierId: string, vertexId: string) => BuildCheck;
   convertShipCheck: (shipId: string, vertexId: string) => BuildCheck;
@@ -111,7 +111,6 @@ export const makeRules = (room: PublicGameRoom, board: Board, me: PublicPlayer):
       canCannonAttackWall(asRoom, asMe, soldierId, edgeId, explosive),
     wallCheck: (edgeId) => canUpgradeRoadToWall(asRoom, asMe, edgeId),
     buildShipCheck: (vertexId) => canBuildShip(asRoom, asMe, vertexId),
-    moveShipCheck: (shipId, vertexId) => canMoveShip(asRoom, asMe, shipId, vertexId),
     embarkCheck: (soldierId, shipId) => canEmbarkSoldier(asRoom, asMe, soldierId, shipId),
     disembarkCheck: (soldierId, vertexId) =>
       canDisembarkSoldier(asRoom, asMe, soldierId, vertexId),
@@ -121,15 +120,13 @@ export const makeRules = (room: PublicGameRoom, board: Board, me: PublicPlayer):
 };
 
 /**
- * Nothing at all can be built this Build phase: no vertex takes a
- * settlement or city, and no edge takes a road (free Road Building roads
- * count). Used for the "end your turn" hint finger; the per-spot checks are
- * the same authoritative ones the bubbles use.
+ * Whether the end-of-Build hint can say there are no legal piece builds.
+ * Check the same actions the board offers, including settling a ship.
  */
 export function nothingBuildable(room: PublicGameRoom, me: PublicPlayer): boolean {
   const board = room.board;
   const turn = room.turnState;
-  if (!board || !turn || turn.phase !== 'Build') return false;
+  if (!board || !turn || turn.phase !== 'Build' || boardBusy(room)) return false;
   const rules = makeRules(room, board, me);
   for (const vertexId of Object.keys(board.vertices)) {
     if (rules.settlementCheck(vertexId).allowed || rules.cityCheck(vertexId).allowed) return false;
@@ -138,6 +135,13 @@ export function nothingBuildable(room: PublicGameRoom, me: PublicPlayer): boolea
   for (const edgeId of Object.keys(board.edges)) {
     if (rules.roadCheck(edgeId).allowed) return false;
     if (room.wallsEnabled && rules.wallCheck(edgeId).allowed) return false;
+  }
+  if (room.shipsEnabled) {
+    for (const ship of Object.values(board.ships)) {
+      if (ship.ownerId !== me.name) continue;
+      const targets = [ship.vertexId, ...adjacentVertexIds(board, ship.vertexId)];
+      if (targets.some((id) => rules.convertShipCheck(ship.id, id).allowed)) return false;
+    }
   }
   return true;
 }

@@ -1,7 +1,9 @@
 import React from 'react';
 import { BoardHex } from 'common';
 import Hexagon from '../Hexagon';
-import { PROJ_SIZE } from '../../constants';
+import { PROJ_SIZE, ROBBER_H_FRACTION, ROBBER_W_FRACTION, ROBBER_Y_OFFSET_FRACTION } from '../../constants';
+import { hexPointsAt } from '../../utils/hex';
+import { C } from '../../theme';
 
 /**
  * Hex tiles layer: terrain, number tokens and the robber — clickable while a
@@ -31,30 +33,56 @@ export const HexLayer = React.memo(function HexLayer({
   onRobberHover: (hexId: string, hovering: boolean) => void;
 }) {
   const robberDraggable = robberTargetIds !== null;
+  const robber = hexes.find((hex) => hex.hasRobber);
   return (
     <>
       {hexes.map((hex) => {
-        const isRobberTarget = robberTargetIds?.has(hex.id) ?? false;
         const litUp =
           rollTotal !== null &&
           hex.rollNumber === rollTotal &&
           hex.terrain !== 'Desert' &&
           hex.terrain !== 'Water';
         return (
-          <Hexagon
-            key={hex.id}
-            hex={hex}
-            size={PROJ_SIZE}
-            highlight={isRobberTarget}
-            onClick={isRobberTarget ? onHexClick : undefined}
-            onRobberPointerDown={robberDraggable ? onRobberPointerDown : undefined}
-            onRobberClick={onRobberClick}
-            robberDraggable={robberDraggable}
-            litUp={litUp}
-            onRobberHover={onRobberHover}
-          />
+          <Hexagon key={hex.id} hex={hex} size={PROJ_SIZE} litUp={litUp} />
         );
       })}
+      {/* Art has square hit boxes, even where it's transparent. Put the
+          exact hex targets and the robber above all terrain artwork. */}
+      {robberTargetIds && hexes.map((hex) => robberTargetIds.has(hex.id) && (
+        <polygon
+          key={hex.id}
+          points={hexPointsAt(hex.position.x, hex.position.y, PROJ_SIZE)}
+          fill="transparent"
+          stroke={C['board.checkSoft']}
+          strokeWidth={4}
+          strokeDasharray="6,4"
+          style={{ cursor: 'pointer' }}
+          onClick={() => onHexClick(hex.id)}
+        />
+      ))}
+      {robber && (
+        <image
+          href="/art/robber.png"
+          x={robber.position.x - (PROJ_SIZE * ROBBER_W_FRACTION) / 2}
+          y={robber.position.y - PROJ_SIZE * ROBBER_Y_OFFSET_FRACTION}
+          width={PROJ_SIZE * ROBBER_W_FRACTION}
+          height={PROJ_SIZE * ROBBER_H_FRACTION}
+          preserveAspectRatio="xMidYMax meet"
+          role="button"
+          aria-label="Robber actions"
+          tabIndex={0}
+          onPointerDown={robberDraggable ? onRobberPointerDown : undefined}
+          onClick={onRobberClick}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            e.preventDefault();
+            onRobberClick();
+          }}
+          onMouseEnter={() => onRobberHover(robber.id, true)}
+          onMouseLeave={() => onRobberHover(robber.id, false)}
+          style={{ cursor: robberDraggable ? 'grab' : 'pointer' }}
+        />
+      )}
     </>
   );
 });

@@ -41,10 +41,18 @@ export const SpawnTargetLayer = React.memo(function SpawnTargetLayer({
         <g
           key={t.id}
           role="button"
-          aria-label={label}
+          tabIndex={0}
+          aria-label={typeof t.badge === 'number' ? `${label} · ${t.badge} ${t.badge === 1 ? 'step' : 'steps'}` : label}
           style={{ cursor: 'pointer' }}
           onMouseEnter={onHover ? () => onHover(t.id) : undefined}
           onMouseLeave={onHover ? () => onHover(null) : undefined}
+          onFocus={onHover ? () => onHover(t.id) : undefined}
+          onBlur={onHover ? () => onHover(null) : undefined}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            e.preventDefault();
+            onSelect(t.id);
+          }}
           onClick={(e) => {
             e.stopPropagation();
             onSelect(t.id);

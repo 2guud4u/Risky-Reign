@@ -9,6 +9,7 @@ import {
   HexLayout,
   DockSpec,
   Price,
+  DevSpawnPayload,
 } from 'common';
 import { readSavedSession, saveSession } from '../utils/session';
 
@@ -87,8 +88,6 @@ const actionSpec = {
     defenderName,
   }),
   rollBattleDie: (soldierId: string) => ({ soldierId }),
-  repositionSoldier: (soldierId: string, targetVertexId: string) => ({ soldierId, targetVertexId }),
-  finishRepositioning: () => ({}),
   moveRobberAfterWin: (hexId: string) => ({ hexId }),
   continueBattle: () => ({}),
   endBattle: () => ({}),
@@ -123,6 +122,8 @@ const actionSpec = {
     wantResource,
     giveCount,
   }),
+  // Dev tools: the whole payload is the discriminated union — pass it through.
+  devSpawn: (payload: DevSpawnPayload) => payload,
 } satisfies Partial<{
   [E in keyof ClientToServerEvents]: (...args: never[]) => Omit<EmitPayload<E>, 'roomId'>;
 }>;

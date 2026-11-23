@@ -18,8 +18,8 @@ import { C } from '../theme';
  *  - Duel (Single or Chain shot): firing opens it pending — the board
  *    freezes like a battle while the cannon's die waits on the shooter and
  *    each victim's die waits on that soldier's owner. Everyone clicks their
- *    own dice (the server rolls them after the deadline); once every die is
- *    in, margin outcomes land and the reveal lingers ~3s.
+ *    own dice; the server rolls only disconnected seats immediately and
+ *    any remaining dice at the deadline. The resolved result lingers ~3s.
  *  - Wall (GLOSSARY "Wall" breach): a Single shot shows the shooter an
  *    unrolled breach die (rollWallShot; the server rolls at 10s or on
  *    disconnect) while the board freezes — then everyone sees the die and

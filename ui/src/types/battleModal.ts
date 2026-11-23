@@ -12,13 +12,6 @@ export interface TroopSlot {
   s: SoldierBattleState;
 }
 
-/** One injured survivor resting on a vertex, waiting to be repositioned. */
-export interface RepositionTroop {
-  soldierId: string;
-  ownerName: string;
-  vertexId: string;
-}
-
 /** One compared die pair from the just-resolved round. */
 export interface DiceMatch {
   /** Attacker's roll. */

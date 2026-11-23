@@ -130,9 +130,11 @@ export const vertexBuildActions = (input: BoardActionsInput, vertex: VertexNode,
  */
 export const edgeBuildActions = (input: BoardActionsInput, edge: EdgeNode, rules: BoardRules) => {
   const { room, board, me, emit } = input;
-  const check = rules.roadCheck(edge.id);
-  const actions: BubbleAction[] = [
-    {
+  const actions: BubbleAction[] = [];
+  const road = edge.roadId ? board.roads[edge.roadId] : null;
+  if (!road) {
+    const check = rules.roadCheck(edge.id);
+    actions.push({
       key: 'road',
       icon: 'build',
       label: 'Build Road',
@@ -153,9 +155,8 @@ export const edgeBuildActions = (input: BoardActionsInput, edge: EdgeNode, rules
       coach: input.coachKey === 'road' && check.allowed,
       closeOnRun: true,
       family: 'build',
-    },
-  ];
-  const road = edge.roadId ? board.roads[edge.roadId] : null;
+    });
+  }
   if (room.wallsEnabled && road && !road.isWall && road.ownerId === me.name) {
     actions.push({
       key: 'wall',

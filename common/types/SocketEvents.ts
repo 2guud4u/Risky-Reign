@@ -71,6 +71,63 @@ export interface RejoinSeat {
   color: string;
 }
 
+/**
+ * Dev-tools payload (room.devMode only; the server refuses otherwise).
+ * `place`/`remove` mutate the board directly — no rules, costs, or turn
+ * checks; overwriting an occupied vertex/edge replaces the piece there.
+ */
+export type DevSpawnPayload =
+  | {
+      kind: 'place';
+      what: 'settlement' | 'city';
+      vertexId: string;
+    }
+  | {
+      kind: 'place';
+      what: 'road';
+      edgeId: string;
+    }
+  | {
+      kind: 'place';
+      what: 'soldier';
+      vertexId: string;
+      soldierType?: 'infantry' | 'cannon';
+      injured?: boolean;
+      stationed?: boolean;
+      /** Aboard this ship — only honored when the ship sits on the vertex. */
+      aboardShipId?: string;
+    }
+  | {
+      kind: 'place';
+      what: 'ship';
+      vertexId: string;
+    }
+  | {
+      kind: 'remove';
+      what: 'settlement' | 'road' | 'ship';
+      /** settlementId / roadId / shipId. */
+      id: string;
+    }
+  | {
+      kind: 'remove';
+      what: 'soldier';
+      vertexId: string;
+      /** Which soldier on the vertex — omitted removes every soldier of the
+       *  acting player standing there. */
+      soldierId?: string;
+    }
+  | {
+      kind: 'grant';
+      /** Defaults to the acting player when omitted. */
+      playerName?: string;
+      what: 'resource' | 'devCard' | 'victoryPoint';
+      /** Resource key (required for 'resource'). */
+      key?: string;
+      /** Development card type (required for 'devCard'). */
+      card?: string;
+      count?: number;
+    };
+
 /** Client → server events: name → payload the client emits. */
 export interface ClientToServerEvents {
   /** `asCity`: during setup, place a city directly (room's `setupCities` setting). */
@@ -112,8 +169,6 @@ export interface ClientToServerEvents {
   healSoldier: (data: { roomId: string; soldierId: string; payWith?: ResourceKey }) => void;
   startAttack: (data: { roomId: string; soldierIds: string[]; targetVertexId: string; defenderName?: string }) => void;
   rollBattleDie: (data: { roomId: string; soldierId: string }) => void;
-  repositionSoldier: (data: { roomId: string; soldierId: string; targetVertexId: string }) => void;
-  finishRepositioning: (data: { roomId: string }) => void;
   moveRobberAfterWin: (data: { roomId: string; hexId: string }) => void;
   continueBattle: (data: { roomId: string }) => void;
   endBattle: (data: { roomId: string }) => void;
@@ -142,6 +197,8 @@ export interface ClientToServerEvents {
   editBoard: (data: { roomId: string; layouts: HexLayout[]; docks?: DockSpec[] }) => void;
   /** Host-only: gate who may change rules/board while waiting (customization lock). */
   setRulesLock: (data: { roomId: string; locked: boolean }) => void;
+  /** Dev tools: raw board/player mutation; refused unless the room is in dev mode. */
+  devSpawn: (data: { roomId: string } & DevSpawnPayload) => void;
   endTurn: (data: { roomId: string }) => void;
   undoBuild: (data: { roomId: string }) => void;
   drawDevelopmentCard: (data: { roomId: string }) => void;

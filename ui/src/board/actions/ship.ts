@@ -5,14 +5,15 @@ import {
   SoldierObj,
   adjacentVertexIds,
   isCoastVertex,
-  isWaterVertex,
-  shipAt,
+  planShipSail,
   troopsAboard,
 } from 'common';
 import { BubbleAction } from '../../components/board/ActionBubbles';
 import { PriceText } from '../../utils/price';
-import { BoardActionsInput, ALLOWED } from './types';
+import { directionAngleOf, directionOf } from '../../utils/direction';
+import { BoardActionsInput } from './types';
 import { BoardRules } from './rules';
+import { choiceGroup, firstAllowed } from './helpers';
 
 /**
  * The Disembark bubble for troops aboard a ship: one chip per kind of troop
@@ -20,44 +21,40 @@ import { BoardRules } from './rules';
  * twice would be noise). Troops land on the ship's own vertex, so each chip
  * lands the first such troop straight away.
  */
-export const disembarkAction = (
-  input: BoardActionsInput,
+const disembarkAction = (
+  { emit }: BoardActionsInput,
   rules: BoardRules,
   troops: SoldierObj[],
-  family: 'troops' | 'ship'
+  landingAt: string,
 ): BubbleAction => {
-  const { board, emit } = input;
   const kinds = new Map<string, SoldierObj[]>();
   for (const s of troops) {
-    const k = `${s.type === 'cannon' ? 'cannon' : s.injured ? 'injured soldier' : 'soldier'}`;
-    kinds.set(k, [...(kinds.get(k) ?? []), s]);
+    const kind = s.type === 'cannon' ? 'cannon' : s.injured ? 'injured soldier' : 'soldier';
+    const group = kinds.get(kind);
+    if (group) group.push(s);
+    else kinds.set(kind, [s]);
   }
-  const landingAt = (s: SoldierObj) => board.ships[s.aboardShipId!]?.vertexId ?? s.vertexId;
   const choices: BubbleAction[] = [...kinds].map(([kind, group]) => {
-    const lander = group.find((s) => rules.disembarkCheck(s.id, landingAt(s)).allowed);
+    const { candidate: lander, check } = firstAllowed(group, (s) => rules.disembarkCheck(s.id, landingAt));
     return {
       key: `land-${group[0].id}`,
       icon: 'move' as const,
       label: group.length > 1 ? `Land ${kind} (${group.length})` : `Land ${kind}`,
       costText: '1 action',
-      check: lander ? ALLOWED : rules.disembarkCheck(group[0].id, landingAt(group[0])),
+      check,
       run: () => {
-        if (lander) emit.disembarkSoldier(lander.id, landingAt(lander));
+        if (lander) emit.disembarkSoldier(lander.id, landingAt);
       },
-      eligible: !!lander,
+      pinned: true,
     };
   });
-  const anyLand = choices.some((c) => c.eligible);
-  return {
+  return choiceGroup({
     key: 'disembark',
     icon: 'ship',
     label: `Disembark ${troops.length}`,
-    costText: 'Pick who lands',
-    check: anyLand ? ALLOWED : choices[0].check,
-    run: () => {},
-    choices,
-    family,
-  };
+    costText: 'Choose one troop to land',
+    family: 'ship',
+  }, choices, { allowed: false, reason: 'No troops aboard' });
 };
 
 /**
@@ -81,20 +78,12 @@ export const shipActions = (
   // Sail: enter the pick-mode — BoardView highlights every water vertex the
   // ship can reach within its remaining steps and a click emits the hops.
   if (room.shipsEnabled && phase === 'Action') {
-    // Probe the shared check against an adjacent water vertex for the most
-    // precise reason when sailing is blocked.
-    const probe = adjacentVertexIds(board, ship.vertexId).find(
-      (vid) => isWaterVertex(board, vid) && !shipAt(board, vid)
-    );
-    const sailCheck = probe
-      ? rules.moveShipCheck(ship.id, probe)
-      : { allowed: false, reason: 'No water vertex next to this ship' };
     actions.push({
       key: 'sail',
       icon: 'ship',
       label: 'Sail',
-      costText: `${steps} step${steps === 1 ? '' : 's'} left`,
-      check: sailCheck,
+      costText: `${steps} step${steps === 1 ? '' : 's'} left · choose a destination next`,
+      check: planShipSail(room, me.name, ship.id).check,
       run: () => emit.setSailingShipId(ship.id),
       family: 'ship',
     });
@@ -103,37 +92,38 @@ export const shipActions = (
   // Convert to settlement: one chip per legal coast vertex (the ship's own
   // or an adjacent one), gated by the shared check.
   if (room.shipsEnabled && phase === 'Build' && mine) {
-    const settleChoices: BubbleAction[] = [ship.vertexId, ...adjacentVertexIds(board, ship.vertexId)]
-      .filter((vid) => isCoastVertex(board, vid))
-      .map((vid) => ({
+    const from = board.vertices[ship.vertexId];
+    const choices = [ship.vertexId, ...adjacentVertexIds(board, ship.vertexId)].flatMap((vid): BubbleAction[] => {
+      if (!isCoastVertex(board, vid)) return [];
+      const to = board.vertices[vid];
+      const direction = from.id === vid ? undefined : directionOf(from, to);
+      const check = rules.convertShipCheck(ship.id, vid);
+      return [{
         key: `settle-${vid}`,
-        icon: 'settlement' as const,
-        label: 'This coast',
+        icon: 'settlement',
+        label: direction ? `Coast to the ${direction}` : 'Ship’s current spot',
         costText: React.createElement(PriceText, { price: ShipSettlePrice }),
-        check: rules.convertShipCheck(ship.id, vid),
+        check,
         run: () => emit.convertShipToSettlement(ship.id, vid),
-        eligible: rules.convertShipCheck(ship.id, vid).allowed,
-      }));
-    const anySettle = settleChoices.some((c) => c.eligible);
-    actions.push({
+        closeOnRun: true,
+        direction,
+        angle: direction ? directionAngleOf(from, to) : undefined,
+      }];
+    });
+    actions.push(choiceGroup({
       key: 'convert',
       icon: 'settlement',
       label: 'Settle Ship',
-      costText: React.createElement(PriceText, { price: ShipSettlePrice }),
-      check: anySettle
-        ? ALLOWED
-        : settleChoices[0]?.check ?? { allowed: false, reason: 'No coast vertex to settle on' },
-      run: () => {},
-      choices: settleChoices,
+      costText: 'Choose a coast vertex',
       family: 'ship',
-    });
+    }, choices, { allowed: false, reason: 'No coast vertex to settle on' }));
   }
 
   // Disembark: each troop aboard lands on the ship's vertex (own turn,
   // Action phase — the rule check decides the rest).
   if (room.shipsEnabled && phase === 'Action' && crew.length > 0) {
     const own = crew.filter((s) => s.owner === me.name);
-    if (own.length > 0) actions.push(disembarkAction(input, rules, own, 'ship'));
+    if (own.length > 0) actions.push(disembarkAction(input, rules, own, ship.vertexId));
   }
   return actions;
 };

@@ -13,6 +13,7 @@ import {
   TURN_MODE_PRESETS,
   shuffle,
 } from 'common';
+import { DEV_PRESET } from './devPreset';
 
 /**
  * Post a completed trade to the room chat log so every player sees who gave
@@ -206,6 +207,7 @@ export function createGameRoom(roomId: string, firstPlayerName: string): GameRoo
     lastActivityAt: Date.now(),
     spectators: [],
     passwordHash: null,
+    devMode: DEV_PRESET,
   };
   putRoom(roomId, room);
   return room;

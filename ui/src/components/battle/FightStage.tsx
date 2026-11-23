@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import type { BattlePairOutcome } from 'common';
 import { FIGHT_GAP, TROOP_ART, TROOP_R } from '../../constants';
 import { BATTLE_ART, SOLDIER_ART, INJURED_SOLDIER_ART, CANNON_STATIONED_ART, CANNON_UNSTATIONED_ART, type TintArt } from '../../utils/tintedArt';
 import { ROBBER_ART, SOLDIER_ICON_HEIGHT, SOLDIER_ICON_LIFT } from './constants';
@@ -69,13 +70,7 @@ const TROOP_POSES: Record<string, string[]> = {
 
 // ---------------------------------------------------------------- types
 
-export type FightOutcome =
-  | 'killAttacker' | 'injureAttacker'
-  | 'killDefender' | 'injureDefender'
-  | 'miss'        // ranged shot only: the ball lands short
-  | 'flee'        // unstationed cannon wins: it rolls out of the fight
-  | 'escape'      // injured fight only: the injured defender rolled higher and scuttles off
-  | 'draw';       // nobody can hurt anybody (unstationed cannons only)
+type FightOutcome = BattlePairOutcome | 'miss'; // A ranged shot can land short.
 
 export interface FightTroop {
   /** Pose kind: soldier | injured | cannonStationed | cannonUnstationed | robber. */
@@ -455,20 +450,6 @@ export function playFights(svg: SVGElement, fights: Fight[], onDone?: () => void
     }
   };
 
-  /** Unstationed cannon wins: rolls back out of the arena; nobody is hurt. */
-  const flee = (can: TroopHandle, t0: number) => {
-    anim(
-      can.outer,
-      [
-        { transform: 'translateX(0)', opacity: 1 },
-        { transform: `translateX(${-can.dir * 6}px) translateY(-3px)`, offset: 0.12 },
-        { transform: `translateX(${-can.dir * 150}px)`, opacity: 0 },
-      ],
-      t0 + 200,
-      900,
-      { easing: 'ease-in' }
-    );
-  };
 
   // ---- build each fight ----
   const multi = fights.length > 1;
@@ -491,24 +472,6 @@ export function playFights(svg: SVGElement, fights: Fight[], onDone?: () => void
 
     const tF = t0;
 
-    if (f.outcome === 'draw') {
-      const b = spawn('g', {}, row);
-      el('rect', { x: scene.cx - 110, y: 60, width: 220, height: 44, rx: 10, fill: C['panel.dark'], stroke: C['panel.edge'] }, b);
-      const t = el('text', { x: scene.cx, y: 88, 'text-anchor': 'middle', fill: C['fight.text'], 'font-size': 15, 'font-weight': 700 }, b) as SVGTextElement;
-      t.textContent = 'Battle ends: draw';
-      t.setAttribute('paint-order', 'stroke');
-      t.setAttribute('stroke', C['fight.outline']);
-      t.setAttribute('stroke-width', '4');
-      b.style.opacity = '0';
-      anim(b, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0)' }], t0 + 300, 300);
-      return;
-    }
-    if (f.outcome === 'flee') {
-      const can = a.kind === 'cannonUnstationed' ? a : d;
-      flee(can, tF);
-      if (single) resultLabel(row, tF + 1200, 'Cannon fled', C['fight.flee']);
-      return;
-    }
     if (f.outcome === 'escape') {
       // Attacker thrusts at air; the injured defender scuttles away.
       const reach = d.x - a.x - (POSES.thrust.ax * K + 6);

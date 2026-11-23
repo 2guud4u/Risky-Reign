@@ -12,6 +12,7 @@ import {
   SOLDIER_BADGE_R,
 } from '../../constants';
 import { DragSettle, SoldierDragState } from '../../types/board';
+import type { SoldierMoveTarget } from '../../board/selectors';
 import { C } from '../../theme';
 
 /** Settle spring: quick, slightly under-damped — lands with a soft pop. */
@@ -68,6 +69,7 @@ const SettleGhost: React.FC<{ settle: DragSettle; onDone: () => void }> = ({ set
 export const DragOverlays: React.FC<{
   /** Active soldier drag (drives the target rings and ghost). */
   drag: SoldierDragState | null;
+  targets: readonly SoldierMoveTarget[];
   /** True while the robber is being dragged. */
   robberDrag: boolean;
   /** Cursor position in SVG world coordinates. */
@@ -80,7 +82,7 @@ export const DragOverlays: React.FC<{
   vertices: Record<string, VertexNode>;
   /** Owner name -> chosen color (tints the soldier ghost). */
   colorOf: (ownerName: string) => string | undefined;
-}> = ({ drag, robberDrag, mousePos, settle, onSettleDone, vertices, colorOf }) => {
+}> = ({ drag, targets, robberDrag, mousePos, settle, onSettleDone, vertices, colorOf }) => {
   const reduce = useReducedMotion();
   // Reduced motion: skip the settle entirely — the drop resolves instantly.
   useEffect(() => {
@@ -89,24 +91,31 @@ export const DragOverlays: React.FC<{
 
   return (
     <>
-      {/* Drag feedback: highlight valid drop targets */}
-      {drag &&
-        drag.validTargets.map((tid) => {
-          const v = vertices[tid];
-          if (!v) return null;
-          return (
+      {targets.map(({ vertexId, kind }) => {
+        const v = vertices[vertexId];
+        if (!v || kind === 'blocked') return null;
+        const { x, y } = v.position;
+        const gate = kind === 'wallGate';
+        return (
+          <g key={vertexId} pointerEvents="none">
             <circle
-              key={tid}
-              cx={v.position.x}
-              cy={v.position.y}
+              cx={x}
+              cy={y}
               r={DROP_TARGET_RING_R}
               fill="none"
-              stroke={C['board.checkSoft']}
+              stroke={gate ? C['gold.deep'] : C['board.checkSoft']}
               strokeWidth={DROP_TARGET_STROKE_W}
               strokeDasharray="4,3"
             />
-          );
-        })}
+            {gate && (
+              <text x={x} y={y - DROP_TARGET_RING_R - 5} textAnchor="middle" fontSize={14} fontWeight={700}
+                fill={C['ink']} stroke={C['canvas']} strokeWidth={3} paintOrder="stroke">
+                Wall gate
+              </text>
+            )}
+          </g>
+        );
+      })}
 
       {/* Drag ghost following the cursor */}
       {drag && mousePos && (

@@ -244,6 +244,12 @@ export interface GameRoom {
    * start are always host-only and ignore this flag.
    */
   rulesLocked: boolean;
+  /**
+   * Dev-tools mode (from the server's DEV_PRESET env flag): when true the
+   * `devSpawn` action is accepted and clients render the dev panel. A
+   * room-level runtime flag — not a game rule, never part of undo/pending.
+   */
+  devMode: boolean;
   winner: string | null;
   roll: RollResult;
   /** Pending robber placement (a 7 roll or a played knight card). */
