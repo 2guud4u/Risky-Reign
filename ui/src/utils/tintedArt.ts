@@ -67,8 +67,7 @@ export interface WallSprite {
   h: number;
   /** Screen angle (degrees, y down) of the wall's long axis as drawn. */
   axisDeg: number;
-  /** Pixel on the wall's visual centerline, midway along its length:
-   *  the point that sits on the road's midpoint. */
+  /** Pixel halfway between the end-post footings, aligned to the road midpoint. */
   anchorX: number;
   anchorY: number;
 }
@@ -76,33 +75,32 @@ export interface WallSprite {
 export const WALL_SPRITES: WallSprite[] = [
   {
     art: { href: '/art/pieces/wall_90.png', maskHref: '/art/pieces/wall_90_mask.png' },
-    w: 946,
-    h: 660,
-    axisDeg: 20,
-    anchorX: 472,
-    anchorY: 351,
+    w: 474,
+    h: 150,
+    axisDeg: 0,
+    anchorX: 235,
+    anchorY: 140,
   },
   {
     art: { href: '/art/pieces/wall_30.png', maskHref: '/art/pieces/wall_30_mask.png' },
-    w: 963,
-    h: 962,
+    w: 241,
+    h: 546,
     axisDeg: -60,
-    anchorX: 481,
-    anchorY: 501,
+    anchorX: 120,
+    anchorY: 335,
   },
   {
     art: { href: '/art/pieces/wall_150.png', maskHref: '/art/pieces/wall_150_mask.png' },
-    w: 958,
-    h: 891,
+    w: 241,
+    h: 545,
     axisDeg: 60,
-    anchorX: 479,
-    anchorY: 461,
+    anchorX: 120,
+    anchorY: 332,
   },
 ];
-/** Reference px length the WALL_LENGTH_FRACTION scale targets; smaller =
- *  larger sprite on screen. Matches the sprites' true axial span (~1050-1140
- *  px across the three crops) so the wall run covers ~55% of an edge. */
-export const WALL_REFERENCE_LENGTH_PX = 900;
+/** The sprites' post-to-post axial span (px): equal across all three views by
+ *  construction, so one scale fits every orientation. */
+export const WALL_REFERENCE_LENGTH_PX = 402;
 /** The sprite each troop kind draws with (sizes: `TROOP_ART` in constants). */
 export const TROOP_SPRITES: Record<keyof typeof TROOP_ART, TintArt> = {
   soldier: SOLDIER_ART,
