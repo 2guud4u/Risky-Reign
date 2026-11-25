@@ -99,7 +99,7 @@ const ResourceGainLayer: React.FC = () => {
         return cubeToPixel(BOARD_CENTER, PROJ_SIZE);
       };
 
-      const spawnIcons = (target: { x: number; y: number }) => {
+      const spawnIcons = () => {
         const newIcons: FlyIcon[] = [];
         let staggerIdx = 0;
         for (const k of RESOURCES) {
@@ -110,6 +110,11 @@ const ResourceGainLayer: React.FC = () => {
           const screen = svg ? toScreen(svg, sp.x, sp.y) : null;
           const sx = screen ? screen.x : window.innerWidth / 2;
           const sy = screen ? screen.y : window.innerHeight / 2;
+
+          // Land on this resource's own fanned card (falls back to the tray
+          // center, then the Cards tab header).
+          let target: { x: number; y: number } = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+          resolveResourceAnchor((center) => { target = center; }, k);
 
           for (let i = 0; i < count; i++) {
             newIcons.push({
@@ -128,9 +133,9 @@ const ResourceGainLayer: React.FC = () => {
         }
       };
 
-      // The icons fly to the resource anchor (the "Your Resources" section
-      // when the Cards tab is open, otherwise the Cards tab header).
-      resolveResourceAnchor(spawnIcons);
+      // The icons fly to the resource anchor: each resource lands on its own
+      // fanned card in the hand tray.
+      spawnIcons();
     }
 
     prevResources.current = { ...res };

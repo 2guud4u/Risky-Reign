@@ -19,6 +19,10 @@ export const BUILD_CITY_POP_MS = 320;
 /** ms per smoke puff; each puff also carries a small stagger delay. */
 export const BUILD_PUFF_MS = 620;
 
+/** Hand-tray resource card pop: slightly under-damped so the card lands
+    with a soft pop, like DragOverlays' settle. */
+export const POP_SPRING = { type: 'spring' as const, stiffness: 520, damping: 24 };
+
 /** ms per card flight. */
 export const GAIN_DURATION = 5000;
 /** ms offset between successive cards. */

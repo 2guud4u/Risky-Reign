@@ -1,13 +1,66 @@
-import React, { useState } from 'react';
-import { canBuyDevelopmentCard, pendingBlock, playableDevCardIndexes, DevelopmentCardPrice, DEVELOPMENT_CARD_META, RESOURCES } from 'common';
+import React, { useEffect, useRef, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
+import { canBuyDevelopmentCard, pendingBlock, playableDevCardIndexes, DevelopmentCardPrice, DEVELOPMENT_CARD_META, RESOURCES, ResourceKey } from 'common';
 import { useGameState } from '../contexts/GameContext';
 import { useSocket } from '../contexts/SocketContext';
 import { DEV_CARD_ICONS, RESOURCE_ICONS } from '../utils/resourceIcons';
+import { POP_SPRING } from '../constants';
 import GameIcon from '../components/ui/GameIcon';
 import Button from '../components/ui/Button';
 import { PriceText, priceLabel } from '../utils/price';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { C } from '../theme';
+
+/**
+ * One fanned resource card. The card body is keyed by count, so every count
+ * change replays its entrance: cards spring up into the fan when the count
+ * rises (roll, steal, trade) and settle back in when it drops (spending,
+ * discarding). On first mount the fan deals in left to right (`delay`).
+ */
+const ResourceCard: React.FC<{
+  resource: ResourceKey;
+  count: number;
+  tilt: number;
+  delay: number;
+}> = ({ resource, count, tilt, delay }) => {
+  const reduce = useReducedMotion();
+  const prevCount = useRef(count);
+  const delta = count - prevCount.current;
+  useEffect(() => { prevCount.current = count; }, [count]);
+
+  const initial = reduce ? false : delta > 0
+    ? { y: 16, scale: 1.1, opacity: 0.4 }
+    : delta < 0
+      ? { y: -8, scale: 0.9 }
+      : { y: 26, scale: 0.9, opacity: 0 };
+
+  return (
+    <motion.div
+      key={count}
+      initial={initial}
+      animate={{
+        y: 0, scale: 1, opacity: 1,
+        // Deal stagger belongs to the entrance only, not the hover lift.
+        ...(delta === 0 && !reduce ? { transition: { ...POP_SPRING, delay: delay / 1000 } } : null),
+      }}
+      // Same 6px lift the dev cards get from `hover:-translate-y-1.5`; a
+      // motion element's inline transform can't be overridden by classes.
+      whileHover={reduce ? undefined : { y: -6 }}
+      transition={POP_SPRING}
+      className="flex flex-col items-center justify-center w-[52px] h-[74px] rounded-lg border-2 border-ink-faint/45 bg-canvas-raised shadow-card -ml-3.5 first:ml-0"
+      data-resource-card={resource}
+      style={{ rotate: tilt, transformOrigin: 'bottom center' }}
+      title={`${resource}: ${count}`}
+    >
+      <span className="text-ink leading-none">
+        <GameIcon name={RESOURCE_ICONS[resource]} size={24} />
+      </span>
+      <span className="mt-1 px-1.5 py-px rounded-md bg-ink text-white text-[11px] font-extrabold leading-tight">
+        {count}
+      </span>
+    </motion.div>
+  );
+};
 
 /**
  * The current player's hand tray: resources, playable development cards,
@@ -70,27 +123,18 @@ const ResourceDisplay: React.FC = () => {
           boxShadow: 'var(--tw-shadow, 0 4px 12px rgba(45,37,32,.12)), inset 0 2px 0 rgba(255,255,255,.15)',
         }}
       >
-        {/* Resource cards, fanned like a physical hand. */}
+        {/* Resource cards, fanned like a physical hand: dealt in left to
+            right, springing up when a count rises and dipping when it drops. */}
         <div className="flex items-end" data-resource-cards="true">
-          {RESOURCES.map((resource, i) => {
-            const count = me.resources[resource] ?? 0;
-            const tilt = i % 2 === 0 ? '-4deg' : '4deg';
-            return (
-              <div
-                key={resource}
-                className="flex flex-col items-center justify-center w-[52px] h-[74px] rounded-lg border-2 border-ink-faint/45 bg-canvas-raised shadow-card -ml-3.5 first:ml-0 transition-transform"
-                style={{ transform: `rotate(${tilt})`, transformOrigin: 'bottom center' }}
-                title={`${resource}: ${count}`}
-              >
-                <span className="text-ink leading-none">
-                  <GameIcon name={RESOURCE_ICONS[resource]} size={24} />
-                </span>
-                <span className="mt-1 px-1.5 py-px rounded-md bg-ink text-white text-[11px] font-extrabold leading-tight">
-                  {count}
-                </span>
-              </div>
-            );
-          })}
+          {RESOURCES.map((resource, i) => (
+            <ResourceCard
+              key={resource}
+              resource={resource}
+              count={me.resources[resource] ?? 0}
+              tilt={i % 2 === 0 ? -4 : 4}
+              delay={i * 60}
+            />
+          ))}
         </div>
 
         <div className="self-stretch w-px my-1 bg-canvas-raised/20" />

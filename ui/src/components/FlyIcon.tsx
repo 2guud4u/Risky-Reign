@@ -26,17 +26,25 @@ export function toScreen(
 }
 
 /**
- * Resolve the resource anchor point: the center of the "Your Resources"
- * section when the Cards tab is open, otherwise the center of the Cards tab
- * header (falling back to the screen center if neither is present).
+ * Resolve the resource anchor point: the center of the fanned card for
+ * `resource` (falling back to the whole "Your Resources" section when that
+ * card isn't on screen), then the Cards tab header, then the screen center.
  */
 export function resolveResourceAnchor(
-  onResolve: (center: { x: number; y: number }) => void
+  onResolve: (center: { x: number; y: number }) => void,
+  resource?: string
 ): void {
   const centerOf = (el: Element) => {
     const r = el.getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   };
+  if (resource) {
+    const card = document.querySelector(`[data-resource-card="${resource}"]`);
+    if (card) {
+      onResolve(centerOf(card));
+      return;
+    }
+  }
   const section = document.querySelector('[data-resource-section]');
   if (section) {
     onResolve(centerOf(section));
