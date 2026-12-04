@@ -31,22 +31,17 @@ yarn build
 cd ..
 ```
 
-### Step 4: Run Backend and Frontend Separately (Alternative to dev command)
-```bash
-# Terminal 1: Run backend
-cd backend
-yarn dev
+### Step 4: Run both development servers
 
-# Terminal 2: Run frontend  
-cd frontend
-yarn start
+From the repo root:
+
+```bash
+npm run dev
 ```
 
-## Alternative: If you want to use the dev command
-If you want to use the original dev command, make sure the common package builds properly first:
+Open `http://localhost:3000`. The backend listens on port `3001` by default. Press Ctrl+C to stop both servers.
 
-1. Build common package: `cd common && yarn build`
-2. Then run: `yarn dev` from root
+To run them in separate terminals instead, use `npm run dev:backend` and `npm run dev:ui` from the repo root.
 
 ## Key Issues Fixed
 1. **Path references**: Changed from `./.dist/` to `./dist/` in common/package.json

@@ -188,13 +188,13 @@ const RoomSession: React.FC = () => {
     };
   }, [notice]);
 
-  // The ocean backdrop covers everything except Customize Game — the live
+  // The starry-night backdrop covers everything except Customize Game — the live
   // board tiles the same texture anyway, and every pre-game screen (lobby,
-  // waiting room, rejoin picker, paused/resume) floats its card on the water.
-  const showOceanBg = view !== 'customizeGame';
+  // waiting room, rejoin picker, paused/resume) floats its card on the night.
+  const showNightBg = view !== 'customizeGame';
 
   return (
-    <div className={`min-h-dvh flex flex-col items-center${showOceanBg ? ' bg-ocean' : ''}`}>
+    <div className={`min-h-dvh flex flex-col items-center${showNightBg ? ' bg-starry-night' : ''}`}>
       {/* No p-4 on this wrapper: every child page declares its own min-h-dvh +
           padding, and content-box padding on a min-h-dvh wrapper overflows
           the viewport by 32px — a permanent scrollbar. */}

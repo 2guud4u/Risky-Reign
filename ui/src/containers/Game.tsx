@@ -243,7 +243,7 @@ const Game: React.FC = () => {
           variant="unstyled"
           onClick={() => setMenuOpen((open) => !open)}
           // White-circle backing, same look as the left-edge map buttons: the
-          // bare icon was unreadable on the ocean/board texture.
+          // bare icon was unreadable on the night-sky/board backdrop.
           className="w-12 h-12 rounded-full border-2 border-ink-faint/50 bg-canvas-raised text-ink-soft shadow-lg leading-none hover:scale-110 hover:border-sky active:scale-95 motion-reduce:hover:scale-100 motion-reduce:active:scale-100 transition-transform"
           title="Menu"
           aria-label="Menu"

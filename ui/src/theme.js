@@ -121,7 +121,7 @@ export const colors = {
 
   // Misc chrome.
   wood: { from: '#a9713e', to: '#8f5c2d' }, // hand-tray gradient
-  water: { fallback: '#38bdf8' }, // behind a missing/slow ocean texture
+  backdrop: { night: '#05070f' }, // darkest navy of the night-sky base gradient
   neutral: { pale: '#eee', grey: '#ccc', dim: '#DDD' },
 };
 

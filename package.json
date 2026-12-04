@@ -10,6 +10,7 @@
   "scripts": {
     "build:common": "npm run build -w common",
     "watch:common": "npm run build -w common -- -w",
+    "dev": "npm run build:common && concurrently --kill-others --names backend,ui \"npm run dev -w backend\" \"npm run start -w ui --ignore-scripts\"",
     "dev:backend": "npm run build:common && npm run dev -w backend",
     "dev:ui": "npm run build:common && npm run start -w ui",
     "build": "npm run build:common && npm run build -w backend && npm run build -w ui",
@@ -17,6 +18,7 @@
     "mask-painter": "vite --config tools/mask-painter/vite.config.ts"
   },
   "devDependencies": {
+    "concurrently": "^9.2.1",
     "prettier": "^3.4.2",
     "typescript": "^5.4.0"
   }
