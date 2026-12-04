@@ -34,27 +34,19 @@ export interface PieceConfig {
   figureScale?: number;
 }
 
-/**
- * The three wall views, all cut from one sheet (same scale, light and style),
- * named by the screen angle of the road the wall crosses. Exported at native
- * crop size (longSide exceeds every crop). The horizontal one is the art
- * source; the ±60° views are affine images of it (posts stay vertical, the
- * ground line runs ±60° at the same axial length), so all three share one
- * scale and read as the same wall. Repaint the horizontal wall's crop, or
- * regenerate the sheet with the image generator (`gen-image`), then re-derive
- * the diagonals.
- */
-const wall = (id: string, label: string, crop: CropRect): PieceConfig => ({
-  label,
-  source: 'art-src/wall.png',
-  crop,
-  maskLayer: `art-src/${id}.mask.png`,
-  silhouetteLayer: `art-src/${id}.silhouette.png`,
-  paintLayer: `art-src/${id}.paint.png`,
-  outArt: `ui/public/art/pieces/${id}.png`,
-  outMask: `ui/public/art/pieces/${id}_mask.png`,
-  longSide: 640,
-});
+function wallPiece(id: string, label: string): PieceConfig {
+  return {
+    label,
+    source: `art-src/${id}.png`,
+    maskLayer: `art-src/${id}.mask.png`,
+    silhouetteLayer: `art-src/${id}.silhouette.png`,
+    paintLayer: `art-src/${id}.paint.png`,
+    outArt: `ui/public/art/pieces/${id}.png`,
+    outMask: `ui/public/art/pieces/${id}_mask.png`,
+    longSide: 640,
+  };
+}
+
 
 export const PIECES: Record<string, PieceConfig> = {
   settlement: {
@@ -67,9 +59,9 @@ export const PIECES: Record<string, PieceConfig> = {
     outMask: 'ui/public/art/settlement_mask.png',
     longSide: 512,
   },
-  wall_90: wall('wall_90', 'Wall — horizontal (vertical road)', { x: 8, y: 8, w: 486, h: 162 }),
-  wall_30: wall('wall_30', 'Wall — rising / (road at 30°)', { x: 502, y: 8, w: 243, h: 583 }),
-  wall_150: wall('wall_150', 'Wall — falling \\ (road at 150°)', { x: 753, y: 8, w: 243, h: 583 }),
+  wall: wallPiece('wall', 'Wall — vertical road'),
+  'wall-rising': wallPiece('wall-rising', 'Wall — rising road'),
+  'wall-falling': wallPiece('wall-falling', 'Wall — falling road'),
   soldier: {
     label: 'Soldier — standing',
     source: 'art-src/soldier.png',

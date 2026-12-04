@@ -1,47 +1,30 @@
 import React from 'react';
-import { BOARD_VERTEX_SIZE, WALL_LENGTH_FRACTION } from '../../constants';
+import { BOARD_VERTEX_SIZE } from '../../constants';
 import { BoardEdgeRender, BoardVertexRender } from '../../types/board';
-import { houseFrame } from '../../utils/boardPresentation';
-import { CITY_ART, SETTLEMENT_ART, WALL_REFERENCE_LENGTH_PX, WALL_SPRITES } from '../../utils/tintedArt';
+import { houseFrame, wallView } from '../../utils/boardPresentation';
+import { CITY_ART, SETTLEMENT_ART, WALL_VIEWS } from '../../utils/tintedArt';
 import { TintedSprite } from '../TintedSprite';
 import { usePieceHidden } from './buildFx';
 import { C } from '../../theme';
 
-/** Signed difference a − b folded into (−90, 90]: walls are symmetric
- *  under a half turn, so only the line's direction matters. */
-const lineDelta = (a: number, b: number) => {
-  const d = (((a - b) % 180) + 180) % 180;
-  return d > 90 ? d - 180 : d;
-};
-
-/**
- * One wall: the owner-tinted sprite whose drawn axis is closest to
- * perpendicular to the road, rotated only by the remainder (a few degrees)
- * so its perspective and lighting stay as drawn. Never catches input.
- */
+/** Each road direction has a painted view with its base on the road midpoint. */
 const Wall: React.FC<{ edge: BoardEdgeRender }> = ({ edge }) => {
   const hidden = usePieceHidden(edge.id);
+  if (hidden) return null;
   const { start, end } = edge;
   const dx = end.x - start.x;
   const dy = end.y - start.y;
-  const length = Math.hypot(dx, dy);
-  if (hidden || length === 0) return null;
-  const wallAxis = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
-  const sprite = WALL_SPRITES.reduce((a, b) =>
-    Math.abs(lineDelta(wallAxis, a.axisDeg)) <= Math.abs(lineDelta(wallAxis, b.axisDeg)) ? a : b,
-  );
-  // One scale for every sprite (they share a sheet), set so the horizontal
-  // wall spans WALL_LENGTH_FRACTION of an edge.
-  const k = (length * WALL_LENGTH_FRACTION) / WALL_REFERENCE_LENGTH_PX;
+  const { art, width, height, footX, footY, boardWidth } = WALL_VIEWS[wallView(dx, dy)];
+  const scale = (Math.hypot(dx, dy) * boardWidth) / (100 * width);
+  if (scale === 0) return null;
   return (
     <TintedSprite
-      art={sprite.art}
+      art={art}
       color={edge.ownerColor ?? C['board.wood']}
-      x={-sprite.anchorX * k}
-      y={-sprite.anchorY * k}
-      width={sprite.w * k}
-      height={sprite.h * k}
-      transform={`translate(${(start.x + end.x) / 2},${(start.y + end.y) / 2}) rotate(${lineDelta(wallAxis, sprite.axisDeg)})`}
+      x={(start.x + end.x) / 2 - footX * scale}
+      y={(start.y + end.y) / 2 - footY * scale}
+      width={width * scale}
+      height={height * scale}
       pointerEvents="none"
     />
   );

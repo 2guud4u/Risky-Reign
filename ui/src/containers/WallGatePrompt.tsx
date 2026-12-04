@@ -6,7 +6,7 @@ import Button from '../components/ui/Button';
 import Dice from '../components/ui/Dice';
 import GameIcon from '../components/ui/GameIcon';
 import { TintedImg } from '../components/TintedSprite';
-import { CANNON_UNSTATIONED_ART, INJURED_SOLDIER_ART, SOLDIER_ART, WALL_SPRITES } from '../utils/tintedArt';
+import { CANNON_UNSTATIONED_ART, INJURED_SOLDIER_ART, SOLDIER_ART, WALL_VIEWS } from '../utils/tintedArt';
 import { C } from '../theme';
 import type { PendingPresentation } from './game/pendingPresentation';
 
@@ -76,9 +76,9 @@ const WallGatePrompt: React.FC<{ presentation: PendingPresentation['wallGate'] }
               </span>
             </div>
             <TintedImg
-              art={WALL_SPRITES[0].art}
+              art={WALL_VIEWS.vertical.art}
               color={colorOf(gate.wallOwnerName) ?? C['board.fallback']}
-              width={Math.round((56 * WALL_SPRITES[0].w) / WALL_SPRITES[0].h)}
+              width={Math.round((56 * WALL_VIEWS.vertical.width) / WALL_VIEWS.vertical.height)}
               height={56}
             />
           </div>

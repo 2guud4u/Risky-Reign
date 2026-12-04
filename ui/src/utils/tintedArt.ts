@@ -53,54 +53,23 @@ export const BATTLE_ART = {
   sack: { href: '/art/battle/sack.png' },
 } satisfies Record<string, TintArt>;
 
-/**
- * Wall art: one sprite per hex-edge orientation, cut from one sheet drawn at
- * a single scale and light (art-src/wall.png via tools/mask-painter). Each
- * keeps the angle it was drawn at so its perspective and shading stay right;
- * the board picks the sprite closest to perpendicular and rotates only the
- * few-degree remainder.
- */
-export interface WallSprite {
-  art: TintArt;
-  /** Sprite pixel size. */
-  w: number;
-  h: number;
-  /** Screen angle (degrees, y down) of the wall's long axis as drawn. */
-  axisDeg: number;
-  /** Pixel halfway between the end-post footings, aligned to the road midpoint. */
-  anchorX: number;
-  anchorY: number;
+function wallAsset(id: string, width: number, height: number, footX: number, footY: number, boardWidth: number) {
+  return {
+    art: { href: `/art/pieces/${id}.png`, maskHref: `/art/pieces/${id}_mask.png` },
+    width,
+    height,
+    footX,
+    footY,
+    boardWidth,
+  };
 }
 
-export const WALL_SPRITES: WallSprite[] = [
-  {
-    art: { href: '/art/pieces/wall_90.png', maskHref: '/art/pieces/wall_90_mask.png' },
-    w: 474,
-    h: 150,
-    axisDeg: 0,
-    anchorX: 235,
-    anchorY: 140,
-  },
-  {
-    art: { href: '/art/pieces/wall_30.png', maskHref: '/art/pieces/wall_30_mask.png' },
-    w: 241,
-    h: 546,
-    axisDeg: -60,
-    anchorX: 120,
-    anchorY: 335,
-  },
-  {
-    art: { href: '/art/pieces/wall_150.png', maskHref: '/art/pieces/wall_150_mask.png' },
-    w: 241,
-    h: 545,
-    axisDeg: 60,
-    anchorX: 120,
-    anchorY: 332,
-  },
-];
-/** The sprites' post-to-post axial span (px): equal across all three views by
- *  construction, so one scale fits every orientation. */
-export const WALL_REFERENCE_LENGTH_PX = 402;
+/** Independently drawn wall views, anchored at the center of the base. */
+export const WALL_VIEWS = {
+  vertical: wallAsset('wall', 411, 166, 206, 156, 388 / 11.2),
+  rising: wallAsset('wall-rising', 448, 375, 217, 247, (315 / 11.2) * (274 / 278)),
+  falling: wallAsset('wall-falling', 452, 357, 230, 239, (314 / 11.2) * (273 / 275)),
+};
 /** The sprite each troop kind draws with (sizes: `TROOP_ART` in constants). */
 export const TROOP_SPRITES: Record<keyof typeof TROOP_ART, TintArt> = {
   soldier: SOLDIER_ART,

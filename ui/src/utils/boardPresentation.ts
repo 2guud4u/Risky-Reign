@@ -27,6 +27,12 @@ export function houseFrame(
   return { x: cx - w / 2, y: cy - h / 2, w, h };
 }
 
+/** Screen axes of the three hex edges. Reversing the endpoints preserves the view. */
+export function wallView(dx: number, dy: number): 'vertical' | 'rising' | 'falling' {
+  if (Math.abs(dx) < Math.abs(dy)) return 'vertical';
+  return dx * dy < 0 ? 'rising' : 'falling';
+}
+
 
 
 /**
