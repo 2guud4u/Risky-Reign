@@ -68,7 +68,7 @@ No cannons
 Counts as one victory point
 Ships
 Build with 1 wood 1 sheep during Build: click a coast vertex your road or settlement touches — the ship spawns on that vertex. Ships sit on coast and sea vertices, and may dock over a settlement.
-Carries at most 8 slots of troops — a cannon takes 2 slots. Boarding and landing each cost the soldier's action and happen only on the ship's own coast vertex — a ship in open sea can't load or unload.
+Carries at most 4 slots of troops — a cannon takes 2 slots. Boarding and landing each cost the soldier's action and happen only on the ship's own coast vertex — a ship in open sea can't load or unload.
 Wind Movement: each ship moves ceil(this turn's dice roll / 2) during each player's own Action phase — a rolled 7 still gives 4. Moving the ship doesn't use the troops' actions.
 An empty ship belongs to whoever sails or boards it. A ship with troops aboard answers only to its owner, and other players can't board it.
 Troops aboard can be attacked like any troops on that vertex, but they must land before they can capture or start a fight.

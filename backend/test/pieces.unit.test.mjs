@@ -1146,19 +1146,19 @@ test("The Great Wall buff: the holder's walls need 5+ to breach", () => {
   assert.equal(room.board.roads[detached.id].isWall, false); // breached on 5+
 });
 
-test("a ship carries at most 8 slots — a cannon takes 2", () => {
+test("a ship carries at most 4 slots — a cannon takes 2", () => {
   const room = freshRoom();
   const [c] = coastPair(room);
   const sh = ship(room, "A", c);
-  // Eight infantry fill the ship.
-  for (let i = 0; i < 8; i++) soldier(room, "A", c, { aboardShipId: sh.id });
-  const ninth = soldier(room, "A", c);
+  // Four infantry fill the ship.
+  for (let i = 0; i < 4; i++) soldier(room, "A", c, { aboardShipId: sh.id });
+  const fifth = soldier(room, "A", c);
   assert.equal(
-    run(room, "embarkSoldier", "A", { soldierId: ninth.id, shipId: sh.id })
+    run(room, "embarkSoldier", "A", { soldierId: fifth.id, shipId: sh.id })
       .error,
-    "The ship is full (8/8 slots; a cannon takes 2)",
+    "The ship is full (4/4 slots; a cannon takes 2)",
   );
-  // Disembark one infantry (7 slots used): a cannon still needs 2, so it is
+  // Disembark one infantry (3 slots used): a cannon still needs 2, so it is
   // refused — one free slot is not enough.
   room.turnState.soldiersActedThisTurn = [];
   const one = Object.values(room.board.soldiers).find(
@@ -1170,10 +1170,10 @@ test("a ship carries at most 8 slots — a cannon takes 2", () => {
   assert.equal(
     run(room, "embarkSoldier", "A", { soldierId: cannon.id, shipId: sh.id })
       .error,
-    "The ship is full (7/8 slots; a cannon takes 2)",
+    "The ship is full (3/4 slots; a cannon takes 2)",
   );
-  // Disembark the cannon, then disembark one more infantry (6 slots used):
-  // a cannon now fits (6 + 2 = 8).
+  // Disembark the cannon, then disembark one more infantry (2 slots used):
+  // a cannon now fits (2 + 2 = 4).
   room.turnState.soldiersActedThisTurn = [];
   run(room, "disembarkSoldier", "A", { soldierId: cannon.id, vertexId: c });
   room.turnState.soldiersActedThisTurn = [];

@@ -33,15 +33,26 @@ describe('layoutCrewFormation', () => {
     expect(sorted[0].soldier.id).toBe('c');
   });
 
-  it('wraps a full crew at FORMATION_COLS slots per row', () => {
-    // 8 infantry = 8 slots = 2 rows of 4 (FORMATION_COLS).
+  it('lays a full crew (4 slots) out in a single row', () => {
+    // Capacity is 4 slots: 4 infantry = 4 slots = one row of 4 (FORMATION_COLS).
     const soldiers: Record<string, SoldierObj> = {};
-    for (let i = 0; i < 8; i++) soldiers[`s${i}`] = mk(`s${i}`, 'infantry');
+    for (let i = 0; i < 4; i++) soldiers[`s${i}`] = mk(`s${i}`, 'infantry');
     const board = boardWith(soldiers);
     const out = layoutCrewFormation(board, 'ship', { x: 0, y: 0 });
-    expect(out).toHaveLength(8);
+    expect(out).toHaveLength(4);
     const feet = new Set(out.map((fs) => Math.round(fs.y + fs.h / 2)));
-    expect(feet.size, '8 infantry wrap into 2 rows').toBe(2);
+    expect(feet.size, 'a full crew fits one row').toBe(1);
+  });
+
+  it('lays a cannon + 2 infantry crew (4 slots) in a single row', () => {
+    // The live-room case: cannon (2 slots) + 2 infantry = 4 slots = one row.
+    const board = boardWith({
+      c: mk('c', 'cannon', true), s1: mk('s1', 'infantry'), s2: mk('s2', 'infantry'),
+    });
+    const out = layoutCrewFormation(board, 'ship', { x: 0, y: 0 });
+    expect(out).toHaveLength(3);
+    const feet = new Set(out.map((fs) => Math.round(fs.y + fs.h / 2)));
+    expect(feet.size, 'cannon + 2 infantry share one row').toBe(1);
   });
 
   it('stacks one rank stack per owner', () => {

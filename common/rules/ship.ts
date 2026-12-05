@@ -57,7 +57,7 @@ export function troopsAboard(board: Board, shipId: string): SoldierObj[] {
  * the only gate — existing over-capacity crews are grandfathered, they simply
  * cannot board more until the ship has room.
  */
-export const SHIP_CAPACITY = 8;
+export const SHIP_CAPACITY = 4;
 
 /** Slots one soldier occupies aboard a ship: a cannon takes two. */
 export const shipSlotCost = (soldier: SoldierObj): number => (soldier.type === 'cannon' ? 2 : 1);
