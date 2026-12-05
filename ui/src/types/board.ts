@@ -1,4 +1,5 @@
 import { BoardEdge, BoardHex, BoardVertex, PixelCoord, PortType } from 'common';
+import type { TroopArtKind } from '../utils/garrisonFormation';
 
 /**
  * Types shared by the full-board renderer (BoardView) and its extracted
@@ -31,6 +32,8 @@ export interface SoldierDragState {
   soldierId: string;
   ownerName: string;
   fromVertexId: string;
+  /** The dragged troop's sprite kind, so the ghost matches its look. */
+  art: TroopArtKind;
 }
 
 /**
@@ -47,6 +50,8 @@ export interface DragSettle {
   to: PixelCoord;
   /** Ghost tint (soldier only). */
   color?: string;
+  /** Ghost sprite kind (soldier only); defaults to a healthy soldier. */
+  art?: TroopArtKind;
 }
 
 /**

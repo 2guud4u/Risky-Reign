@@ -2,18 +2,28 @@ import React, { useEffect } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { PixelCoord, VertexNode } from 'common';
 import {
+  BOARD_SOLDIER_SCALE,
   DROP_TARGET_RING_R,
   DROP_TARGET_STROKE_W,
   DRAG_GHOST_OPACITY,
   PROJ_SIZE,
   ROBBER_GHOST_OPACITY,
-  SOLDIER_BADGE_R,
+  TROOP_ART,
 } from '../../constants';
+import type { TroopArtKind } from '../../utils/garrisonFormation';
+import { TROOP_SPRITES } from '../../utils/tintedArt';
+import { TintedSprite } from '../TintedSprite';
 import { robberSpriteBox } from '../../utils/hex';
 import { DragSettle, SoldierDragState } from '../../types/board';
 import type { CrewDragState } from '../../hooks/useBoardGestures';
 import type { SoldierMoveTarget } from '../../board/selectors';
 import { C } from '../../theme';
+
+/** On-board size of the dragged troop sprite (matches the board formation scale). */
+const ghostSize = (art: TroopArtKind) => ({
+  w: TROOP_ART[art].w * BOARD_SOLDIER_SCALE,
+  h: TROOP_ART[art].h * BOARD_SOLDIER_SCALE,
+});
 
 /** Settle spring: quick, slightly under-damped — lands with a soft pop. */
 const SETTLE_SPRING = { type: 'spring' as const, stiffness: 320, damping: 22 };
@@ -32,18 +42,25 @@ const SettleGhost: React.FC<{ settle: DragSettle; onDone: () => void }> = ({ set
   }, [onDone]);
 
   if (settle.kind === 'soldier') {
+    const { w, h } = ghostSize(settle.art ?? 'soldier');
     return (
-      <motion.circle
-        initial={{ cx: settle.from.x, cy: settle.from.y, opacity: DRAG_GHOST_OPACITY }}
-        animate={{ cx: settle.to.x, cy: settle.to.y, opacity: 0.9 }}
+      <motion.g
+        initial={{ x: settle.from.x, y: settle.from.y, opacity: DRAG_GHOST_OPACITY }}
+        animate={{ x: settle.to.x, y: settle.to.y, opacity: 0.9 }}
         transition={{ ...SETTLE_SPRING, opacity: { duration: 0.35 } }}
         onAnimationComplete={onDone}
-        r={SOLDIER_BADGE_R}
-        fill={settle.color ?? C['board.fallback']}
-        stroke={C['fight.ball']}
-        strokeWidth={1.5}
-        pointerEvents="none"
-      />
+        style={{ pointerEvents: 'none' }}
+      >
+        <TintedSprite
+          art={TROOP_SPRITES[settle.art ?? 'soldier']}
+          color={settle.color ?? C['board.fallback']}
+          x={-w / 2}
+          y={-h / 2}
+          width={w}
+          height={h}
+          pointerEvents="none"
+        />
+      </motion.g>
     );
   }
   const from = robberSpriteBox(settle.from.x, settle.from.y, PROJ_SIZE);
@@ -65,7 +82,7 @@ const SettleGhost: React.FC<{ settle: DragSettle; onDone: () => void }> = ({ set
 
 /**
  * Drag feedback overlays: valid drop-target rings for a soldier drag, and the
- * ghost (soldier badge circle or robber image) that follows the cursor, plus
+ * ghost (soldier sprite or robber image) that follows the cursor, plus
  * the post-drop settle ghost.
  */
 export const DragOverlays: React.FC<{
@@ -123,32 +140,40 @@ export const DragOverlays: React.FC<{
         );
       })}
 
-      {/* Drag ghost following the cursor */}
-      {drag && mousePos && (
-        <circle
-          cx={mousePos.x}
-          cy={mousePos.y}
-          r={SOLDIER_BADGE_R}
-          fill={colorOf(drag.ownerName) ?? C['board.fallback']}
-          opacity={DRAG_GHOST_OPACITY}
-          stroke={C['fight.ball']}
-          strokeWidth={1.5}
-          pointerEvents="none"
-        />
-      )}
-      {/* Crew drag ghost following the cursor (same badge look as a soldier). */}
-      {crewDrag && mousePos && (
-        <circle
-          cx={mousePos.x}
-          cy={mousePos.y}
-          r={SOLDIER_BADGE_R}
-          fill={colorOf(crewDrag.ownerName) ?? C['board.fallback']}
-          opacity={DRAG_GHOST_OPACITY}
-          stroke={C['fight.ball']}
-          strokeWidth={1.5}
-          pointerEvents="none"
-        />
-      )}
+      {/* Drag ghost following the cursor: the dragged troop's own sprite. */}
+      {drag && mousePos && (() => {
+        const { w, h } = ghostSize(drag.art);
+        return (
+          <g transform={`translate(${mousePos.x} ${mousePos.y})`} pointerEvents="none" opacity={DRAG_GHOST_OPACITY}>
+            <TintedSprite
+              art={TROOP_SPRITES[drag.art]}
+              color={colorOf(drag.ownerName) ?? C['board.fallback']}
+              x={-w / 2}
+              y={-h / 2}
+              width={w}
+              height={h}
+              pointerEvents="none"
+            />
+          </g>
+        );
+      })()}
+      {/* Crew drag ghost following the cursor (same sprite as the crew member). */}
+      {crewDrag && mousePos && (() => {
+        const { w, h } = ghostSize(crewDrag.art);
+        return (
+          <g transform={`translate(${mousePos.x} ${mousePos.y})`} pointerEvents="none" opacity={DRAG_GHOST_OPACITY}>
+            <TintedSprite
+              art={TROOP_SPRITES[crewDrag.art]}
+              color={colorOf(crewDrag.ownerName) ?? C['board.fallback']}
+              x={-w / 2}
+              y={-h / 2}
+              width={w}
+              height={h}
+              pointerEvents="none"
+            />
+          </g>
+        );
+      })()}
       {/* Robber drag ghost following the cursor */}
       {robberDrag && ghostBox && (
         <image

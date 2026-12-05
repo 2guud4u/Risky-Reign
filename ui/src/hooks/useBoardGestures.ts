@@ -3,11 +3,13 @@ import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, 
 import type { BoardUIState, PixelCoord } from 'common';
 import { isCoastVertex } from 'common';
 import { movableSoldierIds, robberPlacementTargets, robberTargets, soldierMovesFrom } from '../board/selectors';
+import type { TroopArtKind } from '../utils/garrisonFormation';
 import { DROP_THRESHOLD_FRACTION, PAN_THRESHOLD, PROJ_SIZE } from '../constants';
 import { useGameActions, useGameState, useSelection } from '../contexts/GameContext';
 import { useSocket } from '../contexts/SocketContext';
 import type { DragSettle, SoldierDragState } from '../types/board';
 import { mouseToSvgPoint, nearestWithin } from '../utils/boardInteraction';
+import { troopArtKind } from '../utils/garrisonFormation';
 import type { GestureTouch, PanGesture, PinchGesture } from '../utils/viewportGestures';
 import { useBoardViewport } from './useBoardViewport';
 
@@ -26,6 +28,8 @@ export interface CrewDragState {
   shipId: string;
   /** The ship's own vertex — the only legal landing spot (a coast vertex). */
   landingVertexId: string;
+  /** The dragged crew member's sprite kind, so the ghost matches its look. */
+  art: TroopArtKind;
 }
 type Contact = GestureTouch & { id: number; type: string };
 type Gesture =
@@ -127,7 +131,7 @@ export function useBoardGestures(
     if (gesture.current || !board || ownerName !== playerName) return;
     const id = soldierId ?? badgeChoices.get(vertexId);
     if (!id || !movable.has(id) || board.soldiers[id]?.vertexId !== vertexId) return;
-    begin(e, { kind: 'soldier', soldier: { soldierId: id, ownerName, fromVertexId: vertexId } });
+    begin(e, { kind: 'soldier', soldier: { soldierId: id, ownerName, fromVertexId: vertexId, art: troopArtKind(board.soldiers[id]) } });
   }, [begin, board, playerName, badgeChoices, movable]);
 
   /** Press a crew sprite on the ship's crew panel: drag it off onto the
@@ -140,7 +144,7 @@ export function useBoardGestures(
     if (!ship) return;
     begin(e, {
       kind: 'crew',
-      crew: { soldierId, ownerName, shipId: ship.id, landingVertexId: ship.vertexId },
+      crew: { soldierId, ownerName, shipId: ship.id, landingVertexId: ship.vertexId, art: troopArtKind(soldier) },
     });
   }, [begin, board, playerName]);
 
@@ -233,7 +237,7 @@ export function useBoardGestures(
           showToast('The ship must be at the coast to unload');
         }
         const to = board.vertices[landingVertexId]?.position;
-        if (to) setSettle({ kind: 'soldier', from, to, color: currentPlayer?.name === ownerName ? currentPlayer.color : undefined });
+        if (to) setSettle({ kind: 'soldier', from, to, color: currentPlayer?.name === ownerName ? currentPlayer.color : undefined, art: troopArtKind(soldier) });
         return;
       }
       const { soldierId, fromVertexId, ownerName } = piece.soldier;
@@ -251,7 +255,7 @@ export function useBoardGestures(
         showToast('Soldiers can only move along a road');
       }
       const to = vertexAt(target?.vertexId ?? fromVertexId);
-      if (to) setSettle({ kind: 'soldier', from, to, color: currentPlayer?.name === ownerName ? currentPlayer.color : undefined });
+      if (to) setSettle({ kind: 'soldier', from, to, color: currentPlayer?.name === ownerName ? currentPlayer.color : undefined, art: piece.soldier.art });
     };
 
     const cancelContact = (e: PointerEvent) => {
