@@ -76,8 +76,10 @@ const TurnOverlay: React.FC = () => {
       </div>
       {/* Owner + phase-timer pills, centered under the bar. The owner pill is
           hidden on your own turn (the gold glow says it); the timer only when
-          a phase clock is running. Spectators always see the owner pill. */}
-      {(!myTurn || !currentPlayer) && (
+          a phase clock is running. Spectators always see the owner pill.
+          Both hide while the timeline is open — it hangs from this stack and
+          the pills would push it down / overlap it. */}
+      {!timelineOpen && (!myTurn || !currentPlayer) && (
         <div className="flex items-center gap-2">
           <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gold-pale border border-gold-soft text-[12px] font-semibold text-gold-deep">
             <span className="w-2 h-2 rounded-full bg-gold" aria-hidden="true" />
@@ -85,7 +87,7 @@ const TurnOverlay: React.FC = () => {
           </span>
         </div>
       )}
-      {gameRoom.phaseTimerEndsAt != null && <PhaseTimerPill />}
+      {!timelineOpen && gameRoom.phaseTimerEndsAt != null && <PhaseTimerPill />}
       {timelineOpen && <TurnTimeline onClose={() => setTimelineOpen(false)} />}
     </div>
   );

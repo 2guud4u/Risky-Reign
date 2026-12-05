@@ -344,3 +344,23 @@ body {
         animation: none;
     }
 }
+
+/* Turn timeline strip: thin, unobtrusive horizontal scrollbar. The default
+   bar is chunky and steals vertical space from the nodes above it. */
+.timeline-scroll {
+    scrollbar-width: thin; /* Firefox */
+    scrollbar-color: rgb(120 113 108 / 0.5) transparent;
+}
+.timeline-scroll::-webkit-scrollbar {
+    height: 4px;
+}
+.timeline-scroll::-webkit-scrollbar-track {
+    background: transparent;
+}
+.timeline-scroll::-webkit-scrollbar-thumb {
+    background: rgb(120 113 108 / 0.5);
+    border-radius: 9999px;
+}
+.timeline-scroll::-webkit-scrollbar-thumb:hover {
+    background: rgb(120 113 108 / 0.8);
+}

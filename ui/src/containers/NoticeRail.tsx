@@ -8,24 +8,7 @@ import GameIcon from '../components/ui/GameIcon';
 import Button from '../components/ui/Button';
 import TurnOverlay from './TurnOverlay';
 import type { PendingPresentation } from './game/pendingPresentation';
-/** Tailwind gradient classes for the your-turn toast, keyed to the current phase. */
-const phaseGradient = (phase: string): string => {
-  switch (phase) {
-    case 'SetUp':
-      return 'from-sky-soft to-sky';
-    case 'Dice':
-      return 'from-gold-soft to-gold-deep';
-    case 'Build':
-      return 'from-moss-soft to-moss';
-    case 'Action':
-      return 'from-clay-soft to-clay';
-    default:
-      return 'from-ink-faint to-ink-soft';
-  }
-};
 
-/** How long (ms) the your-turn toast stays visible before auto-hiding. */
-const TOAST_DURATION_MS = 5000;
 /** How long (ms) a completed-trade pop-up stays up (the chat log keeps it). */
 const TRADE_TOAST_MS = 6000;
 
@@ -39,14 +22,12 @@ const noticeClass = (mine: boolean): string =>
 
 /**
  * The single top-center column. The turn status bar (phase, undo, end turn)
- * sits first, then the your-turn toast, then a pop-up for each completed
- * trade, then each "waiting on X / do Y" notice — all stacked here so they
- * can never overlap.
+ * sits first, then a pop-up for each completed trade, then each "waiting on
+ * X / do Y" notice — all stacked here so they can never overlap.
  */
 const NoticeRail: React.FC<{ notices: PendingPresentation['notices'] }> = ({ notices }) => {
   const { gameRoom, currentPlayer } = useGameState();
   const { chooseKnightEffect } = useSocket();
-  const [toastVisible, setToastVisible] = useState(false);
   const reduce = useReducedMotion();
 
   // Trade pop-ups: one per trade announcement that arrives while mounted.
@@ -70,23 +51,6 @@ const NoticeRail: React.FC<{ notices: PendingPresentation['notices'] }> = ({ not
     );
     return () => clearTimeout(timer);
   }, [chatLog]);
-  const isMyTurn =
-    gameRoom?.gameStatus === 'playing' &&
-    gameRoom?.turnState.player === currentPlayer?.name;
-
-  // Show the your-turn toast for TOAST_DURATION_MS each time it becomes your
-  // turn, then fade it out.
-  useEffect(() => {
-    if (!isMyTurn) {
-      setToastVisible(false);
-      return;
-    }
-    setToastVisible(true);
-    // AnimatePresence plays the exit when toastVisible flips off.
-    const hideTimer = setTimeout(() => setToastVisible(false), TOAST_DURATION_MS);
-    return () => clearTimeout(hideTimer);
-  }, [isMyTurn]);
-
   // Game over: no turn bar or turn notices — the victory overlay takes over.
   if (!gameRoom || gameRoom.gameStatus === 'finished') return null;
   // Spectators get just the turn bar (whose turn it is); the notices below
@@ -99,35 +63,11 @@ const NoticeRail: React.FC<{ notices: PendingPresentation['notices'] }> = ({ not
     );
   }
 
-  const phase = gameRoom.turnState.phase;
-  const showToast = toastVisible && isMyTurn;
-
   return (
     // z-40: above the board and its controls, but under every modal (z-50:
     // battle, steal, discard…) so the turn bar never covers a modal.
     <div className="fixed top-[max(1rem,env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-40 flex flex-col items-center gap-2">
       <TurnOverlay />
-      <AnimatePresence>
-        {showToast && (
-          <motion.div
-            className={`flex items-center gap-3 px-5 py-2.5 rounded-2xl shadow-pop bg-gradient-to-r ${phaseGradient(
-              phase
-            )} text-white`}
-            initial={reduce ? { opacity: 0 } : { opacity: 0, y: -24, scale: 0.9 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reduce ? { opacity: 0 } : { opacity: 0, y: -12, scale: 0.95 }}
-            transition={reduce ? { duration: 0.1 } : { type: 'spring', stiffness: 500, damping: 30 }}
-          >
-            <GameIcon name="target" size={24} className="drop-shadow" />
-            <div className="flex flex-col leading-tight">
-              <span className="text-[15px] font-bold drop-shadow">It's your turn</span>
-              <span className="text-[11px] font-semibold uppercase tracking-wider opacity-90">
-                {phase} phase
-              </span>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
       <AnimatePresence>
         {tradeToasts.map((m, i) =>
           m.trade ? (
