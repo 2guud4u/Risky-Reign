@@ -5,6 +5,7 @@
  * they belong in the UI layer rather than `common/` (domain projection lives
  * in `common/adapters/boardAdapter.ts`).
  */
+import { ROBBER_H_FRACTION, ROBBER_W_FRACTION, ROBBER_Y_OFFSET_FRACTION } from '../constants';
 
 /** Unit-offset corners of a hexagon (radius 1), top vertex first, clockwise. */
 export const HEX_CORNER_OFFSETS: ReadonlyArray<readonly [number, number]> = [
@@ -24,3 +25,21 @@ export const hexPointsAt = (x: number, y: number, size: number): string =>
   HEX_CORNER_OFFSETS.map(
     ([px, py]) => `${(px * size + x).toFixed(1)},${(py * size + y).toFixed(1)}`
   ).join(' ');
+
+/**
+ * The robber's drawn sprite box for a hex centered at (x, y) at the given hex
+ * size: width, height, and the image top-left (`x`/`y`). The robber art is
+ * anchored at its bottom (`xMidYMax`), so the sprite box — not the hex center
+ * or the top offset — is what overlays (the "move me" finger, the drag ghost)
+ * must line up with.
+ */
+export const robberSpriteBox = (
+  x: number,
+  y: number,
+  size: number
+): { x: number; y: number; width: number; height: number } => ({
+  x: x - (size * ROBBER_W_FRACTION) / 2,
+  y: y - size * ROBBER_Y_OFFSET_FRACTION,
+  width: size * ROBBER_W_FRACTION,
+  height: size * ROBBER_H_FRACTION,
+});

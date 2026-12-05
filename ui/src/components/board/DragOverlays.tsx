@@ -7,10 +7,9 @@ import {
   DRAG_GHOST_OPACITY,
   PROJ_SIZE,
   ROBBER_GHOST_OPACITY,
-  ROBBER_H_FRACTION,
-  ROBBER_W_FRACTION,
   SOLDIER_BADGE_R,
 } from '../../constants';
+import { robberSpriteBox } from '../../utils/hex';
 import { DragSettle, SoldierDragState } from '../../types/board';
 import type { CrewDragState } from '../../hooks/useBoardGestures';
 import type { SoldierMoveTarget } from '../../board/selectors';
@@ -47,15 +46,17 @@ const SettleGhost: React.FC<{ settle: DragSettle; onDone: () => void }> = ({ set
       />
     );
   }
+  const from = robberSpriteBox(settle.from.x, settle.from.y, PROJ_SIZE);
+  const to = robberSpriteBox(settle.to.x, settle.to.y, PROJ_SIZE);
   return (
     <motion.image
       href="/art/robber.png"
-      initial={{ x: settle.from.x - (PROJ_SIZE * ROBBER_W_FRACTION) / 2, y: settle.from.y - (PROJ_SIZE * ROBBER_H_FRACTION) / 2, opacity: ROBBER_GHOST_OPACITY }}
-      animate={{ x: settle.to.x - (PROJ_SIZE * ROBBER_W_FRACTION) / 2, y: settle.to.y - (PROJ_SIZE * ROBBER_H_FRACTION) / 2, opacity: 0.9 }}
+      initial={{ x: from.x, y: from.y, opacity: ROBBER_GHOST_OPACITY }}
+      animate={{ x: to.x, y: to.y, opacity: 0.9 }}
       transition={{ ...SETTLE_SPRING, opacity: { duration: 0.35 } }}
       onAnimationComplete={onDone}
-      width={PROJ_SIZE * ROBBER_W_FRACTION}
-      height={PROJ_SIZE * ROBBER_H_FRACTION}
+      width={from.width}
+      height={from.height}
       preserveAspectRatio="xMidYMid meet"
       pointerEvents="none"
     />
@@ -87,6 +88,8 @@ export const DragOverlays: React.FC<{
   colorOf: (ownerName: string) => string | undefined;
 }> = ({ drag, crewDrag, targets, robberDrag, mousePos, settle, onSettleDone, vertices, colorOf }) => {
   const reduce = useReducedMotion();
+  // The cursor-following robber ghost: its box follows the cursor.
+  const ghostBox = mousePos ? robberSpriteBox(mousePos.x, mousePos.y, PROJ_SIZE) : null;
   // Reduced motion: skip the settle entirely — the drop resolves instantly.
   useEffect(() => {
     if (reduce && settle) onSettleDone();
@@ -147,13 +150,13 @@ export const DragOverlays: React.FC<{
         />
       )}
       {/* Robber drag ghost following the cursor */}
-      {robberDrag && mousePos && (
+      {robberDrag && ghostBox && (
         <image
           href="/art/robber.png"
-          x={mousePos.x - (PROJ_SIZE * ROBBER_W_FRACTION) / 2}
-          y={mousePos.y - (PROJ_SIZE * ROBBER_H_FRACTION) / 2}
-          width={PROJ_SIZE * ROBBER_W_FRACTION}
-          height={PROJ_SIZE * ROBBER_H_FRACTION}
+          x={ghostBox.x}
+          y={ghostBox.y}
+          width={ghostBox.width}
+          height={ghostBox.height}
           preserveAspectRatio="xMidYMid meet"
           opacity={ROBBER_GHOST_OPACITY}
           pointerEvents="none"

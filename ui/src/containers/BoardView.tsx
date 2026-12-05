@@ -26,10 +26,10 @@ import {
   BOARD_RENDER_MARGIN,
   BOARD_VIEWBOX_MARGIN,
   PROJ_SIZE,
-  ROBBER_Y_OFFSET_FRACTION,
   SAIL_FIT_PADDING,
   SELECT_FOCUS_ZOOM,
 } from '../constants';
+import { robberSpriteBox } from '../utils/hex';
 import type { BoardPendingActions } from './game/pendingPresentation';
 import type { DevArmed } from '../components/DevPanel';
 import {
@@ -503,10 +503,19 @@ const BoardView: React.FC<{
             </>
           )}
 
-          {/* "Move me" hint over the robber while it's my move (hidden mid-drag). */}
+          {/* "Move me" hint: the finger's tip sits on the drawn robber sprite
+              (its box top), so the hint follows the robber wherever it stands
+              and mid-drag it hides. */}
           {robberTargetIds && !dragFeedback.robberDrag && robberHex && (
             <PointerFinger
-              at={{ x: robberHex.position.x, y: robberHex.position.y - PROJ_SIZE * ROBBER_Y_OFFSET_FRACTION }}
+              at={{
+                x: robberHex.position.x,
+                y: robberSpriteBox(
+                  robberHex.position.x,
+                  robberHex.position.y,
+                  PROJ_SIZE
+                ).y,
+              }}
             />
           )}
 

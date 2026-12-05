@@ -1,8 +1,8 @@
 import React from 'react';
 import { BoardHex } from 'common';
 import Hexagon from '../Hexagon';
-import { PROJ_SIZE, ROBBER_H_FRACTION, ROBBER_W_FRACTION, ROBBER_Y_OFFSET_FRACTION } from '../../constants';
-import { hexPointsAt } from '../../utils/hex';
+import { PROJ_SIZE } from '../../constants';
+import { hexPointsAt, robberSpriteBox } from '../../utils/hex';
 import { C } from '../../theme';
 
 /**
@@ -34,6 +34,7 @@ export const HexLayer = React.memo(function HexLayer({
 }) {
   const robberDraggable = robberTargetIds !== null;
   const robber = hexes.find((hex) => hex.hasRobber);
+  const robberBox = robber && robberSpriteBox(robber.position.x, robber.position.y, PROJ_SIZE);
   return (
     <>
       {hexes.map((hex) => {
@@ -60,13 +61,13 @@ export const HexLayer = React.memo(function HexLayer({
           onClick={() => onHexClick(hex.id)}
         />
       ))}
-      {robber && (
+      {robber && robberBox && (
         <image
           href="/art/robber.png"
-          x={robber.position.x - (PROJ_SIZE * ROBBER_W_FRACTION) / 2}
-          y={robber.position.y - PROJ_SIZE * ROBBER_Y_OFFSET_FRACTION}
-          width={PROJ_SIZE * ROBBER_W_FRACTION}
-          height={PROJ_SIZE * ROBBER_H_FRACTION}
+          x={robberBox.x}
+          y={robberBox.y}
+          width={robberBox.width}
+          height={robberBox.height}
           preserveAspectRatio="xMidYMax meet"
           role="button"
           aria-label="Robber actions"

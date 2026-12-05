@@ -7,8 +7,8 @@ import {
   ROBBER_BAG_WIDTH,
   ROBBER_BAG_X_OFFSET,
   ROBBER_BAG_Y_OFFSET,
-  ROBBER_Y_OFFSET_FRACTION,
 } from '../../constants';
+import { robberSpriteBox } from '../../utils/hex';
 
 /**
  * The robber's bag: dialog popup over the hovered robber (rendered on the top
@@ -22,10 +22,12 @@ export const RobberBagPopup = React.memo(function RobberBagPopup({
 }) {
   if (!hex) return null;
   const { x, y } = hex.position;
+  // The popup sits just above the drawn robber sprite, not the hex center.
+  const box = robberSpriteBox(x, y, PROJ_SIZE);
   return (
     <foreignObject
       x={x + ROBBER_BAG_X_OFFSET}
-      y={y - PROJ_SIZE * ROBBER_Y_OFFSET_FRACTION - ROBBER_BAG_Y_OFFSET}
+      y={box.y - ROBBER_BAG_Y_OFFSET}
       width={ROBBER_BAG_WIDTH}
       height={ROBBER_BAG_HEIGHT}
       style={{ pointerEvents: 'none', overflow: 'visible' }}
