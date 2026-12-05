@@ -1,7 +1,7 @@
 import React from 'react';
 import { upcomingTurns } from 'common';
 import { useGameState, usePlayers } from '../contexts/GameContext';
-import { phaseColor } from './TurnOverlay';
+import { phaseColor } from '../utils/phaseColor';
 import Button from '../components/ui/Button';
 import { X } from 'lucide-react';
 import { C } from '../theme';

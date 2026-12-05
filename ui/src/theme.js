@@ -27,7 +27,7 @@ export const colors = {
   sky: { DEFAULT: '#4a7ea8', soft: '#6f9fc4', pale: '#e3f0f8' },
   // Phase accents for the turn status bar: muted so white text reads
   // on them; same hue families — action pulls red (combat).
-  phase: { setup: '#35799f', dice: '#c2921a', build: '#3f9924', action: '#c93a26' },
+  phase: { setup: '#4a7ea8', dice: '#c2921a', build: '#3f9924', action: '#c06b4a' },
   // Alert — notification badges (chat, trade counts). Bright, urgent red.
   alert: { DEFAULT: '#e5342a', soft: '#f56b60' },
 

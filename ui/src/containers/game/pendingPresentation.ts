@@ -1,6 +1,7 @@
 import { knightSpawnPending, pendingActions, pendingBlock } from 'common';
 import type { PublicGameRoom, PublicPlayer } from 'common';
-
+import { nothingBuildable } from '../../board/actions';
+import { soldierCanAct } from '../../board/selectors';
 export interface BoardPendingActions {
   knightSpawn: boolean;
   robberMove: 'place' | 'afterWin' | null;
@@ -105,6 +106,27 @@ export function presentPendingActions(room: PublicGameRoom, player: PublicPlayer
         ? `${gate.crosserName} guessed ${gate.guess} — roll the gate die.`
         : `Waiting for ${gate.wallOwnerName} to roll the wall gate`);
       notices.push({ key: 'wall-gate', mine, text });
+    }
+    if (
+      player.name === room.turnState.player &&
+      room.turnState.phase === 'Build' &&
+      nothingBuildable(room, player)
+    ) {
+      notices.push({ key: 'nothing-buildable', mine: true, text: 'Nothing left to build — end your turn.' });
+    }
+    const soldiersLeft =
+      player.name === room.turnState.player &&
+      room.turnState.phase === 'Action' &&
+      !room.battleState
+        ? Object.values(room.board?.soldiers ?? {}).filter(
+            (s) => s.owner === me && soldierCanAct(s, room.turnState)
+          ).length
+        : 0;
+    if (soldiersLeft > 0) {
+      notices.push({
+        key: 'soldiers-can-act', mine: true,
+        text: `${soldiersLeft} soldier${soldiersLeft > 1 ? 's' : ''} can still act.`,
+      });
     }
   }
 

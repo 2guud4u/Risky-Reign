@@ -320,12 +320,11 @@ body {
     padding: 3px;
     background: conic-gradient(
         from var(--turn-glow-angle),
-        theme('colors.glow.yellow'),
-        theme('colors.glow.pink'),
-        theme('colors.glow.violet'),
-        theme('colors.glow.blue'),
-        theme('colors.glow.green'),
-        theme('colors.glow.yellow')
+        theme('colors.gold.DEFAULT'),
+        theme('colors.gold.deep'),
+        theme('colors.gold.soft'),
+        theme('colors.gold.deep'),
+        theme('colors.gold.DEFAULT')
     );
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     -webkit-mask-composite: xor;

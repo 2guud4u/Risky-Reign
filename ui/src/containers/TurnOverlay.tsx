@@ -4,28 +4,17 @@ import { useSocket } from '../contexts/SocketContext';
 import EndTurnButton from './game/EndTurnButton';
 import Button from '../components/ui/Button';
 import TurnTimeline from './TurnTimeline';
+import { phaseColor } from '../utils/phaseColor';
 import { Undo2 } from 'lucide-react';
 
-/** Tailwind classes for the turn overlay, keyed to the current phase. */
-export const phaseColor = (phase: string): string => {
-  switch (phase) {
-    case 'SetUp':
-      return 'bg-phase-setup';
-    case 'Dice':
-      return 'bg-phase-dice';
-    case 'Build':
-      return 'bg-phase-build';
-    case 'Action':
-      return 'bg-phase-action';
-    default:
-      return 'bg-ink-soft';
-  }
-};
-
 /**
- * Turn status bar: phase + control, colored by phase. Shows the current phase
- * (click it to open the turn timeline), an undo button (when available), and
- * the end-turn button. Positioned by NoticeRail (top center, above the notices).
+ * Turn status bar: phase + control, on a dark warm panel with a gold rim
+ * (the app's backdrop is a near-black night sky). The bar hugs its content:
+ * phase label with a colored dot (click it to open the turn timeline), the
+ * undo button (when available), and the end-turn button, all in one row.
+ * The owner and phase-timer pills float below (see the pill row here and
+ * `pendingPresentation` for the notices that follow). Positioned by
+ * NoticeRail (top center, above the notices).
  */
 const TurnOverlay: React.FC = () => {
   const { gameRoom, currentPlayer } = useGameState();
@@ -44,26 +33,32 @@ const TurnOverlay: React.FC = () => {
     (gameRoom.turnState.undoLog?.length ?? 0) > 0;
 
   return (
-    <div
-      // On my turn, a gradient sweeps around the border (.turn-glow).
-      className={`relative z-10 shrink-0 flex flex-col gap-1.5 px-4 py-2.5 rounded-xl shadow-lg text-white min-w-[240px] ${phaseColor(gameRoom.turnState.phase)} ${myTurn ? 'turn-glow' : ''}`}
-    >
-      <div className="flex items-center gap-2.5">
-        <Button
-          variant="unstyled"
-          onClick={() => setTimelineOpen((o) => !o)}
-          className="px-2 py-2 md:py-0.5 rounded-md bg-canvas-raised/20 text-[11px] font-bold uppercase tracking-wide hover:bg-canvas-raised/35"
-          title="Show upcoming turns"
-          aria-expanded={timelineOpen}
-        >
-          {gameRoom.turnState.phase} ▾
-        </Button>
-        <div className="ml-auto flex items-center gap-2">
+    <div className="relative z-10 shrink-0 flex flex-col items-center gap-1.5">
+      {/* On my turn, a gold gradient sweeps around the border (.turn-glow). */}
+      <div
+        className={`relative z-10 flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-[#221c16] border border-gold shadow-lg text-white ${myTurn ? 'turn-glow' : ''}`}
+      >
+        <div className="flex items-center gap-2">
+          <span
+            className={`w-2.5 h-2.5 rounded-full shrink-0 ${phaseColor(gameRoom.turnState.phase)}`}
+            aria-hidden="true"
+          />
+          <Button
+            variant="unstyled"
+            onClick={() => setTimelineOpen((o) => !o)}
+            className="px-2 py-2 md:py-0.5 rounded-md text-[12px] font-bold uppercase tracking-wide hover:bg-white/10"
+            title="Show upcoming turns"
+            aria-expanded={timelineOpen}
+          >
+            {gameRoom.turnState.phase} ▾
+          </Button>
+        </div>
+        <div className="flex items-center gap-2">
           {canUndo && (
             <Button
               variant="unstyled"
               onClick={() => undoBuild()}
-              className="flex items-center gap-1 px-2.5 py-2 md:py-1.5 text-[13px] font-semibold rounded-md bg-canvas-raised/25 hover:bg-canvas-raised/40"
+              className="flex items-center gap-1 px-2.5 py-2 md:py-1.5 text-[13px] font-semibold rounded-md bg-white/10 hover:bg-white/20"
               title="Undo last action"
               aria-label="Undo last action"
             >
@@ -73,13 +68,45 @@ const TurnOverlay: React.FC = () => {
           {currentPlayer ? (
             <EndTurnButton variant="snackbar" />
           ) : (
-            // Spectators: whose turn it is, no controls.
-            <span className="text-[13px] font-semibold">{gameRoom.turnState.player}'s turn</span>
+            // Spectators: whose turn it is, no controls — the owner pill
+            // below carries the name.
+            <span className="text-[13px] font-semibold">Spectating</span>
           )}
         </div>
       </div>
+      {/* Owner + phase-timer pills, centered under the bar. The owner pill is
+          hidden on your own turn (the gold glow says it); the timer only when
+          a phase clock is running. Spectators always see the owner pill. */}
+      {(!myTurn || !currentPlayer) && (
+        <div className="flex items-center gap-2">
+          <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gold-pale border border-gold-soft text-[12px] font-semibold text-gold-deep">
+            <span className="w-2 h-2 rounded-full bg-gold" aria-hidden="true" />
+            {gameRoom.turnState.player}'s turn
+          </span>
+        </div>
+      )}
+      {gameRoom.phaseTimerEndsAt != null && <PhaseTimerPill />}
       {timelineOpen && <TurnTimeline onClose={() => setTimelineOpen(false)} />}
     </div>
+  );
+};
+
+/** Live countdown pill for the per-phase clock (server-broadcast deadline). */
+const PhaseTimerPill: React.FC = () => {
+  const { gameRoom } = useGameState();
+  const [now, setNow] = useState(() => Date.now());
+  const endsAt = gameRoom?.phaseTimerEndsAt ?? null;
+  React.useEffect(() => {
+    if (endsAt == null) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [endsAt]);
+  const secsLeft = endsAt ? Math.max(0, Math.ceil((endsAt - now) / 1000)) : null;
+  if (secsLeft == null) return null;
+  return (
+    <span className="px-2.5 py-1 rounded-full bg-canvas-sunken border border-ink-faint/40 text-[12px] font-semibold text-ink-soft">
+      ⏱ {Math.floor(secsLeft / 60)}:{String(secsLeft % 60).padStart(2, '0')} left
+    </span>
   );
 };
 
