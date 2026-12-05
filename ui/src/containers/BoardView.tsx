@@ -126,6 +126,7 @@ const BoardView: React.FC<{
     onPointerLeave,
     onClickCapture,
     onSoldierPress,
+    onCrewPress,
     onRobberPress,
     canDragBadge,
     draggableSoldierIds,
@@ -247,6 +248,19 @@ const BoardView: React.FC<{
     () => new Set(actableSoldierIds(gameRoom, currentPlayer?.name, selectedVertexId)),
     [gameRoom, currentPlayer?.name, selectedVertexId]
   );
+  // Crew picking on the selected ship: which of my troops aboard that ship can
+  // be picked (tapped on the crew panel), mirroring vertex soldier picking.
+  const selectedShipId = selectedObject?.type === 'ship' ? selectedObject.id : null;
+  const pickableCrewIds = useMemo(() => {
+    if (!selectedShipId || !gameRoom?.board) return new Set<string>();
+    const ship = gameRoom.board.ships[selectedShipId];
+    if (!ship) return new Set<string>();
+    return new Set(
+      actableSoldierIds(gameRoom, currentPlayer?.name, ship.vertexId).filter(
+        (id) => gameRoom.board?.soldiers[id]?.aboardShipId === selectedShipId
+      )
+    );
+  }, [gameRoom, currentPlayer?.name, selectedShipId]);
   // Energy bolts on every soldier sprite that still has its action (my Action
   // phase only) — no vertex selection needed. Board-wide variant of
   // `actableSoldierIds`, so the selected vertex's pickable soldiers are
@@ -411,6 +425,13 @@ const BoardView: React.FC<{
             board={board}
             selectedShipId={selectedObject?.type === 'ship' ? selectedObject.id : null}
             colorOf={colorOf}
+            playerColors={playerColors}
+            detailed={viewport.detailed}
+            pickableSoldierIds={pickableCrewIds}
+            pickedSoldierIds={pickedSoldierIds}
+            boltedSoldierIds={boltedSoldierIds}
+            onCrewClick={togglePickedSoldier}
+            onCrewDragStart={onCrewPress}
             onClick={handleShipClick}
           />
 

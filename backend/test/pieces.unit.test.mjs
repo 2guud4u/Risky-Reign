@@ -685,6 +685,13 @@ test("undoing Ship conversion restores the crew and paid resources", () => {
     stationed: true,
     aboardShipId: vessel.id,
   });
+  // A stationed cannon aboard blocks settling — unstation it first (in the
+  // Action phase) so the conversion can run. The conversion's undo entry
+  // records which troops were stationed at conversion time (none now), so
+  // the undo restores the unstationed state.
+  phase(room, "Action");
+  assert.equal(run(room, "unstationCannon", "A", { soldierId: crew.id }).error, undefined);
+  phase(room, "Build");
   const { Wheat, Ore } = P(room, "A").resources;
 
   assert.equal(run(room, "convertShipToSettlement", "A", {
@@ -700,7 +707,7 @@ test("undoing Ship conversion restores the crew and paid resources", () => {
   assert.equal(room.board.ships[vessel.id]?.vertexId, water);
   assert.equal(crew.vertexId, water);
   assert.equal(crew.aboardShipId, vessel.id);
-  assert.equal(crew.stationed, true);
+  assert.equal(crew.stationed, false);
   assert.equal(P(room, "A").resources.Wheat, Wheat);
   assert.equal(P(room, "A").resources.Ore, Ore);
 });
@@ -1137,4 +1144,70 @@ test("The Great Wall buff: the holder's walls need 5+ to breach", () => {
     undefined,
   );
   assert.equal(room.board.roads[detached.id].isWall, false); // breached on 5+
+});
+
+test("a ship carries at most 8 slots — a cannon takes 2", () => {
+  const room = freshRoom();
+  const [c] = coastPair(room);
+  const sh = ship(room, "A", c);
+  // Eight infantry fill the ship.
+  for (let i = 0; i < 8; i++) soldier(room, "A", c, { aboardShipId: sh.id });
+  const ninth = soldier(room, "A", c);
+  assert.equal(
+    run(room, "embarkSoldier", "A", { soldierId: ninth.id, shipId: sh.id })
+      .error,
+    "The ship is full (8/8 slots; a cannon takes 2)",
+  );
+  // Disembark one infantry (7 slots used): a cannon still needs 2, so it is
+  // refused — one free slot is not enough.
+  room.turnState.soldiersActedThisTurn = [];
+  const one = Object.values(room.board.soldiers).find(
+    (s) => s.aboardShipId === sh.id && s.type === "infantry",
+  );
+  run(room, "disembarkSoldier", "A", { soldierId: one.id, vertexId: c });
+  room.turnState.soldiersActedThisTurn = [];
+  const cannon = soldier(room, "A", c, { type: "cannon" });
+  assert.equal(
+    run(room, "embarkSoldier", "A", { soldierId: cannon.id, shipId: sh.id })
+      .error,
+    "The ship is full (7/8 slots; a cannon takes 2)",
+  );
+  // Disembark the cannon, then disembark one more infantry (6 slots used):
+  // a cannon now fits (6 + 2 = 8).
+  room.turnState.soldiersActedThisTurn = [];
+  run(room, "disembarkSoldier", "A", { soldierId: cannon.id, vertexId: c });
+  room.turnState.soldiersActedThisTurn = [];
+  const two = Object.values(room.board.soldiers).find(
+    (s) => s.aboardShipId === sh.id && s.type === "infantry",
+  );
+  run(room, "disembarkSoldier", "A", { soldierId: two.id, vertexId: c });
+  room.turnState.soldiersActedThisTurn = [];
+  const cannon2 = soldier(room, "A", c, { type: "cannon" });
+  assert.equal(
+    run(room, "embarkSoldier", "A", { soldierId: cannon2.id, shipId: sh.id })
+      .error,
+    undefined,
+  );
+});
+
+test("a stationed cannon aboard blocks sailing and settling", () => {
+  const room = freshRoom();
+  const [c, w] = coastPair(room);
+  const sh = ship(room, "A", w);
+  const cannon = soldier(room, "A", w, {
+    type: "cannon",
+    stationed: true,
+    aboardShipId: sh.id,
+  });
+  room.turnState.shipSteps[sh.id] = 2;
+  assert.equal(
+    run(room, "moveShip", "A", { shipId: sh.id, vertexId: c }).error,
+    "Unstation the cannon aboard before moving the ship",
+  );
+  // Unstationing frees the ship.
+  assert.equal(run(room, "unstationCannon", "A", { soldierId: cannon.id }).error, undefined);
+  assert.equal(
+    run(room, "moveShip", "A", { shipId: sh.id, vertexId: c }).error,
+    undefined,
+  );
 });

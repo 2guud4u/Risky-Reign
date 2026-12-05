@@ -121,6 +121,13 @@ export const colors = {
 
   // Misc chrome.
   wood: { from: '#a9713e', to: '#8f5c2d' }, // hand-tray gradient
+  // Ship crew panel: warm wood-plank deck the crew stands on.
+  crewDeck: {
+    from: '#a9713e',
+    to: '#7c4f27',
+    seam: '#5f3d1f', // plank joint lines
+    edge: '#4a2f18', // panel border
+  },
   backdrop: { night: '#05070f' }, // darkest navy of the night-sky base gradient
   neutral: { pale: '#eee', grey: '#ccc', dim: '#DDD' },
 };

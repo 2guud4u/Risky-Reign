@@ -32,14 +32,23 @@ export const soldierActions = (
   const actions: BubbleAction[] = [];
 
   const onLand = input.selection.type === 'vertex';
+  const onShip = input.selection.type === 'ship';
+  // A land selection pre-picks every actable soldier; a ship selection commands
+  // the crew the player picked on the crew panel (falling back to the whole
+  // crew when nothing is picked yet, matching the old ship behavior).
+  const shipPicked = onShip
+    ? input.selectedSoldierIds.filter((id) => actableIds.includes(id))
+    : [];
   const group = (onLand
     ? input.selectedSoldierIds.filter((id) => actableIds.includes(id))
-    : actableIds
+    : onShip && shipPicked.length > 0
+      ? shipPicked
+      : actableIds
   ).filter((id) => board.soldiers[id]?.type !== 'cannon');
-  // A land selection can pick individual sprites. A ship commands its crew.
-  // The toggle covers soldiers only — cannons are picked via cannonActions.
+  // A land selection can pick individual sprites. A ship commands its crew —
+  // the toggle covers soldiers only, cannons are picked via cannonActions.
   const soldierIds = actableIds.filter((id) => board.soldiers[id]?.type !== 'cannon');
-  if (onLand && soldierIds.length >= 2) {
+  if ((onLand || onShip) && soldierIds.length >= 2) {
     const allSelected = group.length === soldierIds.length;
     actions.push({
       key: 'toggle-select-all-soldiers',

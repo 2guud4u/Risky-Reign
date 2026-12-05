@@ -61,3 +61,22 @@ export const ACTION_BOLT_Y_OFF = 0;
 /** Bolt fill / outline colors. */
 export const ACTION_BOLT_FILL = C['board.bolt'];
 export const ACTION_BOLT_STROKE = C['board.boltEdge'];
+
+/**
+ * Ship crew panel: the crew is drawn as a compact formation above the hull at
+ * detail zoom. Sprites are the same size as land soldiers (BOARD_SOLDIER_SCALE
+ * 0.5) and packed with the same slot grid as a land garrison, so the panel
+ * reads as "the same people, on this ship".
+ */
+/** How far each crew rank further back sits above the one in front (board units). */
+export const CREW_PANEL_ROW_SPACING = 24;
+/** Scale applied to the crew formation — same as land soldiers. */
+export const CREW_PANEL_SCALE = 0.5;
+/** Gap between the panel's bottom edge and the ship's sprite top (board units). */
+export const CREW_PANEL_GAP = 4;
+/** Panel padding around the formation (board units). */
+export const CREW_PANEL_PAD = 3;
+/** Corner radius of the crew panel (board units). */
+export const CREW_PANEL_RADIUS = 4;
+/** Vertical spacing of the panel's wood-plank seams (board units). */
+export const CREW_PLANK_H = 14;

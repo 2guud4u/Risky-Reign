@@ -16,25 +16,32 @@ import { BoardRules } from './rules';
 import { choiceGroup, firstAllowed } from './helpers';
 
 /**
- * The Disembark bubble for troops aboard a ship: one chip per kind of troop
- * (type + health — identical troops are interchangeable, so "Land infantry"
- * twice would be noise). Troops land on the ship's own vertex, so each chip
- * lands the first such troop straight away.
+ * The Disembark bubble for troops aboard a ship: one chip per picked troop
+ * (the player taps individual crew sprites on the crew panel to pick them),
+ * falling back to one chip per troop *kind* when nothing is picked. Troops
+ * land on the ship's own vertex, so each chip lands that troop straight away.
  */
 const disembarkAction = (
-  { emit }: BoardActionsInput,
+  { emit, selectedSoldierIds }: BoardActionsInput,
   rules: BoardRules,
   troops: SoldierObj[],
   landingAt: string,
 ): BubbleAction => {
-  const kinds = new Map<string, SoldierObj[]>();
-  for (const s of troops) {
-    const kind = s.type === 'cannon' ? 'cannon' : s.injured ? 'injured soldier' : 'soldier';
-    const group = kinds.get(kind);
-    if (group) group.push(s);
-    else kinds.set(kind, [s]);
-  }
-  const choices: BubbleAction[] = [...kinds].map(([kind, group]) => {
+  const picked = troops.filter((s) => selectedSoldierIds.includes(s.id));
+  const chips: SoldierObj[][] = picked.length > 0
+    ? picked.map((s) => [s])
+    : (() => {
+        const kinds = new Map<string, SoldierObj[]>();
+        for (const s of troops) {
+          const kind = s.type === 'cannon' ? 'cannon' : s.injured ? 'injured soldier' : 'soldier';
+          const group = kinds.get(kind);
+          if (group) group.push(s);
+          else kinds.set(kind, [s]);
+        }
+        return [...kinds.values()];
+      })();
+  const choices: BubbleAction[] = chips.map((group) => {
+    const kind = group[0].type === 'cannon' ? 'cannon' : group[0].injured ? 'injured soldier' : 'soldier';
     const { candidate: lander, check } = firstAllowed(group, (s) => rules.disembarkCheck(s.id, landingAt));
     return {
       key: `land-${group[0].id}`,
@@ -52,7 +59,7 @@ const disembarkAction = (
     key: 'disembark',
     icon: 'ship',
     label: `Disembark ${troops.length}`,
-    costText: 'Choose one troop to land',
+    costText: picked.length > 0 ? 'Land the picked troops' : 'Choose one troop to land',
     family: 'ship',
   }, choices, { allowed: false, reason: 'No troops aboard' });
 };

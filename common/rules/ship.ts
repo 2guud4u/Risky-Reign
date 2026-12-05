@@ -51,6 +51,31 @@ export function troopsAboard(board: Board, shipId: string): SoldierObj[] {
   return Object.values(board.soldiers).filter((s) => s.aboardShipId === shipId);
 }
 
+/**
+ * Ship capacity in slots: a ship carries at most SHIP_CAPACITY slots of crew,
+ * and a cannon occupies two slots (it is wider than a soldier). The check is
+ * the only gate — existing over-capacity crews are grandfathered, they simply
+ * cannot board more until the ship has room.
+ */
+export const SHIP_CAPACITY = 8;
+
+/** Slots one soldier occupies aboard a ship: a cannon takes two. */
+export const shipSlotCost = (soldier: SoldierObj): number => (soldier.type === 'cannon' ? 2 : 1);
+
+/** Slots currently occupied by the crew of the given ship. */
+export function slotsAboard(board: Board, shipId: string): number {
+  return troopsAboard(board, shipId).reduce((sum, s) => sum + shipSlotCost(s), 0);
+}
+
+/** Can `soldier` board `shipId` without exceeding the ship's slot capacity? */
+export function canBoardCapacity(board: Board, soldier: SoldierObj, shipId: string): BuildCheck {
+  const used = slotsAboard(board, shipId);
+  const cost = shipSlotCost(soldier);
+  if (used + cost > SHIP_CAPACITY)
+    return fail(`The ship is full (${used}/${SHIP_CAPACITY} slots; a cannon takes 2)`);
+  return pass;
+}
+
 /** Is there a ship standing on this vertex? (One ship per vertex.) */
 export function shipAt(board: Board, vertexId: VertexId): ShipObj | null {
   return Object.values(board.ships).find((s) => s.vertexId === vertexId) ?? null;
@@ -103,6 +128,13 @@ function sailingShip(room: SailingRoom, playerName: string, shipId: string):
   if (!board || !ship) return { reason: 'Ship not found' };
   if (ship.ownerId !== playerName && troopsAboard(board, shipId).length > 0)
     return { reason: 'Only the owner can move a crewed ship' };
+  // A stationed cannon aboard blocks the whole ship: it is emplaced, so the
+  // ship cannot sail (or settle) until the cannon unstations.
+  const stationedAboard = troopsAboard(board, shipId).some(
+    (s) => s.type === 'cannon' && s.stationed
+  );
+  if (stationedAboard)
+    return { reason: 'Unstation the cannon aboard before moving the ship' };
   const steps = turn.shipSteps?.[shipId] ?? 0;
   if (steps <= 0) return { reason: 'This ship has no movement left this phase' };
   return { board, ship, steps };
@@ -208,6 +240,8 @@ export function canEmbarkSoldier(
   if (ship.ownerId !== player.name && troopsAboard(board, shipId).length > 0)
     return fail('You can’t board another player’s crewed ship');
   if (soldier.vertexId !== ship.vertexId) return fail('Soldiers board from the ship’s own vertex');
+  const capacity = canBoardCapacity(board, soldier, shipId);
+  if (!capacity.allowed) return capacity;
   return pass;
 }
 
@@ -299,6 +333,10 @@ export function canConvertShipToSettlement(
   const ship = board?.ships[shipId];
   if (!board || !ship) return fail('Ship not found');
   if (ship.ownerId !== player.name) return fail('You can only settle your own ship');
+  // A stationed cannon aboard blocks settling too: the cannon is emplaced and
+  // must unstation before the ship is spent.
+  if (troopsAboard(board, shipId).some((s) => s.type === 'cannon' && s.stationed))
+    return fail('Unstation the cannon aboard before settling the ship');
   const vertex = board.vertices[vertexId];
   if (!vertex) return fail('Vertex not found');
   if (!isCoastVertex(board, vertexId)) return fail('Ships settle on coast vertices');

@@ -12,6 +12,7 @@ import {
   SOLDIER_BADGE_R,
 } from '../../constants';
 import { DragSettle, SoldierDragState } from '../../types/board';
+import type { CrewDragState } from '../../hooks/useBoardGestures';
 import type { SoldierMoveTarget } from '../../board/selectors';
 import { C } from '../../theme';
 
@@ -69,6 +70,8 @@ const SettleGhost: React.FC<{ settle: DragSettle; onDone: () => void }> = ({ set
 export const DragOverlays: React.FC<{
   /** Active soldier drag (drives the target rings and ghost). */
   drag: SoldierDragState | null;
+  /** Active crew drag (drives the ghost; the drop target is the ship's vertex). */
+  crewDrag: CrewDragState | null;
   targets: readonly SoldierMoveTarget[];
   /** True while the robber is being dragged. */
   robberDrag: boolean;
@@ -82,7 +85,7 @@ export const DragOverlays: React.FC<{
   vertices: Record<string, VertexNode>;
   /** Owner name -> chosen color (tints the soldier ghost). */
   colorOf: (ownerName: string) => string | undefined;
-}> = ({ drag, targets, robberDrag, mousePos, settle, onSettleDone, vertices, colorOf }) => {
+}> = ({ drag, crewDrag, targets, robberDrag, mousePos, settle, onSettleDone, vertices, colorOf }) => {
   const reduce = useReducedMotion();
   // Reduced motion: skip the settle entirely — the drop resolves instantly.
   useEffect(() => {
@@ -124,6 +127,19 @@ export const DragOverlays: React.FC<{
           cy={mousePos.y}
           r={SOLDIER_BADGE_R}
           fill={colorOf(drag.ownerName) ?? C['board.fallback']}
+          opacity={DRAG_GHOST_OPACITY}
+          stroke={C['fight.ball']}
+          strokeWidth={1.5}
+          pointerEvents="none"
+        />
+      )}
+      {/* Crew drag ghost following the cursor (same badge look as a soldier). */}
+      {crewDrag && mousePos && (
+        <circle
+          cx={mousePos.x}
+          cy={mousePos.y}
+          r={SOLDIER_BADGE_R}
+          fill={colorOf(crewDrag.ownerName) ?? C['board.fallback']}
           opacity={DRAG_GHOST_OPACITY}
           stroke={C['fight.ball']}
           strokeWidth={1.5}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import type { BoardUIState, PixelCoord } from 'common';
+import { isCoastVertex } from 'common';
 import { movableSoldierIds, robberPlacementTargets, robberTargets, soldierMovesFrom } from '../board/selectors';
 import { DROP_THRESHOLD_FRACTION, PAN_THRESHOLD, PROJ_SIZE } from '../constants';
 import { useGameActions, useGameState, useSelection } from '../contexts/GameContext';
@@ -15,7 +16,17 @@ const DROP_RADIUS = PROJ_SIZE * DROP_THRESHOLD_FRACTION;
 type RobberMove = 'place' | 'afterWin';
 type Piece =
   | { kind: 'soldier'; soldier: SoldierDragState }
+  | { kind: 'crew'; crew: CrewDragState }
   | { kind: 'robber'; mode: RobberMove; fromHexId: string };
+
+/** A crew member dragged off a ship: the ship it rides and its landing vertex. */
+export interface CrewDragState {
+  soldierId: string;
+  ownerName: string;
+  shipId: string;
+  /** The ship's own vertex — the only legal landing spot (a coast vertex). */
+  landingVertexId: string;
+}
 type Contact = GestureTouch & { id: number; type: string };
 type Gesture =
   | { kind: 'piece'; contact: Contact; piece: Piece; moved: boolean }
@@ -35,7 +46,7 @@ export function useBoardGestures(
   const { gameRoom, currentPlayer } = useGameState();
   const { sailingShipId } = useSelection();
   const { setSelectedObject, showToast } = useGameActions();
-  const { moveSoldier, moveRobber, moveRobberAfterWin } = useSocket();
+  const { moveSoldier, moveRobber, moveRobberAfterWin, disembarkSoldier } = useSocket();
   const board = gameRoom?.board;
   const playerName = currentPlayer?.eliminated ? undefined : currentPlayer?.name;
   const { startPan, panTo, startPinch, pinchTo, ...viewport } = useBoardViewport(svgRef, baseSize, screen, !!base);
@@ -75,6 +86,7 @@ export function useBoardGestures(
   const [drag, setDrag] = useState<{ piece: Piece; at: PixelCoord } | null>(null);
   const [settle, setSettle] = useState<DragSettle | null>(null);
   const soldierDrag = drag?.piece.kind === 'soldier' ? drag.piece.soldier : null;
+  const crewDrag = drag?.piece.kind === 'crew' ? drag.piece.crew : null;
   const targets = useMemo(() => soldierDrag && gameRoom && playerName
     ? soldierMovesFrom(gameRoom, playerName, soldierDrag.fromVertexId, [soldierDrag.soldierId])
     : [], [gameRoom, playerName, soldierDrag]);
@@ -117,6 +129,20 @@ export function useBoardGestures(
     if (!id || !movable.has(id) || board.soldiers[id]?.vertexId !== vertexId) return;
     begin(e, { kind: 'soldier', soldier: { soldierId: id, ownerName, fromVertexId: vertexId } });
   }, [begin, board, playerName, badgeChoices, movable]);
+
+  /** Press a crew sprite on the ship's crew panel: drag it off onto the
+   *  ship's own coast vertex to disembark. */
+  const onCrewPress = useCallback((e: ReactPointerEvent, ownerName: string, soldierId: string) => {
+    if (gesture.current || !board || ownerName !== playerName) return;
+    const soldier = board.soldiers[soldierId];
+    if (!soldier || soldier.aboardShipId === null) return;
+    const ship = board.ships[soldier.aboardShipId];
+    if (!ship) return;
+    begin(e, {
+      kind: 'crew',
+      crew: { soldierId, ownerName, shipId: ship.id, landingVertexId: ship.vertexId },
+    });
+  }, [begin, board, playerName]);
 
   const onRobberPress = useCallback((e: ReactPointerEvent) => {
     if (robber?.fromHexId && !gesture.current) begin(e, { kind: 'robber', mode: robber.mode, fromHexId: robber.fromHexId });
@@ -193,6 +219,23 @@ export function useBoardGestures(
         if (to) setSettle({ kind: 'robber', from, to });
         return;
       }
+      if (piece.kind === 'crew') {
+        const { soldierId, shipId, landingVertexId, ownerName } = piece.crew;
+        const soldier = board.soldiers[soldierId];
+        if (!soldier || soldier.aboardShipId !== shipId) return;
+        // The only legal drop is the ship's own coast vertex; anywhere else
+        // (open water, another vertex) is refused with the rule's reason.
+        const ship = board.ships[shipId];
+        const at = nearestWithin([landingVertexId], from, DROP_RADIUS, (id) => board.vertices[id]?.position ?? null);
+        if (at === landingVertexId && ship && isCoastVertex(board, ship.vertexId)) {
+          disembarkSoldier(soldierId, landingVertexId);
+        } else if (at) {
+          showToast('The ship must be at the coast to unload');
+        }
+        const to = board.vertices[landingVertexId]?.position;
+        if (to) setSettle({ kind: 'soldier', from, to, color: currentPlayer?.name === ownerName ? currentPlayer.color : undefined });
+        return;
+      }
       const { soldierId, fromVertexId, ownerName } = piece.soldier;
       if (!gameRoom || !playerName || !movable.has(soldierId) || board.soldiers[soldierId]?.vertexId !== fromVertexId) return;
       const vertexAt = (id: string) => board.vertices[id]?.position ?? null;
@@ -233,7 +276,7 @@ export function useBoardGestures(
       window.removeEventListener('blur', cancel);
       window.removeEventListener('keydown', escape);
     };
-  }, [base, board, cancel, currentPlayer, gameRoom, movable, moveSoldier, panTo, pinchTo, playerName, robber, selectRobberTarget, setSelectedObject, showToast, startPan, svgRef]);
+  }, [base, board, cancel, currentPlayer, disembarkSoldier, gameRoom, movable, moveSoldier, panTo, pinchTo, playerName, robber, selectRobberTarget, setSelectedObject, showToast, startPan, svgRef]);
 
   return {
     viewport,
@@ -241,6 +284,7 @@ export function useBoardGestures(
     onPointerLeave,
     onClickCapture,
     onSoldierPress,
+    onCrewPress,
     onRobberPress,
     canDragBadge,
     draggableSoldierIds: movable,
@@ -248,6 +292,7 @@ export function useBoardGestures(
     selectRobberTarget,
     dragFeedback: {
       drag: soldierDrag,
+      crewDrag,
       targets,
       robberDrag: drag?.piece.kind === 'robber',
       mousePos: drag?.at ?? null,

@@ -32,10 +32,17 @@ export const cannonActions = (
   const actions: BubbleAction[] = [];
 
   const onLand = input.selection.type === 'vertex';
-  // Land picks come from selectedSoldierIds; a ship commands its whole crew.
+  const onShip = input.selection.type === 'ship';
+  // Land picks come from selectedSoldierIds; a ship commands the crew the
+  // player picked on the crew panel (falling back to the whole crew).
+  const shipPicked = onShip
+    ? input.selectedSoldierIds.filter((id) => actableIds.includes(id))
+    : [];
   const picked = onLand
     ? input.selectedSoldierIds.filter((id) => actableIds.includes(id))
-    : actableIds;
+    : onShip && shipPicked.length > 0
+      ? shipPicked
+      : actableIds;
   const infantry = picked.filter((id) => board.soldiers[id]?.type === 'infantry');
   const cannons = picked.filter((id) => board.soldiers[id]?.type === 'cannon');
 

@@ -57,7 +57,7 @@ export interface GarrisonArmy {
   pillWidth: number;
 }
 
-interface Rank {
+export interface Rank {
   troops: SoldierObj[];
   /** Each troop's center offset from the rank's center (mixed sprite widths). */
   offsets: number[];
@@ -74,24 +74,25 @@ const slotCost = (s: SoldierObj): number => (s.type === 'cannon' ? 2 : 1);
 const SLOT_SPACING = FORMATION_COL_SPACING;
 
 /**
- * Split one army's visible troops into ranks, front rank first: cannons lead,
- * then healthy infantry, then injured. A rank holds FORMATION_COLS slots —
- * 4 slots, with each cannon taking 2 — so a cannon shares a row with two
- * soldiers. Every troop sits centered on its slot(s) at the tight pitch.
+ * Pack troops into ranks of at most `cols` slots: cannons lead (each taking
+ * two slots), then healthy infantry, then injured. Every troop centers on its
+ * slot(s) at the tight SLOT_SPACING pitch, so a cannon shares a row with two
+ * soldiers. Shared by the land garrison and the ship crew panel so both pack
+ * identically.
  */
-function armyRanks(group: SoldierObj[]): Rank[] {
+export function packRanks(group: SoldierObj[], cols: number): Rank[] {
   const ordered = [
     ...group.filter((s) => s.type === 'cannon'),
     ...group.filter((s) => s.type !== 'cannon' && !s.injured),
     ...group.filter((s) => s.type !== 'cannon' && s.injured),
-  ].slice(0, FORMATION_MAX_VISIBLE);
+  ];
   const ranks: Rank[] = [];
   let troops: SoldierObj[] = [];
   let slots = 0;
   const flush = () => {
     if (!troops.length) return;
     // Slot grid: each troop centers on its slot(s); cannons take the center
-    // of their 2-slot span. Same SLOT_SPACING pitch as before — tight rows.
+    // of their 2-slot span. Same SLOT_SPACING pitch — tight rows.
     const slotCenters: number[] = [];
     let cursor = 0;
     for (const s of troops) {
@@ -112,12 +113,21 @@ function armyRanks(group: SoldierObj[]): Rank[] {
   };
   for (const s of ordered) {
     const cost = slotCost(s);
-    if (slots + cost > FORMATION_COLS) flush();
+    if (slots + cost > cols) flush();
     troops.push(s);
     slots += cost;
   }
   flush();
   return ranks;
+}
+
+/**
+ * Split one army's visible troops into ranks, front rank first. Land garrisons
+ * cap the visible troops at FORMATION_MAX_VISIBLE (the rest collapse into the
+ * count pill); the ship crew panel passes the full crew.
+ */
+function armyRanks(group: SoldierObj[]): Rank[] {
+  return packRanks(group.slice(0, FORMATION_MAX_VISIBLE), FORMATION_COLS);
 }
 
 /**
