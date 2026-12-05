@@ -76,7 +76,5 @@ export const CREW_PANEL_SCALE = 0.5;
 export const CREW_PANEL_GAP = 4;
 /** Panel padding around the formation (board units). */
 export const CREW_PANEL_PAD = 3;
-/** Corner radius of the crew panel (board units). */
-export const CREW_PANEL_RADIUS = 4;
 /** Vertical spacing of the panel's wood-plank seams (board units). */
 export const CREW_PLANK_H = 14;

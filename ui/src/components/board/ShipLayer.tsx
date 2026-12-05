@@ -5,7 +5,6 @@ import {
   CREW_PANEL_SCALE,
   CREW_PANEL_PAD,
   CREW_PANEL_GAP,
-  CREW_PANEL_RADIUS,
   CREW_PLANK_H,
 } from '../../constants';
 import { TintedSprite } from '../TintedSprite';
@@ -220,10 +219,14 @@ const CrewPanel: React.FC<{
 };
 
 /**
- * The panel's rounded plate: a warm wood-plank deck the crew stands on — a
- * vertical gradient base with horizontal plank seams, echoing the ship's own
- * hull planking. Sized to the formation's bounding box (plus padding), in the
- * same pre-transform space as the sprites.
+ * The panel's plate: the ship's own hull planking continued under the crew.
+ * Boards run horizontally, stacked back-to-front like the sprite's strakes
+ * (measured off ui/public/art/pieces/ship.png: ~10–16 px planks with
+ * near-black joints). Each board is cut with a jagged (sawtooth) end at both
+ * sides and ends at its own line — no two planks flush — like weathered
+ * end-grain. Staggered vertical butt joints keep the boards from reading as
+ * stripes. Sized to the formation's bounding box (plus padding), in the same
+ * pre-transform space as the sprites.
  */
 const PanelPlate: React.FC<{ formation: CrewSoldier[] }> = ({ formation }) => {
   const minX = Math.min(...formation.map((fs) => fs.x - fs.w / 2));
@@ -234,39 +237,73 @@ const PanelPlate: React.FC<{ formation: CrewSoldier[] }> = ({ formation }) => {
   const y = minY - CREW_PANEL_PAD;
   const w = maxX - minX + 2 * CREW_PANEL_PAD;
   const h = maxY - minY + 2 * CREW_PANEL_PAD;
-  // Plank seams: horizontal joints every CREW_PLANK_H board units, drawn as
-  // lines clipped to the rounded plate so they never bleed past the corners.
-  const seams: number[] = [];
-  for (let sy = y + CREW_PLANK_H; sy < y + h - 1; sy += CREW_PLANK_H) {
-    seams.push(sy);
+  // Boards: back (top) to front (bottom), so the front board's seam overlaps
+  // the board behind it exactly as the hull's strakes do.
+  const boards: { y: number; h: number; fill: string }[] = [];
+  for (let by = y, i = 0; by < y + h; by += CREW_PLANK_H, i++) {
+    boards.push({
+      y: by,
+      h: Math.min(CREW_PLANK_H, y + h - by),
+      fill: i % 2 === 0 ? C['crewDeck.boardA'] : C['crewDeck.boardB'],
+    });
   }
+  // Butt joints: one short vertical seam per board, staggered so no two boards
+  // line up (as on the hull).
+  const buttJoints = boards.map((b, i) => ({
+    x: x + w * (0.3 + 0.4 * ((i * 7) % 5) / 4),
+    y1: b.y + 1,
+    y2: b.y + b.h - 1,
+  }));
+  // Ragged ends: each board is cut as a sawtooth (jagged) profile at both
+  // ends, and every board ends at its own line — no two planks flush — like
+  // the weathered end-grain of real hull planking. The deck's silhouette IS
+  // the stack of boards, so there is no separate border stroke.
+  const planks = boards.map((b, i) => {
+    // Deterministic per-board variation: ends inset/outset by ±2 board units,
+    // teeth varied by ±30% so no two boards' cuts match.
+    const r = (n: number) => ((i * 31 + n * 17) % 9) / 9 - 0.5;
+    const left = x + r(1) * 4;
+    const right = x + w + r(2) * 4;
+    const jag = 3;
+    const y0 = b.y;
+    const y1 = b.y + b.h;
+    const m1 = y0 + b.h * 0.33;
+    const m2 = y0 + b.h * 0.66;
+    const f = (v: number) => v.toFixed(1);
+    const d = [
+      `M ${f(left)} ${f(y0)}`,
+      `L ${f(right)} ${f(y0)}`,
+      `L ${f(right + jag * (0.7 + r(3)))} ${f(m1)}`,
+      `L ${f(right - jag * (0.5 + r(4)))} ${f(m2)}`,
+      `L ${f(right)} ${f(y1)}`,
+      `L ${f(left)} ${f(y1)}`,
+      `L ${f(left - jag * (0.7 + r(5)))} ${f(m2)}`,
+      `L ${f(left + jag * (0.5 + r(6)))} ${f(m1)}`,
+      'Z',
+    ].join(' ');
+    return { d, left, right, fill: b.fill, y: b.y };
+  });
   return (
     <g pointerEvents="none">
-      <defs>
-        <linearGradient id="crewDeckGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={C['crewDeck.from']} />
-          <stop offset="1" stopColor={C['crewDeck.to']} />
-        </linearGradient>
-        <clipPath id="crewDeckClip">
-          <rect x={x} y={y} width={w} height={h} rx={CREW_PANEL_RADIUS} />
-        </clipPath>
-      </defs>
-      <rect x={x} y={y} width={w} height={h} rx={CREW_PANEL_RADIUS} fill="url(#crewDeckGrad)" />
-      <g clipPath="url(#crewDeckClip)" stroke={C['crewDeck.seam']} strokeWidth={1} opacity={0.55}>
-        {seams.map((sy) => (
-          <line key={sy} x1={x} y1={sy} x2={x + w} y2={sy} />
+      {planks.map((p) => (
+        <g key={p.y}>
+          <path d={p.d} fill={p.fill} stroke={C['crewDeck.seam']} strokeWidth={0.75} />
+          {/* Lighter top edge: the plank's lit upper face. */}
+          <line
+            x1={p.left + 1.5}
+            y1={p.y + 1}
+            x2={p.right - 1.5}
+            y2={p.y + 1}
+            stroke={C['crewDeck.plankLight']}
+            strokeWidth={1}
+          />
+        </g>
+      ))}
+      <g stroke={C['crewDeck.seam']} strokeWidth={1} opacity={0.7}>
+        {buttJoints.map((j, i) => (
+          <line key={i} x1={j.x} y1={j.y1} x2={j.x} y2={j.y2} />
         ))}
       </g>
-      <rect
-        x={x}
-        y={y}
-        width={w}
-        height={h}
-        rx={CREW_PANEL_RADIUS}
-        fill="none"
-        stroke={C['crewDeck.edge']}
-        strokeWidth={1.5}
-      />
     </g>
   );
 };

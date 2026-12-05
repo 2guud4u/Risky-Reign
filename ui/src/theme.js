@@ -121,12 +121,18 @@ export const colors = {
 
   // Misc chrome.
   wood: { from: '#a9713e', to: '#8f5c2d' }, // hand-tray gradient
-  // Ship crew panel: warm wood-plank deck the crew stands on.
+  // Ship crew panel: the wood-plank deck the crew stands on. Colors are
+  // sampled off the ship sprite's own hull planking (ui/public/art/pieces/
+  // ship.png), so the panel reads as the ship's deck rather than a separate
+  // piece of warm wood.
   crewDeck: {
-    from: '#a9713e',
-    to: '#7c4f27',
-    seam: '#5f3d1f', // plank joint lines
-    edge: '#4a2f18', // panel border
+    from: '#8c7e6c', // hull planking, upper (lighter) boards
+    to: '#766b5b',   // hull planking, lower (darker) boards
+    boardA: '#8c7e6c', // plank tone, alternating board
+    boardB: '#827565', // plank tone, alternating board
+    plankLight: '#9c8d7f', // lit upper edge of a plank
+    seam: '#504945', // plank joint lines
+    edge: '#3b352f', // panel border
   },
   backdrop: { night: '#05070f' }, // darkest navy of the night-sky base gradient
   neutral: { pale: '#eee', grey: '#ccc', dim: '#DDD' },
