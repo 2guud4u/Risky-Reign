@@ -1,7 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
+import { shipStepsForTurn } from 'common';
 import { useSocket } from '../contexts/SocketContext';
+import { useGameState } from '../contexts/GameContext';
 import Dice from '../components/ui/Dice';
+import GameIcon from '../components/ui/GameIcon';
 import { DICE_RESULT_LINGER_MS } from '../constants';
 import type { PendingPresentation } from './game/pendingPresentation';
 
@@ -20,8 +23,12 @@ const DiceDisplay: React.FC<{ dice: PendingPresentation['dice'] }> = ({ dice }) 
   const reduce = useReducedMotion();
 
   const { roll, roller, mode } = dice;
+  const { gameRoom } = useGameState();
   const { die1, die2 } = roll;
   const bothRolled = die1 !== null && die2 !== null;
+  // Wind: how many vertices any ship can sail this turn — ceil(dice/2), the
+  // same allowance the server grants each ship (Rules.md "Wind Movement").
+  const wind = bothRolled ? shipStepsForTurn(roll) : null;
 
   // Linger: when the roll completes (not-both → both), keep the giant dice up
   // briefly. The previous value starts as null so a reload with the roll
@@ -63,6 +70,16 @@ const DiceDisplay: React.FC<{ dice: PendingPresentation['dice'] }> = ({ dice }) 
             transition={reduce ? { duration: 0.12 } : { type: 'spring', stiffness: 460, damping: 28 }}
           >
             <div className="text-white text-lg font-bold">{status}</div>
+            {gameRoom?.shipsEnabled && bothRolled && wind !== null && (
+              <div
+                className="w-16 h-16 rounded-full bg-white/10 border-2 border-sky-soft flex items-center justify-center relative overflow-hidden"
+                title={`Wind: ${wind} — how many vertices each ship can sail this Action phase`}
+              >
+                {/* Wind glyph as the disc's background; the number sits on top. */}
+                <GameIcon name="wind" size={64} className="absolute inset-0 text-sky-soft/40" />
+                <span className="relative text-sky-soft font-bold text-[26px] leading-none">{wind}</span>
+              </div>
+            )}
             <div className="flex items-center gap-6">
               <Dice
                 value={roll.die1}

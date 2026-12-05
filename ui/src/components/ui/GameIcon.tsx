@@ -50,6 +50,7 @@ import {
   Users,
   VenetianMask,
   Wheat,
+  Wind,
   X,
   Zap,
   type LucideIcon,
@@ -158,6 +159,7 @@ export const GAME_ICONS = {
   question: CircleHelp,
   // trade / board chrome + misc
   ship: Ship,
+  wind: Wind,
   bank: Landmark,
   megaphone: Megaphone,
   globe: Globe,

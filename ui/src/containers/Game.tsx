@@ -17,7 +17,7 @@ import PlayersButton from '../components/board/PlayersButton';
 import ChatButton from '../components/board/ChatButton';
 import TutorialCoach from './TutorialCoach';
 import { setTutorialHints, useTutorialHints } from '../utils/tutorial';
-import { GAME_HEX_SIZE } from 'common';
+import { GAME_HEX_SIZE, shipStepsForTurn } from 'common';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
 import { Settings, Lightbulb, Maximize, Minimize, Pause, LogOut, Wrench } from 'lucide-react';
@@ -156,14 +156,28 @@ const Game: React.FC = () => {
     setLobbyPassword('');
   };
   const roll = gameRoom.roll;
+  const bothRolled = roll.die1 !== null && roll.die2 !== null;
+  // Wind: how many vertices any ship can sail this turn — ceil(dice/2), the
+  // same allowance the server grants each ship (Rules.md "Wind Movement").
+  const wind = bothRolled ? shipStepsForTurn(roll) : null;
   return (
     <div>
       {/* Corner stack: the last roll above the ⚙️ menu button. The dice are
           white discs the same size as the gear, so the corner column reads as
           one consistent control stack. */}
       <div className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] z-50 flex flex-col items-center gap-2">
-        {roll && roll.die1 !== null && roll.die2 !== null && (
+        {bothRolled && (
           <div className="flex flex-col items-center gap-1.5">
+            {gameRoom.shipsEnabled && wind !== null && (
+              <div
+                className="w-12 h-12 rounded-full bg-canvas-raised border-2 border-sky-soft/70 shadow-lg flex items-center justify-center relative overflow-hidden"
+                title={`Wind: ${wind} — how many vertices each ship can sail this Action phase`}
+              >
+                {/* Wind glyph as the disc's background; the number sits on top. */}
+                <GameIcon name="wind" size={48} className="absolute inset-0 text-sky/25" />
+                <span className="relative text-sky font-bold text-[18px] leading-none">{wind}</span>
+              </div>
+            )}
             <Dice value={roll.die1} size={48} circle />
             <Dice value={roll.die2} size={48} circle />
           </div>
