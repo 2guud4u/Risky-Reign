@@ -139,8 +139,9 @@ export interface CannonShotVictim {
  * freezes the board like a battle — the shooter rolls the cannon's die and
  * each victim's owner rolls that soldier's die (`rollCannonShot`; the server
  * rolls owed dice after the deadline or instantly on disconnect). Once every
- * die is in, outcomes apply and the record lingers CANNON_SHOT_REVEAL_MS.
- * `chained` marks a Chain shot: one cannon die against every victim.
+ * die is in, outcomes apply and the record lingers until the shooter dismisses
+ * it (continueCannonShot). `chained` marks a Chain shot: one cannon die against
+ * every victim.
  */
 export interface CannonDuelShot {
   kind?: 'duel';
@@ -148,8 +149,10 @@ export interface CannonDuelShot {
   cannonId: string;
   /** The shooter's player name. */
   shooterName: string;
-  /** The vertex the victims stood on. */
+  /** The vertex the cannon fired from (where it stands during the shot). */
   vertexId: string;
+  /** The vertex the victims stood on (the arena's center). */
+  targetVertexId: string;
   /** The cannon's die — null until the shooter rolls it. */
   cannonRoll: number | null;
   /** Single shot has exactly one victim; a Chain shot lists everyone hit. */
@@ -163,7 +166,8 @@ export interface CannonDuelShot {
  * shooter owes the breach roll (`rollWallShot`; the server rolls for them
  * after WALL_SHOT_ROLL_MS or instantly on disconnect) and the board freezes
  * like a wall gate. Once rolled, or for a guaranteed Explosive shot, the
- * record lingers CANNON_SHOT_REVEAL_MS so everyone sees BREACHED / HELD.
+ * record lingers so everyone sees BREACHED / HELD until the shooter dismisses
+ * it (continueCannonShot).
  */
 export interface CannonWallShot {
   kind: 'wall';
@@ -183,6 +187,8 @@ export interface CannonWallShot {
   threshold: number;
   /** Whether the wall fell (already applied to the road when roll lands). */
   breached: boolean;
+  /** True once the shooter has dismissed the resolved record (board unfreezes). */
+  dismissed?: boolean;
 }
 /** A cannon shot on the table: a resolved duel, or a pending/resolved wall shot. */
 export type CannonShotState = CannonDuelShot | CannonWallShot;
@@ -271,9 +277,10 @@ export interface GameRoom {
   /** Pending wall-gate crossing (crosser guesses, wall owner rolls). */
   wallGate: WallGateState | null;
   /**
-   * The last resolved single-target cannon shot, kept for a few seconds so
-   * every client can show the outcome panel (server-cleared). Splash shots
-   * and wall attacks don't set it.
+   * The cannon shot on the table (GLOSSARY "Cannon"): a ranged duel or a
+   * wall breach. While a duel's dice are owed the board freezes; once every
+   * die is in, outcomes apply and the record lingers until the shooter
+   * dismisses it (continueCannonShot). Wall shots linger the same way.
    */
   cannonShot: CannonShotState | null;
   /**

@@ -13,6 +13,7 @@
  */
 import type { Board, EdgeId, VertexId } from '../types/Board';
 import type { BuildCheck } from '../types/Logic';
+import type { PixelCoord } from '../types/Coordinates';
 import type { SoldierObj } from '../types/Pieces';
 import type { Player } from '../types/Player';
 import type { GameRoom } from '../types/Room';
@@ -178,10 +179,6 @@ export function canCannonAttack(
     return fail('Target must be exactly one intersection away');
   return pass;
 }
-/** How long a resolved single-target shot lingers so everyone sees the outcome. */
-export const CANNON_SHOT_REVEAL_MS = 3000;
-
-
 /**
  * Splash check: stationed cannon; the target vertex is the cannon's own
  * vertex or exactly one intersection away, holds at least one soldier other
@@ -235,6 +232,8 @@ export function owedRollers(
  * with `cannonRoll: null` and every victim `roll: null`, freezing the board
  * like a battle until `rollCannonShot` fills them. `chained` marks the Chain
  * shot: its 1-ore cost is paid at fire and `victims` covers the whole vertex.
+ * `vertexId` is the cannon's vertex (where it stands), `targetVertexId` the
+ * victims' — the arena's center.
  */
 export function applyFireRangedShot(
   room: GameRoom,
@@ -242,6 +241,7 @@ export function applyFireRangedShot(
   soldierId: string,
   victimIds: string[],
   vertexId: VertexId,
+  targetVertexId: VertexId,
   chained: boolean
 ): void {
   const board = room.board!;
@@ -257,6 +257,7 @@ export function applyFireRangedShot(
     cannonId: soldierId,
     shooterName: player.name,
     vertexId,
+    targetVertexId,
     cannonRoll: null,
     victims: victimIds.map((id) => {
       const s = board.soldiers[id]!;
@@ -325,6 +326,40 @@ export function applyRollCannonShot(
     if (victim.outcome === 'kill') delete board.soldiers[victim.soldierId];
     else if (victim.outcome === 'injure') soldier.injured = true;
   }
+}
+
+/**
+ * Where the shot is drawn: the arena centers on the victims' vertex, and the
+ * firing cannon stands at the vertex it fired from (its ship's vertex when
+ * embarked). Both are the real board positions, so the shot panel can render
+ * over the map like a regular fight.
+ */
+export function cannonShotPositions(
+  room: Pick<GameRoom, 'board' | 'cannonShot'>
+): { center: PixelCoord; cannon: PixelCoord } | null {
+  const shot = room.cannonShot;
+  if (!shot || shot.kind !== 'duel' || !room.board) return null;
+  const center = room.board.vertices[shot.targetVertexId]?.position;
+  const cannon = room.board.vertices[shot.vertexId]?.position;
+  return center && cannon ? { center, cannon } : null;
+}
+
+/**
+ * The shooter's dismiss check: the ranged shot is resolved (every die in,
+ * outcomes applied) and the caller is its shooter.
+ */
+export function canContinueCannonShot(room: GameRoom, player: Player): BuildCheck {
+  const shot = room.cannonShot;
+  if (!shot || shot.kind === 'wall') return fail('No cannon shot to continue');
+  if (shot.cannonRoll === null || shot.victims.some((v) => v.outcome === null))
+    return fail('The shot has not resolved yet');
+  if (shot.shooterName !== player.name) return fail('Only the shooter continues the shot');
+  return pass;
+}
+
+/** Clear a resolved duel once the shooter has seen the replay. */
+export function applyContinueCannonShot(room: GameRoom): void {
+  room.cannonShot = null;
 }
 
 
@@ -399,6 +434,26 @@ export function applyFireWallShot(
     threshold,
     breached: explosive,
   };
+}
+
+/**
+ * The shooter's dismiss check on a resolved wall shot: everyone has seen the
+ * breach die, and the caller is its shooter.
+ */
+export function canDismissWallShot(room: GameRoom, player: Player): BuildCheck {
+  const shot = room.cannonShot;
+  if (!shot || shot.kind !== 'wall') return fail('No wall shot to dismiss');
+  if (!shot.explosive && shot.roll === null) return fail('The shot has not resolved yet');
+  if (shot.dismissed) return fail('That shot is already dismissed');
+  if (shot.shooterName !== player.name) return fail('Only the shooter dismisses the shot');
+  return pass;
+}
+
+/** Mark a resolved wall shot dismissed — the board unfreezes. */
+export function applyDismissWallShot(room: GameRoom): void {
+  const shot = room.cannonShot;
+  if (!shot || shot.kind !== 'wall') return;
+  shot.dismissed = true;
 }
 
 /**

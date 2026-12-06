@@ -142,7 +142,7 @@ describe('combat replay', () => {
       cannonShot: null,
     } as unknown as GameRoom;
 
-    applyFireRangedShot(room, shooter, 'shooter-cannon', Object.keys(soldiers), 'target', true);
+    applyFireRangedShot(room, shooter, 'shooter-cannon', Object.keys(soldiers), 'target', 'target', true);
     applyRollCannonShot(room, shooter, null, 4);
     applyRollCannonShot(room, shooter, 'wounded', 3);
     applyRollCannonShot(room, shooter, 'killed', 2);

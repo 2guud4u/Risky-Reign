@@ -42,7 +42,7 @@ function pieceApi(): Plugin {
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
         const url = new URL(req.url ?? '/', 'http://x');
-        const m = /^\/api\/pieces(?:\/([\w-]+)(?:\/(source|mask|silhouette))?)?$/.exec(url.pathname);
+        const m = /^\/api\/pieces(?:\/([\w-]+)(?:\/(source|mask|silhouette|paint))?)?$/.exec(url.pathname);
         if (!m) return next();
         try {
           const [, id, file] = m;
@@ -106,5 +106,5 @@ function pieceApi(): Plugin {
 export default defineConfig({
   root: here,
   plugins: [pieceApi()],
-  server: { port: 5199 },
+  server: { host: true, port: 5199, strictPort: true },
 });

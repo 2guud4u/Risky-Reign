@@ -1,5 +1,5 @@
 import React from 'react';
-import { BOARD_VERTEX_SIZE } from '../../constants';
+import { BOARD_VERTEX_SIZE, WALL_SCALE } from '../../constants';
 import { BoardEdgeRender, BoardVertexRender } from '../../types/board';
 import { houseFrame, wallView } from '../../utils/boardPresentation';
 import { CITY_ART, SETTLEMENT_ART, WALL_VIEWS } from '../../utils/tintedArt';
@@ -15,7 +15,7 @@ const Wall: React.FC<{ edge: BoardEdgeRender }> = ({ edge }) => {
   const dx = end.x - start.x;
   const dy = end.y - start.y;
   const { art, width, height, footX, footY, boardWidth } = WALL_VIEWS[wallView(dx, dy)];
-  const scale = (Math.hypot(dx, dy) * boardWidth) / (100 * width);
+  const scale = (Math.hypot(dx, dy) * boardWidth * WALL_SCALE) / (100 * width);
   if (scale === 0) return null;
   return (
     <TintedSprite

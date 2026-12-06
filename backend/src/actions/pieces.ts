@@ -10,6 +10,8 @@
  * turn.
  */
 import {
+  applyContinueCannonShot,
+  applyDismissWallShot,
   applyFireRangedShot,
   applyFireWallShot,
   applyRollCannonShot,
@@ -29,10 +31,12 @@ import {
   canCannonAttack,
   canCannonAttackWall,
   canCannonSplash,
+  canContinueCannonShot,
   canConvertShipToSettlement,
   canDowngradeCannon,
   canBuildShip,
   canDisembarkSoldier,
+  canDismissWallShot,
   canEmbarkSoldier,
   canMoveShip,
   canRollWallGate,
@@ -94,8 +98,10 @@ export const PIECE_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
       if (!check.allowed) return fail(check.reason ?? 'Cannot fire on that target');
       // Committed on fire: the duel opens pending — the shooter rolls the
       // cannon die and the victim's owner rolls theirs via rollCannonShot.
-      const vertexId = room.board!.soldiers[targetSoldierId]!.vertexId;
-      applyFireRangedShot(room, player, soldierId, [targetSoldierId], vertexId, false);
+      const target = room.board!.soldiers[targetSoldierId]!;
+      applyFireRangedShot(
+        room, player, soldierId, [targetSoldierId], target.vertexId, target.vertexId, false
+      );
     },
   },
   cannonSplash: {
@@ -110,7 +116,7 @@ export const PIECE_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
       const victimIds = Object.values(room.board!.soldiers)
         .filter((s) => s.vertexId === vertexId && s.id !== soldierId)
         .map((s) => s.id);
-      applyFireRangedShot(room, player, soldierId, victimIds, vertexId, true);
+      applyFireRangedShot(room, player, soldierId, victimIds, vertexId, vertexId, true);
     },
   },
   cannonAttackWall: {
@@ -146,6 +152,24 @@ export const PIECE_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
       const check = canRollCannonShot(room, player, target);
       if (!check.allowed) return fail(check.reason ?? 'Cannot roll now');
       applyRollCannonShot(room, player, target, rollDie());
+    },
+  },
+
+  // Shooter-only: dismiss the resolved shot once the replay has played. A
+  // duel clears the record (the board unfreezes); a wall shot is marked
+  // dismissed (it keeps its record for the reveal).
+  continueCannonShot: {
+    run: (room: GameRoom, player: Player) => {
+      const shot = room.cannonShot;
+      if (shot?.kind === 'wall') {
+        const check = canDismissWallShot(room, player);
+        if (!check.allowed) return fail(check.reason ?? 'Cannot continue now');
+        applyDismissWallShot(room);
+        return;
+      }
+      const check = canContinueCannonShot(room, player);
+      if (!check.allowed) return fail(check.reason ?? 'Cannot continue now');
+      applyContinueCannonShot(room);
     },
   },
 

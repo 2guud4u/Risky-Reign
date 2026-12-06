@@ -9,7 +9,6 @@ import {
   canRollWallGate,
   canRollWallShot,
   canWallGuess,
-  CANNON_SHOT_REVEAL_MS,
   owedDice,
   owedRollers,
   RESOURCES,
@@ -153,20 +152,22 @@ function syncCannonShotTimer(io: GameServer, room: GameRoom, blocked: boolean): 
     return;
   }
   const step = cannonStep(shot);
+  // A resolved shot waits for its shooter to dismiss it
+  // (continueCannonShot); only the owed-dice deadline is timed.
+  if (step === 'reveal') {
+    disarmRoomTimer(id, 'cannonShot');
+    return;
+  }
   const armed = armedRoomTimer(id, 'cannonShot') as { shot: CannonShot; step: CannonStep } | undefined;
   if (armed?.shot === shot && armed.step === step) return;
 
-  const delay = step === 'pending' ? WALL_SHOT_ROLL_MS : CANNON_SHOT_REVEAL_MS;
-  armRoomTimer(id, 'cannonShot', delay, { shot, step }, () => {
+  armRoomTimer(id, 'cannonShot', WALL_SHOT_ROLL_MS, { shot, step }, () => {
     const current = getRoom(id);
     if (current?.gameStatus !== 'playing' || current.cannonShot !== shot || cannonStep(shot) !== step) {
       return;
     }
-    if (step === 'reveal') current.cannonShot = null;
-    else {
-      if (!rollOwedCannonDice(current, shot)) return;
-      applyBonuses(current);
-    }
+    if (!rollOwedCannonDice(current, shot)) return;
+    applyBonuses(current);
     publishRoomUpdate(io, current);
   });
 }

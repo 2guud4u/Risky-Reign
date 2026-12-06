@@ -406,7 +406,12 @@ test("an offline Cannon victim does not take a connected shooter's roll before t
     cannon: 5, victim: 2, outcome: "kill", targetPresent: false,
     phaseDeadline: start + common.WALL_SHOT_ROLL_MS + 30_000,
   }]);
-  t.mock.timers.tick(common.CANNON_SHOT_REVEAL_MS);
+  // No reveal timer: the shot waits for the shooter to dismiss it.
+  t.mock.timers.tick(common.WALL_SHOT_ROLL_MS);
+  assert.equal(received.length, 3);
+  assert.equal(received[2].cannon, 5);
+  assert.equal(run(room, "continueCannonShot", "A").error, undefined);
+  publishRoomUpdate(io, room);
   assert.equal(received.length, 4);
   assert.equal(received[3].cannon, undefined);
 });

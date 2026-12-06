@@ -80,3 +80,7 @@ export const BOARD_CENTER = { q: 0, r: 0, s: 0 };
  * are 100 units apart, so clusters are scaled down to stay near their vertex.
  */
 export const BOARD_SOLDIER_SCALE = 0.5;
+
+/** Global multiplier for rendered wall size. Bump up for bigger walls, down for smaller.
+ *  Scales every wall view (vertical/rising/falling) at render time. */
+export const WALL_SCALE = 1;

@@ -316,9 +316,9 @@ const PanelPlate: React.FC<{ formation: CrewSoldier[] }> = ({ formation }) => {
  * The ship layer: every ship on the board, drawn above the vertices so its
  * clicks reach the ship before the vertex dot underneath. Ships sharing one
  * vertex are fanned apart (see `layoutShipStack`) so each stays separately
- * clickable. At detail zoom the crew panel floats above each hull with the
- * ship's troops as individual sprites; below it the ship shows its count
- * badge instead.
+ * clickable and the crew panels above them never clash. At detail zoom the
+ * crew panel floats above each hull with the ship's troops as individual
+ * sprites; below it the ship shows its count badge instead.
  */
 export const ShipLayer = React.memo(function ShipLayer({
   board,
@@ -357,7 +357,19 @@ export const ShipLayer = React.memo(function ShipLayer({
     <>
       {[...byVertex.entries()].map(([vertexId, stack]) => {
         const vertex = board.vertices[vertexId];
-        const anchors = layoutShipStack(stack, vertex.position);
+        // At detail zoom the crew panel floats above each hull; two panels on
+        // one vertex must not cover each other's sail, so the fan widens to
+        // the widest panel the stack shows (crewWidth, in board units). The
+        // probe's width is anchor-invariant — the formation centers on its own
+        // anchor — so measuring at the vertex sizes the fanned fan exactly.
+        const probe = layoutCrewFormation(board, stack[0].id, vertex.position);
+        const crewWidth =
+          detailed && probe.length > 0
+            ? Math.max(...probe.map((fs) => fs.x + fs.w / 2)) -
+              Math.min(...probe.map((fs) => fs.x - fs.w / 2)) +
+              2 * CREW_PANEL_PAD
+            : 0;
+        const anchors = layoutShipStack(stack, vertex.position, crewWidth);
         return stack.map((ship, i) => {
           const at = anchors[i];
           const crew = troopsAboard(board, ship.id);

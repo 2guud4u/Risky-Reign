@@ -95,11 +95,14 @@ type BoardBusyFields = Pick<GameRoom, 'battleState' | 'wallGate' | 'cannonShot'>
 export function boardBusy(room: BoardBusyFields): string | null {
   if (room.battleState) return 'A battle is in progress';
   if (room.wallGate && room.wallGate.roll === null) return 'A wall crossing is in progress';
-  // A wall breach is on the table from fire to the end of its reveal —
-  // like the gate, the whole board waits out the shot. A ranged shot
-  // freezes like a battle until every die is in; its reveal doesn't.
+  // A wall breach is on the table from fire until the shooter dismisses the
+  // resolved record — like the gate, the whole board waits it out. A ranged
+  // shot freezes like a battle until every die is in; its reveal is dismissed
+  // by the shooter (continueCannonShot).
   const shot = room.cannonShot;
-  if (shot?.kind === 'wall') return 'A wall breach is in progress';
+  if (shot?.kind === 'wall') {
+    return shot.dismissed ? null : 'A wall breach is in progress';
+  }
   if (
     shot &&
     (shot.cannonRoll === null || shot.victims.some((v) => v.roll === null))

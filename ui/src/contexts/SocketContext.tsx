@@ -65,6 +65,7 @@ const actionSpec = {
   cannonAttackWall: (soldierId: string, edgeId: string, explosive?: boolean) => ({ soldierId, edgeId, explosive }),
   rollWallShot: () => ({}),
   rollCannonShot: (soldierId?: string | null) => ({ soldierId: soldierId ?? null }),
+  continueCannonShot: () => ({}),
   upgradeRoadToWall: (edgeId: string) => ({ edgeId }),
   wallGuess: (guess: number) => ({ guess }),
   rollWallGate: () => ({}),

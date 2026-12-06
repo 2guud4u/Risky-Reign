@@ -84,9 +84,10 @@ export function shipsAt(board: Board, vertexId: VertexId): ShipObj[] {
 
 /**
  * How many ships may share one water vertex. Stacking is legal for any mix of
- * owners; the cap keeps the fan-out on the board readable.
+ * owners; the cap keeps the fan-out on the board readable (two per vertex:
+ * each hull, badge, and crew panel still reads on its own).
  */
-export const MAX_SHIPS_PER_VERTEX = 4;
+export const MAX_SHIPS_PER_VERTEX = 2;
 
 /** BuildCheck for anchoring one more ship on `vertexId`'s stack. */
 export function shipStackCheck(board: Board, vertexId: VertexId): BuildCheck {

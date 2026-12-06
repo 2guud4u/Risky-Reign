@@ -130,6 +130,19 @@ export function previewPiece(baked: { art: Rgba; mask: Rgba }, color: [number, n
  */
 export function autoSilhouette(src: Rgba): Rgba {
   const { width: w, height: h, data: d } = src;
+  // Sources already on a transparent canvas (robber.png, ship.png) have the
+  // cutout in their alpha; only paper-background sources need the flood fill.
+  let transparent = 0;
+  for (let p = 0; p < w * h; p++) if (d[p * 4 + 3] < 128) transparent++;
+  if (transparent > w * h * 0.02) {
+    const out = new Uint8ClampedArray(w * h * 4);
+    for (let p = 0; p < w * h; p++) {
+      const i = p * 4;
+      out[i] = out[i + 1] = out[i + 2] = 255;
+      out[i + 3] = d[i + 3];
+    }
+    return { data: out, width: w, height: h };
+  }
   const bg = new Uint8Array(w * h);
   const queue = new Int32Array(w * h);
   let head = 0;

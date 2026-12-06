@@ -359,7 +359,7 @@ const BoardView: React.FC<{
     <div className="w-full h-full flex flex-col">
       <div
         ref={containerRef}
-        className="relative flex-1 min-h-0 flex items-center justify-center overflow-hidden bg-starry-night"
+        className="relative flex-1 min-h-0 flex items-center justify-center overflow-hidden bg-starry-night starry-night-clipped"
       >
         {viewport.isDirty && (
           <Button

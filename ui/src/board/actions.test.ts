@@ -176,7 +176,7 @@ it('plots two consecutive hops straight through a rival ship now that they stack
     ['C', ['C']], ['D', ['C', 'D']],
   ]);
   // A rival hull on C no longer seals the route — it just takes one of C's
-  // four slots, so both hops are still offered.
+  // two slots, so both hops are still offered.
   const stacked = {
     ...coast,
     ships: { ...coast.ships, blocker: { id: 'blocker', vertexId: 'C', ownerId: 'rival' } },
@@ -186,7 +186,7 @@ it('plots two consecutive hops straight through a rival ship now that they stack
   ]);
 });
 
-it('refuses a sail-in only once the vertex holds four ships', () => {
+it('refuses a sail-in only once the vertex holds two ships', () => {
   const water: Board = {
     ...board,
     vertices: {
@@ -211,10 +211,8 @@ it('refuses a sail-in only once the vertex holds four ships', () => {
       ),
     },
   });
-  for (const n of [1, 2, 3]) {
-    expect(planShipSail({ ...room, board: at(n) }, me.name, 'ship1').paths.has('W')).toBe(true);
-  }
-  const full = planShipSail({ ...room, board: at(4) }, me.name, 'ship1');
+  expect(planShipSail({ ...room, board: at(1) }, me.name, 'ship1').paths.has('W')).toBe(true);
+  const full = planShipSail({ ...room, board: at(2) }, me.name, 'ship1');
   expect(full.paths.has('W')).toBe(false);
 });
 

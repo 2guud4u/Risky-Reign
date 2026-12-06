@@ -159,11 +159,11 @@ describe('ShipLayer ship stack', () => {
   it('fans the hulls apart so no two share the same pixel', async () => {
     // The selection ring is drawn at each ship's own anchor and renders
     // without waiting on the sprite bake, so it exposes the fan geometry.
-    const centers = async (n: number) => {
+    const centers = async () => {
       const xs: number[] = [];
-      for (let i = 0; i < n; i++) {
+      for (let i = 0; i < 2; i++) {
         await act(async () => {
-          render(stackedBoard(n), `ship${i}`);
+          render(stackedBoard(2), `ship${i}`);
         });
         const ring = container.querySelector('circle.blink-circle');
         expect(ring).not.toBeNull();
@@ -172,14 +172,54 @@ describe('ShipLayer ship stack', () => {
       return xs;
     };
 
-    const two = await centers(2);
+    const two = await centers();
     expect(new Set(two).size).toBe(2);
     // The fan straddles the vertex (0,0): one hull left, one right.
     expect(two[0]).toBeLessThan(0);
     expect(two[1]).toBeGreaterThan(0);
+  });
 
-    const three = await centers(3);
-    expect(new Set(three).size).toBe(3);
-    expect(three[1]).toBe(0); // the middle hull sits on the vertex
+  it('widens the fan at detail zoom so crew panels never clash', async () => {
+    // Two crewed ships: the fan must open wide enough that the crew panels
+    // above the hulls keep a gap between their edges.
+    const board = stackedBoard(2);
+    board.soldiers = {
+      s0: {
+        id: 's0', owner: 'me', injured: false, vertexId: 'v0',
+        type: 'infantry', stationed: false, aboardShipId: 'ship0',
+      },
+      s1: {
+        id: 's1', owner: 'rival', injured: false, vertexId: 'v0',
+        type: 'infantry', stationed: false, aboardShipId: 'ship1',
+      },
+    } as Board['soldiers'];
+    const xs: number[] = [];
+    for (let i = 0; i < 2; i++) {
+      await act(async () => {
+        root.render(
+          <svg width={600} height={600}>
+            <ShipLayer
+              board={board}
+              selectedShipId={`ship${i}`}
+              colorOf={() => '#8b5a2b'}
+              playerColors={{ me: '#c0392b', rival: '#2b6fc0' }}
+              detailed
+              pickableSoldierIds={new Set()}
+              pickedSoldierIds={new Set()}
+              boltedSoldierIds={new Set()}
+              onCrewClick={() => {}}
+              onClick={() => {}}
+            />
+          </svg>
+        );
+      });
+      const ring = container.querySelector('circle.blink-circle');
+      expect(ring).not.toBeNull();
+      xs.push(Number(ring!.getAttribute('cx')));
+    }
+    // A crew panel is much wider than the empty fan step (30): the anchors
+    // must sit at least panelWidth + gap apart, not 30.
+    const gap = xs[1] - xs[0];
+    expect(gap).toBeGreaterThan(30);
   });
 });

@@ -39,7 +39,8 @@ export function advanceTurn(room: GameRoom): void {
     room.turnState.soldiersActedThisTurn = [];
     room.turnState.robberFoughtThisPhase = [];
   } else if (from === 'Action') {
-    // A lingering cannon-shot reveal belongs to the phase it was fired in.
+    // A lingering cannon shot belongs to the phase it was fired in — clear it
+    // so an undismissed reveal never wedges the next phase.
     room.cannonShot = null;
     // The robber-move option belongs to the Action phase it was won in.
     room.robberDefeatedBy = null;

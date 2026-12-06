@@ -14,6 +14,7 @@ import {
   Board,
   DevelopmentCardType,
   GameRoom,
+  MAX_SHIPS_PER_VERTEX,
   Player,
   RESOURCES,
   ResourceKey,
@@ -147,7 +148,10 @@ function placeSoldier(
 function placeShip(board: Board, vertexId: string, owner: string): string | null {
   const vertex = board.vertices[vertexId];
   if (!vertex) return 'Vertex not found';
-  // Ships stack on a vertex in this game; spawning adds another.
+  // Ships stack on a vertex in this game, up to the cap — spawning adds
+  // another, but never a third hull on the same vertex.
+  const count = Object.values(board.ships).filter((s) => s.vertexId === vertexId).length;
+  if (count >= MAX_SHIPS_PER_VERTEX) return `That vertex is full (${MAX_SHIPS_PER_VERTEX} ships)`;
   const id = nextId('ship');
   board.ships[id] = { id, vertexId, ownerId: owner };
   return null;

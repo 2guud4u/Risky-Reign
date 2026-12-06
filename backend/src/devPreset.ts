@@ -344,7 +344,7 @@ export function applyDevPreset(room: GameRoom): void {
       // it; A's troops aboard answer only to A.
       addShip(board, b, aShipSpot.id);
       // Sail-in: A's second hull one water hop away, so sailing onto the
-      // occupied vertex is one click (stacking is legal below the cap of 4).
+      // occupied vertex is one click (stacking is legal below the cap of 2).
       const hop = adjacentVertexIds(board, aShipSpot.id).find(
         (id) => isWaterVertex(board, id) && !Object.values(board.ships).some((s) => s.vertexId === id),
       );

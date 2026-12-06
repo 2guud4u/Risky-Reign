@@ -689,18 +689,21 @@ window.addEventListener('resize', resize);
  *  bottom-aligned — for pieces whose figure was drawn too big at source. */
 function exportSized(
   img: Rgba,
-  crop: { x: number; y: number; w: number; h: number },
+  crop: { x: number; y: number; w: number; h: number } | null,
   longSide: number,
   figureScale = 1
 ) {
   const full = canvasOf(img);
-  const k = Math.min(1, longSide / Math.max(crop.w, crop.h));
-  const out = newCanvas(Math.max(1, Math.round(crop.w * k)), Math.max(1, Math.round(crop.h * k)));
+  // Crop is the full canvas when set (e.g. robber.png, placed by fixed game
+  // coordinates); otherwise derive it from the silhouette's opaque bounds.
+  const c = crop ?? { x: 0, y: 0, w: img.width, h: img.height };
+  const k = Math.min(1, longSide / Math.max(c.w, c.h));
+  const out = newCanvas(Math.max(1, Math.round(c.w * k)), Math.max(1, Math.round(c.h * k)));
   const x = ctxOf(out);
   x.imageSmoothingQuality = 'high';
   const dw = out.width * figureScale;
   const dh = out.height * figureScale;
-  x.drawImage(full, crop.x, crop.y, crop.w, crop.h, (out.width - dw) / 2, out.height - dh, dw, dh);
+  x.drawImage(full, c.x, c.y, c.w, c.h, (out.width - dw) / 2, out.height - dh, dw, dh);
   return out.toDataURL('image/png');
 }
 
@@ -709,7 +712,7 @@ async function save() {
   setStatus('saving…');
   const sil = rgbaOf(layers.silhouette!);
   const crop = alphaBounds(sil);
-  if (!crop) {
+  if (!crop && !piece.crop) {
     setStatus('silhouette is empty — nothing to save');
     return;
   }
@@ -718,8 +721,8 @@ async function save() {
     maskLayer: layers.mask!.toDataURL('image/png'),
     paintLayer: layers.paint!.toDataURL('image/png'),
     silhouetteLayer: layers.silhouette!.toDataURL('image/png'),
-    art: exportSized(baked.art, crop, piece.longSide, piece.figureScale),
-    mask: exportSized(baked.mask, crop, piece.longSide, piece.figureScale),
+    art: exportSized(baked.art, piece.crop ?? crop, piece.longSide, piece.figureScale),
+    mask: exportSized(baked.mask, piece.crop ?? crop, piece.longSide, piece.figureScale),
   };
   const res = await fetch(`/api/pieces/${piece.id}`, { method: 'POST', body: JSON.stringify(body) });
   if (!res.ok) {
@@ -745,7 +748,12 @@ async function boot() {
     if (next && (!dirty || confirm('Discard unsaved changes?'))) void loadPiece(next);
     else if (piece) sel.value = piece.id;
   };
-  if (list[0]) await loadPiece(list[0]);
+  const wanted = new URLSearchParams(location.search).get('piece');
+  const first = list.find((p) => p.id === wanted) ?? list[0];
+  if (first) {
+    sel.value = first.id;
+    await loadPiece(first);
+  }
 }
 void boot();
 
