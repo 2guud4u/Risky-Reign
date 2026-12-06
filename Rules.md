@@ -68,13 +68,14 @@ No cannons
 Counts as one victory point
 Ships
 Build with 1 wood 1 sheep during Build: click a coast vertex your road or settlement touches — the ship spawns on that vertex. Ships sit on coast and sea vertices, and may dock over a settlement.
+Ships stack: up to 4 of them may share one water vertex, any mix of owners. Each is drawn and selectable on its own; a vertex holding 4 more rejects a build or a sail-in.
 Carries at most 4 slots of troops — a cannon takes 2 slots. Boarding and landing each cost the soldier's action and happen only on the ship's own coast vertex — a ship in open sea can't load or unload.
 Wind Movement: each ship moves ceil(this turn's dice roll / 2) during each player's own Action phase — a rolled 7 still gives 4. Moving the ship doesn't use the troops' actions.
 An empty ship belongs to whoever sails or boards it. A ship with troops aboard answers only to its owner, and other players can't board it.
 Troops aboard can be attacked like any troops on that vertex, but they must land before they can capture or start a fight.
 If cannon aboard, it can attack (naval artillery, 1 intersection from the ship's vertex). Station rules apply — and a stationed cannon aboard blocks the whole ship from sailing or settling until it unstations.
 A Knight spawned where your troops are all aboard a ship joins them aboard.
-Can be turned into a settlement on its own or an adjacent coast vertex with 1 wheat and 1 ore. The distance rule applies. No free garrison soldier. A settlement can't be built under a ship.
+Can be turned into a settlement on its own or an adjacent coast vertex with 1 wheat and 1 ore. The distance rule applies. No free garrison soldier. A ship stacked on the target doesn't block the settlement — your hull is spent and any other ship there stays anchored.
 The Admiral: own the largest fleet (at least 3 ships, strictly more than every rival — the holder keeps it on a tie). Worth 1 victory point, and each ship the holder owns gets +1 movement per Action phase.
 Zooming in on a ship shows its crew as individual sprites (same as land soldiers) — tap a sprite to pick it for disembark, heal, or cannon orders. The ship's count badge disappears once the crew is drawn.
 The Great Wall: own the longest run of connected walls (at least 3 in a row — an enemy settlement on a junction breaks the run; the holder keeps it on a tie). Worth 1 victory point, and every wall the holder owns needs a roll of 5+ to break instead of 4+.

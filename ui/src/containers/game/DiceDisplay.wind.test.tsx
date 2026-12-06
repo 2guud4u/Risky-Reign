@@ -67,7 +67,7 @@ describe('wind number above the dice', () => {
   it('shows ceil(dice/2) as the wind when ships are enabled', () => {
     showRolledOut(roomWith(true), roller);
     // 3 + 4 = 7 → ceil(7/2) = 4
-    expect(host.textContent).toContain('4');
+    expect(host.querySelector('[title^="Wind:"]')?.textContent).toBe('4Wind');
   });
   it('stays hidden when ships are disabled', () => {
     showRolledOut(roomWith(false), roller);

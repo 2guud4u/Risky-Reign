@@ -1,4 +1,4 @@
-import { Board, DevelopmentCardType, GameRoom, SoldierObj, adjacentVertexIds, isCoastVertex, isLandVertex, validSettlementVertices } from 'common';
+import { Board, DevelopmentCardType, GameRoom, SoldierObj, adjacentVertexIds, isCoastVertex, isLandVertex, isWaterVertex, validSettlementVertices } from 'common';
 
 /**
  * Dev-mode preset board: skip the SetUp phase and start round 1 with cities,
@@ -168,9 +168,12 @@ function dealDevCards(room: GameRoom): void {
  *  - Walls: B's city->road-end edge is walled (A's soldier on the city can
  *    open the wall gate; B's troops see it from their side). A's settlement
  *    road is walled (own-wall free passage; capture flood-fill stops there).
- *  - Ships: A's ship on a coast vertex near A's settlement carrying 2 troops
- *    plus a stationed cannon (naval artillery). B's empty ship on another
- *    coast vertex — anyone may sail it.
+ *  - Ships: a rival stack on one coast vertex near A's settlement — A's
+ *    crewed hull (2 troops + a stationed cannon for naval artillery) with
+ *    B's empty hull docked on top of it. From that vertex: disembark at the
+ *    coast, board-fight (a B soldier on foot next door), sail-in (A's second
+ *    hull one water hop away, sails onto the occupied vertex), and
+ *    settle-past-a-rival (conversion no longer refuses a stacked target).
  *
  * The turn starts at the first player's Dice phase (setup is skipped).
  */
@@ -305,8 +308,11 @@ export function applyDevPreset(room: GameRoom): void {
   }
 
   if (room.shipsEnabled && a && b) {
-    // A's ship on a coast vertex near A's settlement with troops + a stationed
-    // cannon aboard (naval artillery), plus an empty B ship anyone can sail.
+    // ── The rival ship stack ─────────────────────────────────────────────
+    // A's crewed ship (2 troops + a stationed cannon) and B's empty hull
+    // anchor on ONE coast vertex near A's settlement: rivals docked on top of
+    // each other. Everything the stack is for hangs off this vertex —
+    // disembark, board-fight, sail-in, settle-past-a-rival, naval artillery.
     const coasts = Object.values(board.vertices).filter(
       (v) => isCoastVertex(board, v.id) && !v.settlementId,
     );
@@ -334,9 +340,21 @@ export function applyDevPreset(room: GameRoom): void {
           aboardShipId: shipId,
         });
       }
-      // B's empty ship on a different coast vertex — anyone may commandeer it.
-      const bSpot = coasts.find((v) => v.id !== aShipSpot.id && !near(v.id, aShipSpot.id));
-      if (bSpot) addShip(board, b, bSpot.id);
+      // B's empty ship on the SAME vertex — the stack. Anyone may commandeer
+      // it; A's troops aboard answer only to A.
+      addShip(board, b, aShipSpot.id);
+      // Sail-in: A's second hull one water hop away, so sailing onto the
+      // occupied vertex is one click (stacking is legal below the cap of 4).
+      const hop = adjacentVertexIds(board, aShipSpot.id).find(
+        (id) => isWaterVertex(board, id) && !Object.values(board.ships).some((s) => s.vertexId === id),
+      );
+      if (hop) addShip(board, a, hop);
+      // Board-fight: a B soldier on foot at the stack can attack the crewed
+      // ship's troops on B's turn (they must land before they fight back).
+      const landing = adjacentVertexIds(board, aShipSpot.id).find(
+        (v) => isLandVertex(board, v) && !board.vertices[v].settlementId,
+      );
+      if (landing) addSoldiers(board, b, landing, 1);
     }
   }
 
@@ -387,28 +405,15 @@ export function applyDevPreset(room: GameRoom): void {
   }
 
   if (room.shipsEnabled && a) {
-    // The Admiral: A holds 3 ships (the preset ship + two empty hulls on
-    // other coasts) against B's 1 — the title, the badge and the +1 sail
-    // step are live from turn one. B flips it by claiming one of A's empty
-    // ships or building two.
+    // The Admiral: A holds 3 ships (the stacked crewed hull, the one-hop-away
+    // hull and one more empty coast) against B's 1 — the title, the badge and
+    // the +1 sail step are live from turn one. B flips it by claiming one of
+    // A's empty ships, the hull docked on the stack, or by building two.
     const taken = new Set(Object.values(board.ships).map((s) => s.vertexId));
     const freeCoasts = Object.values(board.vertices).filter(
       (v) => isCoastVertex(board, v.id) && !v.settlementId && !taken.has(v.id),
     );
-    for (const spot of freeCoasts.slice(0, 2)) addShip(board, a, spot.id);
-    // Attack-the-crew: a B soldier standing next to A's crewed ship can
-    // board-fight the embarked troops on B's turn.
-    if (b) {
-      const crewed = Object.values(board.ships).find(
-        (s) => s.ownerId === a && Object.values(board.soldiers).some((t) => t.aboardShipId === s.id),
-      );
-      const landing =
-        crewed &&
-        adjacentVertexIds(board, crewed.vertexId).find(
-          (v) => isLandVertex(board, v) && !board.vertices[v].settlementId,
-        );
-      if (landing) addSoldiers(board, b, landing, 1);
-    }
+    if (freeCoasts[0]) addShip(board, a, freeCoasts[0].id);
   }
 
   // A live open trade offer from B (anyone may take it): tests the trade

@@ -139,7 +139,6 @@ const WallGatePrompt: React.FC<{ presentation: PendingPresentation['wallGate'] }
                       key={n}
                       variant="unstyled"
                       onClick={() => wallGuess(n)}
-                      className="hover:scale-110 active:scale-95 motion-reduce:hover:scale-100 motion-reduce:active:scale-100 transition-transform"
                       title={`Guess ${n}`}
                     >
                       <Dice value={n} size={44} circle />

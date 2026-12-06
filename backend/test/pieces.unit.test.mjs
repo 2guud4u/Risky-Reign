@@ -22,6 +22,7 @@ const { BUILD_ACTIONS } = await import("../dist/actions/build.js");
 const { BATTLE_ACTIONS } = await import("../dist/actions/battle.js");
 const { DEVCARD_ACTIONS } = await import("../dist/actions/devCards.js");
 const { advanceTurn } = await import("../dist/turn.js");
+const { applyDevPreset } = await import("../dist/devPreset.js");
 const { publishRoomUpdate } = await import("../dist/roomUpdates.js");
 const { migrate } = await import("../dist/persistence/gameSnapshot.js");
 
@@ -1210,4 +1211,77 @@ test("a stationed cannon aboard blocks sailing and settling", () => {
     run(room, "moveShip", "A", { shipId: sh.id, vertexId: c }).error,
     undefined,
   );
+});
+
+// ── ship stacks (multiple ships sharing one water vertex) ────────────────
+
+test("ships stack: sailing into a vertex a rival hull sits on is legal below the cap", () => {
+  const room = freshRoom();
+  const [c, w] = coastPair(room);
+  const mine = ship(room, "A", w);
+  const rival = ship(room, "B", c);
+  room.turnState.shipSteps[mine.id] = 4;
+  // c holds a rival hull and is one hop from w — the move used to be refused.
+  assert.equal(
+    run(room, "moveShip", "A", { shipId: mine.id, vertexId: c }).error,
+    undefined,
+  );
+  assert.equal(mine.vertexId, c);
+  assert.equal(rival.vertexId, c); // the rival stayed put, docked alongside
+});
+
+test("a stack of four is the ceiling — the fifth ship is refused to build and to sail into", () => {
+  const room = freshRoom();
+  const [c, w] = coastPair(room);
+  for (let i = 0; i < common.MAX_SHIPS_PER_VERTEX; i++) ship(room, "B", c);
+  // Build: refused once the vertex holds four (and it is A's Build phase).
+  phase(room, "Build", "A");
+  const build = run(room, "buildShip", "A", { vertexId: c });
+  assert.match(build.error, /vertex is full \(4 ships\)/);
+  // Sail-in: refused for the same reason.
+  phase(room, "Action", "A");
+  const sailor = ship(room, "A", w);
+  room.turnState.shipSteps[sailor.id] = 4;
+  const sail = run(room, "moveShip", "A", { shipId: sailor.id, vertexId: c });
+  assert.match(sail.error, /vertex is full \(4 ships\)/);
+});
+
+test("converting a ship no longer refuses a vertex a rival ship is stacked on", () => {
+  const room = freshRoom();
+  const [c] = coastPair(room);
+  // A free adjacent coast vertex holding a rival hull.
+  const free = vertices(
+    room,
+    (v) =>
+      common.isCoastVertex(room.board, v) &&
+      !room.board.vertices[v].settlementId,
+  ).find((v) => v !== c);
+  const mine = ship(room, "A", c);
+  ship(room, "B", free);
+  phase(room, "Build", "A");
+  const check = common.canConvertShipToSettlement(room, P(room, "A"), mine.id, free);
+  assert.equal(check.allowed, true, check.reason ?? "");
+});
+
+test("the dev preset stages a rival ship stack on one vertex", () => {
+  const room = freshRoom();
+  room.shipsEnabled = true;
+  room.cannonsEnabled = true;
+  room.wallsEnabled = true;
+  applyDevPreset(room);
+  const byVertex = new Map();
+  for (const s of Object.values(room.board.ships)) {
+    const arr = byVertex.get(s.vertexId) ?? [];
+    arr.push(s);
+    byVertex.set(s.vertexId, arr);
+  }
+  const stacked = [...byVertex.values()].find((list) => list.length > 1);
+  assert.ok(stacked, "expected at least one vertex holding more than one ship");
+  // The stack is a rival stack: two different owners share the vertex.
+  assert.ok(
+    new Set(stacked.map((s) => s.ownerId)).size > 1,
+    "expected the stack to hold ships of different owners",
+  );
+  // And it respects the cap.
+  assert.ok(stacked.length <= common.MAX_SHIPS_PER_VERTEX);
 });

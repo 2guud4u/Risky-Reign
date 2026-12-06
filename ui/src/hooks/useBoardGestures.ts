@@ -9,6 +9,7 @@ import { useGameActions, useGameState, useSelection } from '../contexts/GameCont
 import { useSocket } from '../contexts/SocketContext';
 import type { DragSettle, SoldierDragState } from '../types/board';
 import { mouseToSvgPoint, nearestWithin } from '../utils/boardInteraction';
+import { robberFigureCenter } from '../utils/hex';
 import { troopArtKind } from '../utils/garrisonFormation';
 import type { GestureTouch, PanGesture, PinchGesture } from '../utils/viewportGestures';
 import { useBoardViewport } from './useBoardViewport';
@@ -219,8 +220,10 @@ export function useBoardGestures(
         if (piece.mode !== robber?.mode || piece.fromHexId !== robber.fromHexId || !base) return;
         const id = nearestWithin(robber.ids, from, DROP_RADIUS, (hexId) => base.hexes[hexId]?.position ?? null);
         if (id) selectRobberTarget(id);
-        const to = base.hexes[id ?? robber.fromHexId]?.position;
-        if (to) setSettle({ kind: 'robber', from, to });
+        // The ghost is figure-centered, so it must land on the standing robber's
+        // figure center (not the hex center) — no pop when the real robber takes over.
+        const landing = base.hexes[id ?? robber.fromHexId]?.position;
+        if (landing) setSettle({ kind: 'robber', from, to: robberFigureCenter(landing.x, landing.y, PROJ_SIZE) });
         return;
       }
       if (piece.kind === 'crew') {

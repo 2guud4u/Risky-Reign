@@ -25,13 +25,6 @@ export const SOLDIER_ICON_HEIGHT = 2.3;
 export const ROLL_FINGER_SIZE = 30;
 export const ROLL_FINGER_GAP = 2;
 
-/**
- * robber.png's opaque figure inside its 1408×768 canvas (pixels). The robber
- * is drawn by this box, scaled to the soldier's figure height, so both
- * troops read the same size.
- */
-export const ROBBER_ART = { canvasW: 1408, canvasH: 768, x: 524, y: 92, w: 402, h: 601 };
-
 /** Default label size for an unrolled troop marker. */
 export const TROOP_LABEL_SIZE = 10;
 

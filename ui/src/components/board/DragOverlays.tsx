@@ -13,7 +13,7 @@ import {
 import type { TroopArtKind } from '../../utils/garrisonFormation';
 import { TROOP_SPRITES } from '../../utils/tintedArt';
 import { TintedSprite } from '../TintedSprite';
-import { robberSpriteBox } from '../../utils/hex';
+import { robberFigureImage } from '../../utils/hex';
 import { DragSettle, SoldierDragState } from '../../types/board';
 import type { CrewDragState } from '../../hooks/useBoardGestures';
 import type { SoldierMoveTarget } from '../../board/selectors';
@@ -63,8 +63,8 @@ const SettleGhost: React.FC<{ settle: DragSettle; onDone: () => void }> = ({ set
       </motion.g>
     );
   }
-  const from = robberSpriteBox(settle.from.x, settle.from.y, PROJ_SIZE);
-  const to = robberSpriteBox(settle.to.x, settle.to.y, PROJ_SIZE);
+  const from = robberFigureImage(settle.from.x, settle.from.y, PROJ_SIZE);
+  const to = robberFigureImage(settle.to.x, settle.to.y, PROJ_SIZE);
   return (
     <motion.image
       href="/art/robber.png"
@@ -105,8 +105,10 @@ export const DragOverlays: React.FC<{
   colorOf: (ownerName: string) => string | undefined;
 }> = ({ drag, crewDrag, targets, robberDrag, mousePos, settle, onSettleDone, vertices, colorOf }) => {
   const reduce = useReducedMotion();
-  // The cursor-following robber ghost: its box follows the cursor.
-  const ghostBox = mousePos ? robberSpriteBox(mousePos.x, mousePos.y, PROJ_SIZE) : null;
+  // The cursor-following robber ghost: the figure's center follows the cursor, at the
+  // standing robber's drawn size — so the ghost sits exactly under the finger that
+  // grabbed it instead of floating above it.
+  const ghostImage = mousePos ? robberFigureImage(mousePos.x, mousePos.y, PROJ_SIZE) : null;
   // Reduced motion: skip the settle entirely — the drop resolves instantly.
   useEffect(() => {
     if (reduce && settle) onSettleDone();
@@ -174,14 +176,14 @@ export const DragOverlays: React.FC<{
           </g>
         );
       })()}
-      {/* Robber drag ghost following the cursor */}
-      {robberDrag && ghostBox && (
+      {/* Robber drag ghost following the cursor (figure-centered) */}
+      {robberDrag && ghostImage && (
         <image
           href="/art/robber.png"
-          x={ghostBox.x}
-          y={ghostBox.y}
-          width={ghostBox.width}
-          height={ghostBox.height}
+          x={ghostImage.x}
+          y={ghostImage.y}
+          width={ghostImage.width}
+          height={ghostImage.height}
           preserveAspectRatio="xMidYMid meet"
           opacity={ROBBER_GHOST_OPACITY}
           pointerEvents="none"

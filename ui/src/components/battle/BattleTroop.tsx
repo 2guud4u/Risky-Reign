@@ -1,14 +1,13 @@
 import React from 'react';
 import { TroopSlot } from '../../types/battleModal';
 import { FALLBACK_OWNER_COLOR } from '../../utils/battleModal';
-import { TROOP_ART, TROOP_R } from '../../constants';
+import { TROOP_ART, TROOP_R, ROBBER_ART } from '../../constants';
 import { GAME_ICONS } from '../ui/GameIcon';
 import { TintedSprite } from '../TintedSprite';
 import { TROOP_SPRITES } from '../../utils/tintedArt';
 import { troopArtKind } from '../../utils/garrisonFormation';
 import {
   DEAD_TROOP_OPACITY,
-  ROBBER_ART,
   SOLDIER_ICON_HEIGHT,
   SOLDIER_ICON_LIFT,
   TROOP_LABEL_OUTLINE,

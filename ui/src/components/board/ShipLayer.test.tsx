@@ -109,3 +109,77 @@ describe('ShipLayer crew panel', () => {
     expect(plate).not.toBeNull();
   });
 });
+
+describe('ShipLayer ship stack', () => {
+  /** A board with `n` ships sharing the one water vertex, each with a clicker. */
+  function stackedBoard(n: number): Board {
+    const base = shipBoard(0);
+    return {
+      ...base,
+      ships: Object.fromEntries(
+        Array.from({ length: n }, (_, i) => [
+          `ship${i}`,
+          { id: `ship${i}`, vertexId: 'v0', ownerId: i % 2 ? 'rival' : 'me' },
+        ])
+      ),
+    } as Board;
+  }
+
+  const clicked: string[] = [];
+  function render(board: Board, selectedShipId: string | null = null) {
+    root.render(
+      <svg width={600} height={600}>
+        <ShipLayer
+          board={board}
+          selectedShipId={selectedShipId}
+          colorOf={() => '#8b5a2b'}
+          playerColors={{ me: '#c0392b', rival: '#2b6fc0' }}
+          detailed={false}
+          pickableSoldierIds={new Set()}
+          pickedSoldierIds={new Set()}
+          boltedSoldierIds={new Set()}
+          onCrewClick={() => {}}
+          onClick={(id) => clicked.push(id)}
+        />
+      </svg>
+    );
+  }
+
+  it('draws one separately clickable hull per ship on the vertex', async () => {
+    await act(async () => {
+      render(stackedBoard(2));
+    });
+    const hulls = container.querySelectorAll('g[role="button"]');
+    expect(hulls).toHaveLength(2);
+    // Both are live: clicking each reports its own ship id.
+    for (const hull of hulls) (hull as SVGGElement).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(clicked).toEqual(['ship0', 'ship1']);
+  });
+
+  it('fans the hulls apart so no two share the same pixel', async () => {
+    // The selection ring is drawn at each ship's own anchor and renders
+    // without waiting on the sprite bake, so it exposes the fan geometry.
+    const centers = async (n: number) => {
+      const xs: number[] = [];
+      for (let i = 0; i < n; i++) {
+        await act(async () => {
+          render(stackedBoard(n), `ship${i}`);
+        });
+        const ring = container.querySelector('circle.blink-circle');
+        expect(ring).not.toBeNull();
+        xs.push(Number(ring!.getAttribute('cx')));
+      }
+      return xs;
+    };
+
+    const two = await centers(2);
+    expect(new Set(two).size).toBe(2);
+    // The fan straddles the vertex (0,0): one hull left, one right.
+    expect(two[0]).toBeLessThan(0);
+    expect(two[1]).toBeGreaterThan(0);
+
+    const three = await centers(3);
+    expect(new Set(three).size).toBe(3);
+    expect(three[1]).toBe(0); // the middle hull sits on the vertex
+  });
+});

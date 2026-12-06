@@ -1,8 +1,8 @@
 import React, { useEffect, useRef } from 'react';
 import type { BattlePairOutcome } from 'common';
-import { FIGHT_GAP, TROOP_ART, TROOP_R } from '../../constants';
+import { FIGHT_GAP, TROOP_ART, TROOP_R, ROBBER_ART } from '../../constants';
 import { BATTLE_ART, SOLDIER_ART, INJURED_SOLDIER_ART, CANNON_STATIONED_ART, CANNON_UNSTATIONED_ART, type TintArt } from '../../utils/tintedArt';
-import { ROBBER_ART, SOLDIER_ICON_HEIGHT, SOLDIER_ICON_LIFT } from './constants';
+import { SOLDIER_ICON_HEIGHT, SOLDIER_ICON_LIFT } from './constants';
 import { C } from '../../theme';
 
 /**

@@ -2,10 +2,11 @@
  * Ship rules — the full rule, not just the check half.
  *
  * Ships live on water vertices (coast = 1 land hex, sea = 0), possibly over a
- * settlement. They move stepwise along adjacent water vertices during their
- * owner's Action phase, spending `turnState.shipSteps[shipId]` — set by the
- * server whenever an Action phase opens to `shipStepsForTurn(roll)`. Troops
- * board and land only on the ship's own coast vertex and ride it
+ * settlement, and stack: up to MAX_SHIPS_PER_VERTEX of them share one vertex,
+ * any mix of owners. They move stepwise along adjacent water vertices during
+ * their owner's Action phase, spending `turnState.shipSteps[shipId]` — set by
+ * the server whenever an Action phase opens to `shipStepsForTurn(roll)`.
+ * Troops board and land only on the ship's own coast vertex and ride it
  * (`aboardShipId`). An empty ship belongs to whoever sails or boards it; a
  * crewed ship answers only to its owner and can't be boarded by others.
  */
@@ -76,15 +77,29 @@ export function canBoardCapacity(board: Board, soldier: SoldierObj, shipId: stri
   return pass;
 }
 
-/** Is there a ship standing on this vertex? (One ship per vertex.) */
-export function shipAt(board: Board, vertexId: VertexId): ShipObj | null {
-  return Object.values(board.ships).find((s) => s.vertexId === vertexId) ?? null;
+/** The ships standing on this vertex — stacked ships share it. */
+export function shipsAt(board: Board, vertexId: VertexId): ShipObj[] {
+  return Object.values(board.ships).filter((s) => s.vertexId === vertexId);
+}
+
+/**
+ * How many ships may share one water vertex. Stacking is legal for any mix of
+ * owners; the cap keeps the fan-out on the board readable.
+ */
+export const MAX_SHIPS_PER_VERTEX = 4;
+
+/** BuildCheck for anchoring one more ship on `vertexId`'s stack. */
+export function shipStackCheck(board: Board, vertexId: VertexId): BuildCheck {
+  const count = shipsAt(board, vertexId).length;
+  if (count >= MAX_SHIPS_PER_VERTEX)
+    return fail(`That vertex is full (${MAX_SHIPS_PER_VERTEX} ships)`);
+  return pass;
 }
 
 /**
  * Build check: Build phase, your turn, a coast vertex (touches exactly one
- * land hex) that one of your roads or settlements touches, free of ships and
- * settlements, and you can pay 1 wood + 1 sheep.
+ * land hex) that one of your roads or settlements touches, with room on its
+ * ship stack and no settlement, and you can pay 1 wood + 1 sheep.
  */
 export function canBuildShip(room: GameRoom, player: Player, vertexId: VertexId): BuildCheck {
   if (!room.shipsEnabled) return fail('Ships are disabled in this game');
@@ -96,7 +111,8 @@ export function canBuildShip(room: GameRoom, player: Player, vertexId: VertexId)
   if (!board || !vertex) return fail('Vertex not found');
   if (!isCoastVertex(board, vertexId)) return fail('Ships are built on coast vertices');
   if (vertex.settlementId !== null) return fail('A settlement already stands there');
-  if (shipAt(board, vertexId)) return fail('A ship already occupies that vertex');
+  const stack = shipStackCheck(board, vertexId);
+  if (!stack.allowed) return stack;
   if (!coastVertexReachable(board, vertexId, player.name))
     return fail('The coast vertex must touch one of your roads or settlements');
   if (!canAfford(player.resources, ShipPrice))
@@ -143,11 +159,10 @@ function sailingShip(room: SailingRoom, playerName: string, shipId: string):
 function sailDestinationCheck(board: Board, vertexId: VertexId): BuildCheck {
   if (!board.vertices[vertexId]) return fail('Vertex not found');
   if (!isWaterVertex(board, vertexId)) return fail('Ships can only sail to sea or coast vertices');
-  if (shipAt(board, vertexId)) return fail('A ship already occupies that vertex');
-  return pass;
+  return shipStackCheck(board, vertexId);
 }
 
-/** Validate one hop — the ship must move to an open water neighbor. */
+/** Validate one hop — the ship must move to an adjacent water vertex with room on its stack. */
 export function canMoveShip(room: SailingRoom, player: Pick<Player, 'name'>, shipId: string, vertexId: VertexId): BuildCheck {
   const start = sailingShip(room, player.name, shipId);
   if ('reason' in start) return fail(start.reason);
@@ -317,7 +332,9 @@ export function applyDisembarkSoldier(
 /**
  * Convert check: Build phase, your turn, your ship on or next to the target;
  * the target must be a coast vertex eligible for a settlement (distance rule,
- * empty, no other ship, below the settlement cap), and you pay 1 wheat + 1 ore.
+ * no settlement, below the settlement cap), and you pay 1 wheat + 1 ore. A
+ * ship stacked on the target does not block it — the converting ship is spent
+ * and any other hull there simply stays anchored.
  */
 export function canConvertShipToSettlement(
   room: GameRoom,
@@ -343,8 +360,6 @@ export function canConvertShipToSettlement(
   if (vertexId !== ship.vertexId && !adjacentVertexIds(board, ship.vertexId).includes(vertexId))
     return fail('The ship must be on or next to that coast vertex');
   if (vertex.settlementId !== null) return fail('Vertex already occupied');
-  const other = shipAt(board, vertexId);
-  if (other && other.id !== shipId) return fail('A ship occupies that vertex');
   if (playerSettlementVertexIds(board, player.name).length >= MAX_SETTLEMENTS)
     return fail(`You already have the maximum ${MAX_SETTLEMENTS} settlements (including cities)`);
   const hasAdjacentSettlement = vertex.roadIds.some((edgeId: EdgeId) => {

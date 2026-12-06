@@ -27,6 +27,10 @@ export const DROP_THRESHOLD_FRACTION = 0.45;
 /** Radius of the valid drop-target highlight ring (SVG units). */
 export const DROP_TARGET_RING_R = 16;
 
+/** robber.png's opaque figure inside its 1408×768 canvas (pixels). The robber is
+ *  drawn by this box, so board and battle sprites can share one figure placement. */
+export const ROBBER_ART = { canvasW: 1408, canvasH: 768, x: 524, y: 92, w: 402, h: 601 };
+
 /** Robber image width, as a fraction of the hex size. */
 export const ROBBER_W_FRACTION = 1.4;
 /** Robber image height, as a fraction of the hex size. */

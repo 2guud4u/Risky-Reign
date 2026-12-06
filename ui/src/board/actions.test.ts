@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { boardActions, type BoardActionEmit } from './actions';
-import { planShipSail } from 'common';
+import { canConvertShipToSettlement, planShipSail } from 'common';
 import type { Board, PublicGameRoom, PublicPlayer, SoldierObj } from 'common';
 
 /**
@@ -158,7 +158,7 @@ it('offers group movement along a road but only one attempt at an enemy Wall gat
   expect(moves).toEqual(['lead@C', 'wing@C', 'lead@W']);
 });
 
-it('plots two consecutive hops without offering a route through another ship', () => {
+it('plots two consecutive hops straight through a rival ship now that they stack', () => {
   const coast: Board = {
     ...board,
     vertices: {
@@ -175,10 +175,74 @@ it('plots two consecutive hops without offering a route through another ship', (
   expect([...planShipSail({ ...room, board: coast }, me.name, 'ship1').paths]).toEqual([
     ['C', ['C']], ['D', ['C', 'D']],
   ]);
-  const blocked = { ...coast, ships: { ...coast.ships, blocker: { id: 'blocker', vertexId: 'C', ownerId: 'rival' } } };
-  const plan = planShipSail({ ...room, board: blocked }, me.name, 'ship1');
-  expect(plan.check.allowed).toBe(false);
-  expect(plan.paths.has('D')).toBe(false);
+  // A rival hull on C no longer seals the route — it just takes one of C's
+  // four slots, so both hops are still offered.
+  const stacked = {
+    ...coast,
+    ships: { ...coast.ships, blocker: { id: 'blocker', vertexId: 'C', ownerId: 'rival' } },
+  };
+  expect([...planShipSail({ ...room, board: stacked }, me.name, 'ship1').paths]).toEqual([
+    ['C', ['C']], ['D', ['C', 'D']],
+  ]);
+});
+
+it('refuses a sail-in only once the vertex holds four ships', () => {
+  const water: Board = {
+    ...board,
+    vertices: {
+      ...board.vertices,
+      // W is open sea (no hexes) one edge from the ship's coast berth S.
+      S: { ...board.vertices.S, roadIds: ['SC', 'SW'] },
+      W: { ...board.vertices.S, id: 'W', position: { x: 0, y: 60 }, hexIds: [], roadIds: ['SW'] },
+    },
+    edges: {
+      ...board.edges,
+      SW: { ...board.edges.SC, id: 'SW', vertexAId: 'S', vertexBId: 'W' },
+    },
+    soldiers: {},
+  };
+  const at = (n: number) => ({
+    ...water,
+    ships: {
+      // ship1 stays on its berth S; the rivals fill W's stack.
+      ship1: { id: 'ship1', vertexId: 'S', ownerId: 'me' },
+      ...Object.fromEntries(
+        Array.from({ length: n }, (_, i) => [`f${i}`, { id: `f${i}`, vertexId: 'W', ownerId: 'rival' }])
+      ),
+    },
+  });
+  for (const n of [1, 2, 3]) {
+    expect(planShipSail({ ...room, board: at(n) }, me.name, 'ship1').paths.has('W')).toBe(true);
+  }
+  const full = planShipSail({ ...room, board: at(4) }, me.name, 'ship1');
+  expect(full.paths.has('W')).toBe(false);
+});
+
+it('settles a ship on a vertex a rival ship is stacked on', () => {
+  const dock: Board = {
+    ...board,
+    vertices: {
+      ...board.vertices,
+      // C is a free coast vertex (no settlement) next to the ship's berth S.
+      C: { ...board.vertices.S, id: 'C', position: { x: 60, y: 0 }, hexIds: ['H'], roadIds: [] },
+    },
+    ships: {
+      ship1: { id: 'ship1', vertexId: 'S', ownerId: 'me' },
+      rival: { id: 'rival', vertexId: 'C', ownerId: 'opponent' },
+    },
+    soldiers: {},
+  };
+  // The rule reads the server's GameRoom; the fields it touches are all here.
+  const buildRoom = {
+    ...room,
+    board: dock,
+    turnState: { ...room.turnState, phase: 'Build' },
+  } as unknown as Parameters<typeof canConvertShipToSettlement>[0];
+  const payer = {
+    name: 'me',
+    resources: { Wood: 1, Brick: 1, Sheep: 1, Wheat: 1, Ore: 1 },
+  } as unknown as PublicPlayer;
+  expect(canConvertShipToSettlement(buildRoom, payer, 'ship1', 'C').allowed).toBe(true);
 });
 
 it('commands the selected ship’s cannon, not a cannon at the same dock', () => {

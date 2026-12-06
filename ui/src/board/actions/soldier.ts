@@ -2,7 +2,7 @@ import type { VertexNode } from 'common';
 import {
   HealSoldierAmount,
   HealSoldierResources,
-  shipAt,
+  shipsAt,
 } from 'common';
 import { BubbleAction } from '../../components/board/ActionBubbles';
 import { RESOURCE_ICONS } from '../../utils/resourceIcons';
@@ -191,17 +191,24 @@ export const soldierActions = (
     });
   }
 
-  // Board ship: a picked soldier on foot boards the ship docked on this very
-  // vertex (yours, or an empty one — boarding claims it).
+  // Board ship: a picked soldier on foot boards a ship docked on this very
+  // vertex. Stacked ships each get their own bubble (yours, or an empty one —
+  // boarding claims it).
   if (room.shipsEnabled && onLand) {
-    const ship = shipAt(board, vertex.id);
-    if (ship) {
+    const docked = shipsAt(board, vertex.id);
+    for (const ship of docked) {
       const checks = group.map((id) => ({ id, check: rules.embarkCheck(id, ship.id) }));
       const boarders = checks.filter(({ check }) => check.allowed);
       actions.push({
-        key: 'embark',
+        key: docked.length > 1 ? `embark-${ship.id}` : 'embark',
         icon: 'ship',
-        label: boarders.length > 1 ? `Board Ship (${boarders.length})` : 'Board Ship',
+        // With rivals stacked here the label says whose hull you'd board.
+        label:
+          docked.length > 1
+            ? `Board ${ship.ownerId} (${boarders.length})`
+            : boarders.length > 1
+              ? `Board Ship (${boarders.length})`
+              : 'Board Ship',
         costText: '1 action each',
         check: boarders[0]?.check ?? checks[0].check,
         run: () => {

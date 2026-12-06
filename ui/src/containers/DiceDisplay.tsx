@@ -72,12 +72,13 @@ const DiceDisplay: React.FC<{ dice: PendingPresentation['dice'] }> = ({ dice }) 
             <div className="text-white text-lg font-bold">{status}</div>
             {gameRoom?.shipsEnabled && bothRolled && wind !== null && (
               <div
-                className="w-16 h-16 rounded-full bg-white/10 border-2 border-sky-soft flex items-center justify-center relative overflow-hidden"
+                className="w-16 h-16 rounded-full bg-white/10 border-2 border-sky-soft flex flex-col items-center justify-center gap-0.5 relative overflow-hidden"
                 title={`Wind: ${wind} — how many vertices each ship can sail this Action phase`}
               >
-                {/* Wind glyph as the disc's background; the number sits on top. */}
+                {/* Wind glyph as the disc's background; the readout sits on top. */}
                 <GameIcon name="wind" size={64} className="absolute inset-0 text-sky-soft/40" />
                 <span className="relative text-sky-soft font-bold text-[26px] leading-none">{wind}</span>
+                <span className="relative text-sky-soft font-bold text-[11px] leading-none">Wind</span>
               </div>
             )}
             <div className="flex items-center gap-6">

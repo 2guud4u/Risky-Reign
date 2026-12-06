@@ -11,6 +11,7 @@ import { TintedSprite } from '../TintedSprite';
 import { SHIP_ART } from '../../utils/tintedArt';
 import { C } from '../../theme';
 import { layoutCrewFormation, CrewSoldier } from '../../utils/crewFormation';
+import { layoutShipStack } from '../../utils/shipStackLayout';
 import SoldierGroup from '../SoldierGroup';
 import { GarrisonArmy } from '../../utils/garrisonFormation';
 
@@ -30,6 +31,9 @@ const BADGE_SCALE = 1.6;
  * render as a count badge below DETAIL_ZOOM_IN; at detail zoom the crew panel
  * replaces the badge with individual sprites (same art and scale as land
  * soldiers) so each can be tapped for disembark, heal, or cannon orders.
+ *
+ * `at` is this ship's own anchor: ships stacked on one vertex are fanned apart
+ * by the caller, so hull, badge and crew panel all follow it.
  */
 const ShipPiece: React.FC<{
   ship: ShipObj;
@@ -310,9 +314,11 @@ const PanelPlate: React.FC<{ formation: CrewSoldier[] }> = ({ formation }) => {
 
 /**
  * The ship layer: every ship on the board, drawn above the vertices so its
- * clicks reach the ship before the vertex dot underneath. At detail zoom the
- * crew panel floats above each hull with the ship's troops as individual
- * sprites; below it the ship shows its count badge instead.
+ * clicks reach the ship before the vertex dot underneath. Ships sharing one
+ * vertex are fanned apart (see `layoutShipStack`) so each stays separately
+ * clickable. At detail zoom the crew panel floats above each hull with the
+ * ship's troops as individual sprites; below it the ship shows its count
+ * badge instead.
  */
 export const ShipLayer = React.memo(function ShipLayer({
   board,
@@ -339,31 +345,42 @@ export const ShipLayer = React.memo(function ShipLayer({
   onCrewDragStart?: (e: React.PointerEvent, ownerName: string, soldierId: string) => void;
   onClick: (shipId: string) => void;
 }) {
+  // Ships sharing a vertex fan out around it; a lone ship sits on the vertex.
+  const byVertex = new Map<string, ShipObj[]>();
+  for (const ship of Object.values(board.ships ?? {})) {
+    if (!board.vertices[ship.vertexId]) continue;
+    const arr = byVertex.get(ship.vertexId) ?? [];
+    arr.push(ship);
+    byVertex.set(ship.vertexId, arr);
+  }
   return (
     <>
-      {Object.values(board.ships ?? {}).map((ship) => {
-        const vertex = board.vertices[ship.vertexId];
-        if (!vertex) return null;
-        const crew = troopsAboard(board, ship.id);
-        return (
-          <ShipPiece
-            key={ship.id}
-            ship={ship}
-            at={vertex.position}
-            color={colorOf(ship.ownerId) ?? C['board.ship']}
-            troops={crew.length}
-            selected={ship.id === selectedShipId}
-            detailed={detailed}
-            crewFormation={layoutCrewFormation(board, ship.id, vertex.position)}
-            playerColors={playerColors}
-            pickableSoldierIds={pickableSoldierIds}
-            pickedSoldierIds={pickedSoldierIds}
-            boltedSoldierIds={boltedSoldierIds}
-            onCrewClick={onCrewClick}
-            onCrewDragStart={onCrewDragStart}
-            onClick={onClick}
-          />
-        );
+      {[...byVertex.entries()].map(([vertexId, stack]) => {
+        const vertex = board.vertices[vertexId];
+        const anchors = layoutShipStack(stack, vertex.position);
+        return stack.map((ship, i) => {
+          const at = anchors[i];
+          const crew = troopsAboard(board, ship.id);
+          return (
+            <ShipPiece
+              key={ship.id}
+              ship={ship}
+              at={at}
+              color={colorOf(ship.ownerId) ?? C['board.ship']}
+              troops={crew.length}
+              selected={ship.id === selectedShipId}
+              detailed={detailed}
+              crewFormation={layoutCrewFormation(board, ship.id, at)}
+              playerColors={playerColors}
+              pickableSoldierIds={pickableSoldierIds}
+              pickedSoldierIds={pickedSoldierIds}
+              boltedSoldierIds={boltedSoldierIds}
+              onCrewClick={onCrewClick}
+              onCrewDragStart={onCrewDragStart}
+              onClick={onClick}
+            />
+          );
+        });
       })}
     </>
   );
