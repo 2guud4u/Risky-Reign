@@ -6,6 +6,7 @@ import { TintedSprite } from './TintedSprite';
 import { ROAD_ART, ROAD_SPRITE_W, ROAD_SPRITE_H } from '../utils/tintedArt';
 import { C } from '../theme';
 
+
 interface BoardEdgeProps extends BoardEdgeType {
   onClick: (edgeId: string) => void;
   onHover: (edgeId: string | null) => void;
@@ -46,6 +47,7 @@ const BoardEdgeInner: React.FC<BoardEdgeProps> = ({
   // Hidden while a build animation stands in for the road (buildFx).
   const pieceHidden = usePieceHidden(id);
   const roadDrawn = hasRoad && !pieceHidden;
+
   const getStrokeColor = () => {
     if (isHovered) return C['board.hover'];
     if (roadDrawn) return ownerColor ?? C['board.wood'];

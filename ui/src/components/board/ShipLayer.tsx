@@ -10,6 +10,7 @@ import {
 import { TintedSprite } from '../TintedSprite';
 import { SHIP_ART } from '../../utils/tintedArt';
 import { C } from '../../theme';
+import { usePieceOutline } from './PieceOutline';
 import { layoutCrewFormation, CrewSoldier } from '../../utils/crewFormation';
 import { layoutShipStack } from '../../utils/shipStackLayout';
 import SoldierGroup from '../SoldierGroup';
@@ -92,14 +93,16 @@ const ShipPiece: React.FC<{
           className="blink-circle"
         />
       )}
-      <TintedSprite
-        art={SHIP_ART}
-        color={color}
-        x={at.x - s}
-        y={at.y - h * SHIP_ANCHOR_Y}
-        width={w}
-        height={h}
-      />
+      <g filter={usePieceOutline()}>
+        <TintedSprite
+          art={SHIP_ART}
+          color={color}
+          x={at.x - s}
+          y={at.y - h * SHIP_ANCHOR_Y}
+          width={w}
+          height={h}
+        />
+      </g>
       {/* Troop count badge: how many soldiers are aboard (below detail zoom). */}
       {!detailed && troops > 0 && (
         <g pointerEvents="none">

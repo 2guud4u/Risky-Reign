@@ -4,6 +4,7 @@ import Hexagon from '../Hexagon';
 import { PROJ_SIZE } from '../../constants';
 import { hexPointsAt, robberSpriteBox } from '../../utils/hex';
 import { C } from '../../theme';
+import { usePieceOutline } from './PieceOutline';
 
 /**
  * Hex tiles layer: terrain, number tokens and the robber — clickable while a
@@ -35,6 +36,7 @@ export const HexLayer = React.memo(function HexLayer({
   const robberDraggable = robberTargetIds !== null;
   const robber = hexes.find((hex) => hex.hasRobber);
   const robberBox = robber && robberSpriteBox(robber.position.x, robber.position.y, PROJ_SIZE);
+  const outline = usePieceOutline();
   return (
     <>
       {hexes.map((hex) => {
@@ -62,27 +64,29 @@ export const HexLayer = React.memo(function HexLayer({
         />
       ))}
       {robber && robberBox && (
-        <image
-          href="/art/robber.png"
-          x={robberBox.x}
-          y={robberBox.y}
-          width={robberBox.width}
-          height={robberBox.height}
-          preserveAspectRatio="xMidYMax meet"
-          role="button"
-          aria-label="Robber actions"
-          tabIndex={0}
-          onPointerDown={robberDraggable ? onRobberPointerDown : undefined}
-          onClick={onRobberClick}
-          onKeyDown={(e) => {
-            if (e.key !== 'Enter' && e.key !== ' ') return;
-            e.preventDefault();
-            onRobberClick();
-          }}
-          onMouseEnter={() => onRobberHover(robber.id, true)}
-          onMouseLeave={() => onRobberHover(robber.id, false)}
-          style={{ cursor: robberDraggable ? 'grab' : 'pointer' }}
-        />
+        <g filter={outline}>
+          <image
+            href="/art/robber.png"
+            x={robberBox.x}
+            y={robberBox.y}
+            width={robberBox.width}
+            height={robberBox.height}
+            preserveAspectRatio="xMidYMax meet"
+            role="button"
+            aria-label="Robber actions"
+            tabIndex={0}
+            onPointerDown={robberDraggable ? onRobberPointerDown : undefined}
+            onClick={onRobberClick}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' && e.key !== ' ') return;
+              e.preventDefault();
+              onRobberClick();
+            }}
+            onMouseEnter={() => onRobberHover(robber.id, true)}
+            onMouseLeave={() => onRobberHover(robber.id, false)}
+            style={{ cursor: robberDraggable ? 'grab' : 'pointer' }}
+          />
+        </g>
       )}
     </>
   );

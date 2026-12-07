@@ -11,6 +11,7 @@ import { actableSoldierIds, knightSpawnTargets } from '../board/selectors';
 import { HexLayer } from '../components/board/HexLayer';
 import { EdgeLayer, VertexLayer } from '../components/board/PieceLayers';
 import { StructureLayer } from '../components/board/StructureLayer';
+import { PieceOutlineProvider } from '../components/board/PieceOutline';
 import BuildAnimationLayer from '../components/board/BuildAnimationLayer';
 import { ShipLayer } from '../components/board/ShipLayer';
 import { PortLayer } from '../components/board/PortLayer';
@@ -385,6 +386,7 @@ const BoardView: React.FC<{
           onContextMenu={handleBoardContextMenu}
           onDoubleClick={viewport.onDoubleClick}
         >
+          <PieceOutlineProvider>
           {/* Hex tiles layer (robber clickable; targets clickable while a
               robber move is pending) */}
           <HexLayer
@@ -534,6 +536,7 @@ const BoardView: React.FC<{
           {/* Robber's bag: dialog popup over the hovered robber (top layer so
               it isn't covered by the hexes). */}
           <RobberBagPopup hex={hexes.find((h) => h.id === hoveredRobberHexId) ?? null} />
+          </PieceOutlineProvider>
         </svg>
       </div>
     </div>
