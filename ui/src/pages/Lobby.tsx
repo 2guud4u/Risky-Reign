@@ -4,9 +4,10 @@ import { readSavedSession, saveSession } from '../utils/session';
 import { generateRoomCode } from 'common';
 import Button from '../components/ui/Button';
 import GameIcon from '../components/ui/GameIcon';
+import SignChain from '../components/ui/SignChain';
 
 const inputClass =
-  'w-full px-3 py-2 border border-ink-faint/40 rounded-md text-sm bg-canvas-raised text-ink placeholder:text-ink-faint focus:border-gold focus:outline-none';
+  'w-full px-3 py-2 border border-[rgba(30,16,5,0.55)] rounded-md text-sm bg-[rgba(250,246,239,0.92)] text-ink placeholder:text-ink-faint focus:border-gold focus:outline-none';
 
 
 interface LobbyProps {
@@ -59,9 +60,15 @@ const LobbyPage: React.FC<LobbyProps> = ({ error }) => {
   const canJoin = isConnected && !!roomId.trim();
 
   return (
-    <div className="min-h-dvh flex items-center justify-center p-4">
-      <div className="bg-canvas-raised rounded-xl shadow-card p-5 w-full max-w-[420px]">
-        <h1 className="text-[28px] font-bold text-center mb-6 text-ink">Risky Reign Lobby</h1>
+    <div className="min-h-dvh flex items-center justify-center p-4 pt-24">
+      <div className="sign-board p-6 pt-7 w-full max-w-[420px]">
+        <SignChain side="left" />
+        <SignChain side="right" />
+        <span className="sign-bolt" style={{ top: 8, left: '7%' }} />
+        <span className="sign-bolt" style={{ top: 8, right: '7%' }} />
+        <span className="sign-bolt" style={{ bottom: 10, left: '7%' }} />
+        <span className="sign-bolt" style={{ bottom: 10, right: '7%' }} />
+        <h1 className="sign-text text-[28px] font-bold text-center mb-6">Risky Reign Lobby</h1>
 
         {/* Create a brand-new game: generates a fresh room code. */}
         <Button
@@ -75,14 +82,14 @@ const LobbyPage: React.FC<LobbyProps> = ({ error }) => {
         </Button>
 
         <div className="flex items-center gap-3 mb-4">
-          <div className="flex-1 h-px bg-ink-faint/40" />
-          <span className="text-[12px] text-ink-faint font-semibold">or</span>
-          <div className="flex-1 h-px bg-ink-faint/40" />
+          <div className="flex-1 h-px bg-[rgba(253,246,232,0.35)]" />
+          <span className="sign-text-soft text-[12px] font-semibold">or</span>
+          <div className="flex-1 h-px bg-[rgba(253,246,232,0.35)]" />
         </div>
 
         <form onSubmit={handleJoinRoom} className="flex flex-col gap-4">
           <div>
-            <label className="block text-[13px] font-semibold mb-1.5 text-ink">Room ID</label>
+            <label className="sign-text block text-[13px] font-semibold mb-1.5">Room ID</label>
             <input
               type="text"
               value={roomId}
@@ -96,14 +103,14 @@ const LobbyPage: React.FC<LobbyProps> = ({ error }) => {
               required
               className={inputClass}
             />
-            <p className="text-xs text-ink-faint mt-1">
+            <p className="sign-text-soft text-xs mt-1">
               Enter the code a friend shared to join their game
             </p>
           </div>
 
           {needsPassword && (
             <div>
-              <label className="block text-[13px] font-semibold mb-1.5 text-ink">
+              <label className="sign-text block text-[13px] font-semibold mb-1.5">
                 <GameIcon name="lock" size={12} className="inline -mt-0.5" /> Room Password
               </label>
               <input
@@ -138,7 +145,7 @@ const LobbyPage: React.FC<LobbyProps> = ({ error }) => {
         </Button>
 
         {error && (
-          <div className="mt-4 p-3 bg-clay-pale border border-clay/40 text-clay rounded-md text-sm">
+          <div className="mt-4 p-3 bg-[rgba(192,107,74,0.25)] border border-clay/60 text-[#f5c9b8] rounded-md text-sm">
             {error}
           </div>
         )}
@@ -146,7 +153,7 @@ const LobbyPage: React.FC<LobbyProps> = ({ error }) => {
         <div className="mt-5 text-center">
           <span
             className={`inline-flex items-center px-3 py-1 rounded-full text-[13px] font-semibold ${
-              isConnected ? 'bg-moss-pale text-moss' : 'bg-clay-pale text-clay'
+              isConnected ? 'bg-moss/25 text-[#c9f0a8]' : 'bg-clay/30 text-[#f5c9b8]'
             }`}
           >
             {isConnected ? <><GameIcon name="check" size={13} className="inline -mt-0.5" /> Connected to server!</> : 'Disconnected'}
@@ -158,7 +165,7 @@ const LobbyPage: React.FC<LobbyProps> = ({ error }) => {
       {/* Server-wide presence: pushed live on every connect/disconnect.
           Hidden while we haven't heard a count (offline or pre-connect). */}
       {onlineCount !== null && (
-        <div className="fixed top-4 right-4 z-10 flex items-center gap-2 px-3 py-1.5 rounded-full bg-canvas-raised/90 shadow-card text-[13px] font-semibold text-ink">
+        <div className="fixed top-4 right-4 z-10 flex items-center gap-2 px-3 py-1.5 rounded-full stone-card text-[13px] font-semibold text-ink">
           <span className="w-2 h-2 rounded-full bg-moss" />
           {onlineCount} players online
         </div>

@@ -56,15 +56,17 @@ const RejoinPicker: React.FC<RejoinPickerProps> = ({ roomId, seats, onBack }) =>
 
   return (
     <div className="min-h-dvh flex items-center justify-center p-4">
-      <div className="bg-canvas-raised rounded-xl shadow-card p-5 w-full max-w-[420px] flex flex-col gap-4">
+      <div className="sign-board p-5 pt-6 w-full max-w-[420px] flex flex-col gap-4">
+        <span className="sign-bolt" style={{ top: 8, left: '7%' }} />
+        <span className="sign-bolt" style={{ top: 8, right: '7%' }} />
         <div>
-          <h1 className="text-2xl font-bold text-center m-0 text-ink">Game in progress</h1>
-          <p className="text-center text-ink-soft text-sm mt-1 mb-0">Room {roomId}</p>
+          <h1 className="sign-text text-2xl font-bold text-center m-0">Game in progress</h1>
+          <p className="sign-text-soft text-center text-sm mt-1 mb-0">Room {roomId}</p>
         </div>
 
         {seats.length > 0 ? (
           <div className="flex flex-col gap-2">
-            <p className="text-sm text-ink-soft m-0">Who were you? Pick your player to jump back in:</p>
+            <p className="sign-text-soft text-sm m-0">Who were you? Pick your player to jump back in:</p>
             {seats.map((s) => (
               <SeatButton
                 key={s.name}
@@ -77,14 +79,14 @@ const RejoinPicker: React.FC<RejoinPickerProps> = ({ roomId, seats, onBack }) =>
             ))}
           </div>
         ) : (
-          <p className="text-sm text-ink-soft m-0">
+          <p className="sign-text-soft text-sm m-0">
             Every player is still connected, so there's no seat to take. You can watch the game.
           </p>
         )}
 
         {watchNeedsPassword && (
           <div>
-            <label className="block text-[13px] font-semibold mb-1.5 text-ink">
+            <label className="sign-text block text-[13px] font-semibold mb-1.5">
               <GameIcon name="lock" size={12} className="inline -mt-0.5" /> Room Password
             </label>
             <input
@@ -93,7 +95,7 @@ const RejoinPicker: React.FC<RejoinPickerProps> = ({ roomId, seats, onBack }) =>
               onChange={(e) => setWatchPassword(e.target.value)}
               placeholder="This room is private"
               autoFocus
-              className="w-full px-3 py-2 rounded-md border-2 border-ink-faint/40 bg-canvas-raised text-ink text-[15px] focus:border-gold focus:outline-none"
+              className="w-full px-3 py-2 rounded-md border-2 border-[rgba(30,16,5,0.55)] bg-[rgba(250,246,239,0.92)] text-ink text-[15px] focus:border-gold focus:outline-none"
             />
           </div>
         )}

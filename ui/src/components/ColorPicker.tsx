@@ -26,7 +26,7 @@ const same = (a: string, b: string) => normalizeColor(a) === normalizeColor(b);
 /** Your pieces tinted with `color` — the same art and tinting as the board. */
 const PiecePreview: React.FC<{ color: string; label: string }> = ({ color, label }) => (
   <div
-    className="flex items-center justify-center gap-4 h-24 rounded-lg bg-gradient-to-b from-sky-pale to-moss-pale border border-moss-soft"
+    className="flex items-center justify-center gap-2 px-2 sm:gap-4 h-24 rounded-lg bg-gradient-to-b from-sky-pale to-moss-pale border border-moss-soft [&>*]:min-w-0"
   >
     <TintedImg art={SETTLEMENT_ART} color={color} width={42} height={43} />
     <TintedImg art={CITY_ART} color={color} width={47} height={56} />
@@ -151,7 +151,7 @@ const ColorPicker: React.FC<ColorPickerProps> = ({ value, others, onChange }) =>
         {draftError ? (
           <span className="text-clay font-medium">{draftError} — pick another.</span>
         ) : (
-          <span className="text-ink-faint">
+          <span className="text-[#6b5638]">
             {customActive ? 'Custom color' : 'Preset color'} ·{' '}
             <span className="font-mono uppercase">{shown}</span>
           </span>

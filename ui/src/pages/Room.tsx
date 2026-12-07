@@ -29,8 +29,10 @@ const RoomPage: React.FC<{ error: string | null; onCustomizeGame?: () => void }>
     if (gameRoom.gameStatus !== 'waiting') return gameRoom.gameStatus === 'finished' ? <><Game /><VictoryOverlay /></> : <Game />;
     return (
       <div className="flex items-center justify-center min-h-dvh w-full p-4">
-        <div className="bg-canvas-raised rounded-xl shadow-card p-6 w-full max-w-[420px] text-center flex flex-col gap-3">
-          <h1 className="text-xl font-bold m-0 text-ink">The game went back to the lobby</h1>
+        <div className="sign-board p-6 pt-7 w-full max-w-[420px] text-center flex flex-col gap-3">
+          <span className="sign-bolt" style={{ top: 8, left: '7%' }} />
+          <span className="sign-bolt" style={{ top: 8, right: '7%' }} />
+          <h1 className="sign-text text-xl font-bold m-0">The game went back to the lobby</h1>
           <Button
             variant="primary"
             onClick={() => {

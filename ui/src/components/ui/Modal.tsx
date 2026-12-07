@@ -59,7 +59,7 @@ const Modal: React.FC<ModalProps> = ({
           }}
         >
           <motion.div
-            className={`w-full ${width} bg-canvas-raised rounded-xl shadow-pop p-5 flex flex-col gap-3 max-h-[90vh]`}
+            className={`w-full ${width} stone-card rounded-xl p-5 flex flex-col gap-3 max-h-[90vh]`}
             initial={{ scale: 0.92, opacity: 0, y: 12 }}
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0.95, opacity: 0, y: 8 }}
