@@ -33,6 +33,19 @@ export function wallView(dx: number, dy: number): 'vertical' | 'rising' | 'falli
   return dx * dy < 0 ? 'rising' : 'falling';
 }
 
+/** SVG transform laying a `spriteW`-wide road sprite (centered on the origin)
+ *  along the edge start→end, slightly overlong so neighbors meet at vertices. */
+export function roadTransform(
+  start: { x: number; y: number },
+  end: { x: number; y: number },
+  spriteW: number
+): string {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+  return `translate(${(start.x + end.x) / 2},${(start.y + end.y) / 2}) rotate(${angle}) scale(${(Math.hypot(dx, dy) + 10) / spriteW})`;
+}
+
 
 
 /**

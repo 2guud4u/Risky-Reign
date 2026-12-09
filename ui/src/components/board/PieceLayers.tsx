@@ -4,17 +4,22 @@ import { BoardVertex } from '../BoardVertex';
 import { BOARD_VERTEX_SIZE } from '../../constants';
 import { BoardEdgeRender, BoardVertexRender } from '../../types/board';
 import { usePieceOutline } from './PieceOutline';
+import { usePieceHidden } from './buildFx';
 import { TintedSprite } from '../TintedSprite';
 import { ROAD_ART, ROAD_SPRITE_W, ROAD_SPRITE_H } from '../../utils/tintedArt';
+import { roadTransform } from '../../utils/boardPresentation';
 import { C } from '../../theme';
 
-/** Road sprite rendered inside the shared outline filter (no interactions). */
+/**
+ * Owner-tinted cobblestone road laid along its edge (no interactions; those
+ * live on BoardEdge). Walled roads show it too — the wall sprite
+ * (StructureLayer) stands on top of it.
+ */
 const RoadSprite: React.FC<{ edge: BoardEdgeRender }> = ({ edge }) => {
+  // Hidden while a build animation stands in for the road (buildFx).
+  const hidden = usePieceHidden(edge.id);
   const { start, end, hasRoad, ownerColor, isSelectable } = edge;
-  if (!hasRoad) return null;
-  const dx = end.x - start.x;
-  const dy = end.y - start.y;
-  const length = Math.sqrt(dx * dx + dy * dy);
+  if (!hasRoad || hidden) return null;
   return (
     <g opacity={isSelectable ? 1 : 0.5}>
       <TintedSprite
@@ -24,7 +29,7 @@ const RoadSprite: React.FC<{ edge: BoardEdgeRender }> = ({ edge }) => {
         y={-ROAD_SPRITE_H / 2}
         width={ROAD_SPRITE_W}
         height={ROAD_SPRITE_H}
-        transform={`translate(${(start.x + end.x) / 2},${(start.y + end.y) / 2}) rotate(${(Math.atan2(dy, dx) * 180) / Math.PI}) scale(${(length + 10) / ROAD_SPRITE_W})`}
+        transform={roadTransform(start, end, ROAD_SPRITE_W)}
         pointerEvents="none"
       />
     </g>

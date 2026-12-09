@@ -15,9 +15,11 @@ export const TintedSprite: React.FC<{
   width: number;
   height: number;
   transform?: string;
+  /** SVG filter reference, e.g. the board's shared piece outline. */
+  filter?: string;
   /** Decorative sprites that must not catch clicks pass 'none'. */
   pointerEvents?: 'visiblePainted' | 'none';
-}> = ({ art, color, x, y, width, height, transform, pointerEvents = 'visiblePainted' }) => {
+}> = ({ art, color, x, y, width, height, transform, filter, pointerEvents = 'visiblePainted' }) => {
   const href = useTintedArt(art, color);
   if (!href) return null;
   return (
@@ -28,6 +30,7 @@ export const TintedSprite: React.FC<{
       width={width}
       height={height}
       transform={transform}
+      filter={filter}
       pointerEvents={pointerEvents}
       // Never let the browser's native image-drag ghost start: it swallows
       // pointer events and breaks custom drag.

@@ -223,118 +223,45 @@ body {
         0 12px 32px rgba(45, 37, 32, 0.12);
 }
 
-/* ── Medieval sign board (pre-game screens) ────────────────────────────
+/* ── Parchment (pre-game screens) ─────────────────────────────────────
    The lobby-family surfaces (Lobby, WaitingRoom, Rejoin, Paused, the
-   spectator card) render as a rustic wooden sign: golden-tan planks with a
-   darker center (so cream text reads), dark top/bottom rails, stacked-board
-   seams, and moderately chipped edges via clip-path. In-game modals keep the
-   pale `.stone-card` driftwood look — this is the "front door" surface only.
-   Chains/hardware are per-screen (see .sign-chain). */
-.sign-board {
+   spectator card) are paper: `.scroll-paper` inside a rolled scroll
+   (ParchmentScroll) for the main sheet, `.parchment-card` for side cards.
+   In-game modals keep the pale `.stone-card` driftwood look. */
+.parchment-card,
+.scroll-paper {
+    color: #3a2c1a;
+}
+
+.parchment-card {
     position: relative;
-    /* The chipped silhouette lives on ::before (the background layer), NOT
-       here: clip-path on this element would also clip the chains that hang
-       above the board. Content stays unclipped so it never gets cut. */
-    filter: drop-shadow(0 12px 20px rgba(0, 0, 0, 0.5));
+    background: #f3e9d4 url('/textures/scroll-paper.webp') center / 100% 100% no-repeat;
+    box-shadow: 0 7px 16px rgb(0 0 0 / 40%);
 }
-/* the wooden board itself: texture + seams + rails + chipped silhouette */
-.sign-board::before {
+
+.parchment-card::before {
     content: "";
     position: absolute;
-    inset: 0;
-    z-index: 0;
+    inset: 7px;
+    border: 1px solid #9e772d;
     pointer-events: none;
-    background-color: #8a5a2b;
-    background-image:
-        /* seam lines */
-        linear-gradient(rgba(30, 16, 5, 0.7), rgba(30, 16, 5, 0)) 0 24.5% / 100% 3px no-repeat,
-        linear-gradient(rgba(255, 224, 178, 0.3), rgba(255, 224, 178, 0)) 0 calc(24.5% - 3px) / 100% 3px no-repeat,
-        linear-gradient(rgba(30, 16, 5, 0.7), rgba(30, 16, 5, 0)) 0 49.5% / 100% 3px no-repeat,
-        linear-gradient(rgba(255, 224, 178, 0.3), rgba(255, 224, 178, 0)) 0 calc(49.5% - 3px) / 100% 3px no-repeat,
-        linear-gradient(rgba(30, 16, 5, 0.7), rgba(30, 16, 5, 0)) 0 74.5% / 100% 3px no-repeat,
-        linear-gradient(rgba(255, 224, 178, 0.3), rgba(255, 224, 178, 0)) 0 calc(74.5% - 3px) / 100% 3px no-repeat,
-        /* board-end joints, each confined to one board */
-        linear-gradient(rgba(30, 16, 5, 0.6), rgba(30, 16, 5, 0.6)) 22% 8% / 3px 16% no-repeat,
-        linear-gradient(rgba(30, 16, 5, 0.6), rgba(30, 16, 5, 0.6)) 68% 25% / 3px 24% no-repeat,
-        linear-gradient(rgba(30, 16, 5, 0.6), rgba(30, 16, 5, 0.6)) 40% 50% / 3px 24% no-repeat,
-        linear-gradient(rgba(30, 16, 5, 0.6), rgba(30, 16, 5, 0.6)) 78% 75% / 3px 24% no-repeat,
-        /* darker-center vignette: deep brown middle for cream-text contrast,
-           golden-tan ring toward the edges */
-        radial-gradient(ellipse 75% 90% at 50% 46%, rgba(150, 96, 44, 0.95) 0%, rgba(120, 74, 34, 0.7) 40%, rgba(90, 54, 24, 0) 74%),
-        /* warm top light / bottom shade */
-        linear-gradient(rgba(255, 236, 200, 0.14), rgba(40, 24, 10, 0.34)),
-        /* the plank texture, multiplied in */
-        url('/textures/driftwood.png');
-    background-size:
-        100% 3px, 100% 3px, 100% 3px, 100% 3px, 100% 3px, 100% 3px,
-        3px 16%, 3px 24%, 3px 24%, 3px 24%,
-        100% 100%, 100% 100%, 760px 680px;
-    background-position:
-        0 24.5%, 0 calc(24.5% - 3px), 0 49.5%, 0 calc(49.5% - 3px), 0 74.5%, 0 calc(74.5% - 3px),
-        22% 8%, 68% 25%, 40% 50%, 78% 75%,
-        0 0, 0 0, 0 -60px;
-    background-blend-mode: normal, normal, normal, normal, normal, normal, normal, normal, normal, normal, normal, normal, multiply;
-    /* moderately chipped board silhouette — uneven ends, a few corner chips */
-    clip-path: polygon(
-        2% 6%, 5% 2%, 11% 5%, 17% 1.5%, 24% 4.5%, 31% 2%, 39% 5%, 47% 1%, 55% 4%, 63% 2.5%, 71% 5.5%, 79% 2%, 87% 5%, 94% 3%, 98.5% 8%,
-        99% 20%, 97.5% 34%, 99.2% 47%, 98% 62%, 99.4% 76%, 97.8% 88%, 98.8% 95%,
-        93% 98%, 85% 95.5%, 76% 98.5%, 66% 96%, 56% 99%, 46% 96.5%, 36% 99%, 26% 96%, 17% 98.5%, 9% 96%, 3% 98%,
-        1.5% 90%, 2.8% 78%, 1.2% 64%, 2.6% 50%, 1.2% 36%, 2.8% 22%, 1.5% 12%
-    );
 }
-/* dark rails top/bottom + side shading, painted inside the clip */
-.sign-board::after {
+
+.parchment-card::after {
     content: "";
     position: absolute;
-    inset: 0;
-    z-index: 1;
-    pointer-events: none;
+    inset: 7px;
     background:
-        linear-gradient(rgba(52, 30, 12, 0.9), rgba(52, 30, 12, 0.9)) 0 0 / 100% 18px no-repeat,
-        linear-gradient(rgba(46, 26, 10, 0.9), rgba(46, 26, 10, 0.9)) 0 100% / 100% 22px no-repeat,
-        linear-gradient(rgba(64, 38, 16, 0.5), rgba(64, 38, 16, 0.5)) 0 0 / 18px 100% no-repeat,
-        linear-gradient(rgba(64, 38, 16, 0.5), rgba(64, 38, 16, 0.5)) 100% 0 / 18px 100% no-repeat;
-    box-shadow: inset 0 0 36px rgba(36, 20, 7, 0.5);
-}
-/* content sits above the board background and rails */
-.sign-board > :not(.sign-bolt):not(.sign-chain) {
-    position: relative;
-    z-index: 2;
-}
-/* iron bolt head — position with top/left/right/bottom on the element */
-.sign-bolt {
-    position: absolute;
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    z-index: 4;
-    background: radial-gradient(circle at 35% 30%, #9aa0a8, #4a4f57 55%, #191c21);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6), inset 0 -1px 1px rgba(0, 0, 0, 0.5);
-}
-/* hanging chains: an SVG rendered above a sign-board card. The wrapper is
-   positioned relative; chains are absolutely placed at the card's top corners. */
-.sign-chain {
-    position: absolute;
-    top: -64px;
-    width: 20px;
-    height: 78px;
-    z-index: 3;
+        linear-gradient(#9e772d, #9e772d) top left / 14px 2px,
+        linear-gradient(#9e772d, #9e772d) top left / 2px 14px,
+        linear-gradient(#9e772d, #9e772d) top right / 14px 2px,
+        linear-gradient(#9e772d, #9e772d) top right / 2px 14px,
+        linear-gradient(#9e772d, #9e772d) bottom left / 14px 2px,
+        linear-gradient(#9e772d, #9e772d) bottom left / 2px 14px,
+        linear-gradient(#9e772d, #9e772d) bottom right / 14px 2px,
+        linear-gradient(#9e772d, #9e772d) bottom right / 2px 14px;
+    background-repeat: no-repeat;
     pointer-events: none;
-}
-.sign-chain.left {
-    left: 14%;
-}
-.sign-chain.right {
-    right: 14%;
-}
-/* cream text on the sign: soft shadow keeps it readable on the wood */
-.sign-text {
-    color: #fdf6e8;
-    text-shadow: 0 1px 2px rgba(30, 15, 4, 0.8);
-}
-.sign-text-soft {
-    color: #f3e8d2;
-    text-shadow: 0 1px 2px rgba(30, 15, 4, 0.75);
 }
 
 /* The rollers bookend the sheet in flow so the paper can grow without
@@ -356,20 +283,17 @@ body {
 .scroll-paper {
     margin: -3px 6%;
     padding: clamp(16px, 3vw, 24px);
-    background: #f3e9d4 url('/textures/scroll-paper.webp') center / 100% 100% no-repeat;
+    border: solid transparent;
+    border-width: clamp(18px, 4vw, 40px) clamp(8px, 2vw, 18px);
+    background:
+        url('/textures/scroll-paper.webp') center / 100% 100% no-repeat padding-box,
+        #c8a557 url('/textures/scroll-brocade.webp') center / cover border-box;
     overflow-wrap: anywhere;
 }
 
 .scroll-board [data-board-svg] {
     max-width: 100%;
     max-height: 100%;
-}
-/* dark ink text on the scroll */
-.scroll-ink {
-    color: #3a2c1a;
-}
-.scroll-ink-soft {
-    color: #4a3820;
 }
 
 /* A pulsing amber ring around a "your move" card. Unlike .blink-circle it

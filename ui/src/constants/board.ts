@@ -83,4 +83,4 @@ export const BOARD_SOLDIER_SCALE = 0.5;
 
 /** Global multiplier for rendered wall size. Bump up for bigger walls, down for smaller.
  *  Scales every wall view (vertical/rising/falling) at render time. */
-export const WALL_SCALE = 1;
+export const WALL_SCALE = 2;

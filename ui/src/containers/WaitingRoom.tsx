@@ -7,8 +7,8 @@ import BoardView from './BoardView';
 import GameIcon from '../components/ui/GameIcon';
 import { readSavedSession, saveSession, clearSavedSession } from '../utils/session';
 import Button from '../components/ui/Button';
-import SignChain from '../components/ui/SignChain';
-import { Settings, Link2, Check, LogOut } from 'lucide-react';
+import ParchmentScroll from '../components/ui/ParchmentScroll';
+import { Settings, Link2, Check, LogOut, ArrowLeft } from 'lucide-react';
 
 const inputClass =
   'w-full px-3 py-2 border border-[rgba(30,16,5,0.55)] rounded-md text-[15px] bg-[rgba(250,246,239,0.92)] text-ink placeholder:text-ink-faint focus:border-gold focus:outline-none disabled:opacity-60';
@@ -122,13 +122,18 @@ const WaitingRoom: React.FC<{ error: string | null; onCustomizeGame?: () => void
   if (!currentPlayer.name.trim()) {
     return (
       <div className="flex items-start lg:items-center justify-center min-h-dvh w-full p-4 pt-24">
-        <div className="sign-board p-6 pt-7 w-full max-w-[420px]">
-          <SignChain side="left" />
-          <SignChain side="right" />
-          <span className="sign-bolt" style={{ top: 8, left: '7%' }} />
-          <span className="sign-bolt" style={{ top: 8, right: '7%' }} />
-          <h1 className="sign-text text-2xl font-bold text-center mb-2">Risky Reign</h1>
-          <p className="sign-text-soft text-center mb-4">Room {gameRoom.id}</p>
+        <div className="parchment-card p-6 pt-7 w-full max-w-[420px]">
+          <Button
+            variant="unstyled"
+            onClick={leaveLobby}
+            className="absolute top-3 left-3 text-ink-faint hover:text-ink transition-colors"
+            aria-label="Back to lobby"
+            title="Back to lobby"
+          >
+            <ArrowLeft size={14} />
+          </Button>
+          <h1 className="text-2xl font-bold text-center mb-2">Risky Reign</h1>
+          <p className="text-ink-soft text-center mb-4">Room {gameRoom.id}</p>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -137,7 +142,7 @@ const WaitingRoom: React.FC<{ error: string | null; onCustomizeGame?: () => void
             className="flex flex-col gap-4"
           >
             <div>
-              <label className="sign-text block text-[13px] font-semibold mb-1.5">Your Name</label>
+              <label className="block text-[13px] font-semibold mb-1.5">Your Name</label>
               <input
                 type="text"
                 value={nameInput}
@@ -168,61 +173,52 @@ const WaitingRoom: React.FC<{ error: string | null; onCustomizeGame?: () => void
     <div className="flex items-start lg:items-center justify-center min-h-dvh w-full p-4">
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,520px)_minmax(0,1fr)] items-start gap-4 w-full">
         <div className="hidden lg:block" />
-        <div className="w-full max-w-[520px] min-w-0 justify-self-center">
-          <svg className="scroll-cord" viewBox="0 0 200 24" preserveAspectRatio="none" aria-hidden="true">
-            <path d="M16 24 100 2 184 24" fill="none" stroke="#d4b984" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-          </svg>
-          <img className="scroll-roller" src="/textures/scroll-roller.webp" width={768} height={52} alt="" />
-          <div className="scroll-paper">
-            <h1 className="scroll-ink text-2xl font-bold text-center mb-3">Waiting for Players</h1>
-            <p className="scroll-ink-soft text-center mb-2">
-              Current Room ID: <strong>{gameRoom.id}</strong>
-              <Button
-                variant="unstyled"
-                onClick={copyJoinLink}
-                title="Copy join link"
-                aria-label="Copy join link"
-                className="ml-0.5 -my-2 align-middle min-w-[40px] min-h-[44px] text-[13px] text-[#6b5638] hover:text-[#3a2c1a]"
-              >
-                {linkCopied ? <Check size={14} /> : <Link2 size={14} />}
-              </Button>
-              {linkCopied && <span className="text-[11px] text-[#4a7a2a] font-semibold"> link copied</span>}
-            </p>
-            <p className="scroll-ink-soft text-center mb-4">
-              Players: {gameRoom.players.map((p) => p.name).join(', ')}
-            </p>
+        <ParchmentScroll cord className="w-full max-w-[520px] min-w-0 justify-self-center">
+          <h1 className="text-2xl font-bold text-center mb-3">Waiting for Players</h1>
+          <p className="text-ink-soft text-center mb-2">
+            Current Room ID: <strong>{gameRoom.id}</strong>
+            <Button
+              variant="unstyled"
+              onClick={copyJoinLink}
+              title="Copy join link"
+              aria-label="Copy join link"
+              className="ml-0.5 -my-2 align-middle min-w-[40px] min-h-[44px] text-[13px] text-[#6b5638] hover:text-[#3a2c1a]"
+            >
+              {linkCopied ? <Check size={14} /> : <Link2 size={14} />}
+            </Button>
+            {linkCopied && <span className="text-[11px] text-[#4a7a2a] font-semibold"> link copied</span>}
+          </p>
+          <p className="text-ink-soft text-center mb-4">
+            Players: {gameRoom.players.map((p) => p.name).join(', ')}
+          </p>
 
-            <div className="mb-4">
-              <label className="scroll-ink block text-[13px] font-semibold mb-1.5">Your Color</label>
-              <ColorPicker
-                value={currentPlayer.color}
-                others={gameRoom.players
-                  .filter((p) => p.id !== currentPlayer.id)
-                  .map((p) => ({ name: p.name || 'Unnamed player', color: p.color }))}
-                onChange={(color) => onUpdatePlayerColor(color)}
-              />
-            </div>
-            {error && <p className="text-[#a04a2a] text-center mb-2 text-sm">{error}</p>}
-            {canStart && (
-              <Button variant="primary" onClick={() => onStartGame()} className="mb-2 w-full">
-                Start Game
-              </Button>
-            )}
-            {onCustomizeGame && (
-              <Button variant="secondary" onClick={onCustomizeGame} className="mb-4 w-full">
-                Customize Game
-              </Button>
-            )}
-            <div className="scroll-board mx-auto aspect-square w-full max-w-[360px] overflow-hidden rounded-md">
-              <BoardView hexSize={LOBBY_HEX_SIZE} />
-            </div>
+          <div className="mb-4">
+            <label className="block text-[13px] font-semibold mb-1.5">Your Color</label>
+            <ColorPicker
+              value={currentPlayer.color}
+              others={gameRoom.players
+                .filter((p) => p.id !== currentPlayer.id)
+                .map((p) => ({ name: p.name || 'Unnamed player', color: p.color }))}
+              onChange={(color) => onUpdatePlayerColor(color)}
+            />
           </div>
-          <img className="scroll-roller" src="/textures/scroll-roller.webp" width={768} height={52} alt="" />
-        </div>
-        <div className="sign-board p-5 pt-6 w-full max-w-[320px] justify-self-center lg:justify-self-end">
-          <span className="sign-bolt" style={{ top: 8, left: '7%' }} />
-          <span className="sign-bolt" style={{ top: 8, right: '7%' }} />
-          <h2 className="sign-text text-xl font-bold text-center mb-3">Game Rules</h2>
+          {error && <p className="text-[#a04a2a] text-center mb-2 text-sm">{error}</p>}
+          {canStart && (
+            <Button variant="primary" onClick={() => onStartGame()} className="mb-2 w-full">
+              Start Game
+            </Button>
+          )}
+          {onCustomizeGame && (
+            <Button variant="secondary" onClick={onCustomizeGame} className="mb-4 w-full">
+              Customize Game
+            </Button>
+          )}
+          <div className="scroll-board mx-auto aspect-square w-full max-w-[360px] overflow-hidden rounded-md">
+            <BoardView hexSize={LOBBY_HEX_SIZE} />
+          </div>
+        </ParchmentScroll>
+        <div className="parchment-card p-5 pt-6 w-full max-w-[320px] justify-self-center lg:justify-self-end">
+          <h2 className="text-xl font-bold text-center mb-3">Game Rules</h2>
           {(() => {
             const mode = gameRoom.turnMode;
             const turns =
@@ -239,13 +235,13 @@ const WaitingRoom: React.FC<{ error: string | null; onCustomizeGame?: () => void
             if (gameRoom.turnTimerMs > 0) lines.push(`${Math.round(gameRoom.turnTimerMs / 1000)}s turn timer`);
             return (
               <>
-                <ul className="sign-text-soft m-0 p-0 list-none text-[13px] text-center space-y-1">
+                <ul className="text-ink-soft m-0 p-0 list-none text-[13px] text-center space-y-1">
                   {lines.map((line) => (
                     <li key={line}>{line}</li>
                   ))}
                 </ul>
                 {onCustomizeGame && (
-                  <Button variant="ghost" size="sm" onClick={onCustomizeGame} className="mt-3 w-full !text-[#f3e8d2] hover:!bg-[rgba(255,236,200,0.12)]">
+                  <Button variant="ghost" size="sm" onClick={onCustomizeGame} className="mt-3 w-full">
                     Change in Customize Game
                   </Button>
                 )}
@@ -257,8 +253,8 @@ const WaitingRoom: React.FC<{ error: string | null; onCustomizeGame?: () => void
               and Quick Play skips the room; empty ⇒ open to Quick Play. Host
               only — it is room access control, not a game rule, so it stays
               here and ignores the customization lock. */}
-          <div className="mt-4 border-t border-[rgba(253,246,232,0.25)] pt-3">
-            <label className="sign-text block text-[13px] font-semibold mb-1.5">
+          <div className="mt-4 border-t border-[#b89c63] pt-3">
+            <label className="block text-[13px] font-semibold mb-1.5">
               Room Password {gameRoom.hasPassword ? <GameIcon name="lock" size={12} className="inline -mt-0.5" /> : ''}
             </label>
             {(() => {
@@ -278,14 +274,14 @@ const WaitingRoom: React.FC<{ error: string | null; onCustomizeGame?: () => void
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="flex-1 !text-[#f3e8d2] hover:!bg-[rgba(255,236,200,0.12)]"
+                        className="flex-1"
                         onClick={() => onSetRoomPassword(roomPassword.trim())}
                       >
                         {roomPassword.trim() ? 'Set password' : 'Clear password'}
                       </Button>
                     </div>
                   )}
-                  <p className="mt-1 text-[11px] text-[#d8c9a8]">
+                  <p className="mt-1 text-[11px] text-ink-soft">
                     {gameRoom.hasPassword
                       ? 'Private: friends join with code + password; Quick Play skips this room.'
                       : 'Open: anyone can join by code, and Quick Play may drop strangers in.'}

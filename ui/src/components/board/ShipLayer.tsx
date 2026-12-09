@@ -70,6 +70,7 @@ const ShipPiece: React.FC<{
   const w = BOARD_VERTEX_SIZE * SHIP_SCALE;
   const h = w * SHIP_ASPECT;
   const s = w / 2; // half-width, for badge placement
+  const outline = usePieceOutline();
   return (
     <g
       style={{ cursor: 'pointer' }}
@@ -93,16 +94,15 @@ const ShipPiece: React.FC<{
           className="blink-circle"
         />
       )}
-      <g filter={usePieceOutline()}>
-        <TintedSprite
-          art={SHIP_ART}
-          color={color}
-          x={at.x - s}
-          y={at.y - h * SHIP_ANCHOR_Y}
-          width={w}
-          height={h}
-        />
-      </g>
+      <TintedSprite
+        art={SHIP_ART}
+        color={color}
+        x={at.x - s}
+        y={at.y - h * SHIP_ANCHOR_Y}
+        width={w}
+        height={h}
+        filter={outline}
+      />
       {/* Troop count badge: how many soldiers are aboard (below detail zoom). */}
       {!detailed && troops > 0 && (
         <g pointerEvents="none">

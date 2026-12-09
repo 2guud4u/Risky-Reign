@@ -64,29 +64,28 @@ export const HexLayer = React.memo(function HexLayer({
         />
       ))}
       {robber && robberBox && (
-        <g filter={outline}>
-          <image
-            href="/art/robber.png"
-            x={robberBox.x}
-            y={robberBox.y}
-            width={robberBox.width}
-            height={robberBox.height}
-            preserveAspectRatio="xMidYMax meet"
-            role="button"
-            aria-label="Robber actions"
-            tabIndex={0}
-            onPointerDown={robberDraggable ? onRobberPointerDown : undefined}
-            onClick={onRobberClick}
-            onKeyDown={(e) => {
-              if (e.key !== 'Enter' && e.key !== ' ') return;
-              e.preventDefault();
-              onRobberClick();
-            }}
-            onMouseEnter={() => onRobberHover(robber.id, true)}
-            onMouseLeave={() => onRobberHover(robber.id, false)}
-            style={{ cursor: robberDraggable ? 'grab' : 'pointer' }}
-          />
-        </g>
+        <image
+          href="/art/robber.png"
+          x={robberBox.x}
+          y={robberBox.y}
+          width={robberBox.width}
+          height={robberBox.height}
+          preserveAspectRatio="xMidYMax meet"
+          filter={outline}
+          role="button"
+          aria-label="Robber actions"
+          tabIndex={0}
+          onPointerDown={robberDraggable ? onRobberPointerDown : undefined}
+          onClick={onRobberClick}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            e.preventDefault();
+            onRobberClick();
+          }}
+          onMouseEnter={() => onRobberHover(robber.id, true)}
+          onMouseLeave={() => onRobberHover(robber.id, false)}
+          style={{ cursor: robberDraggable ? 'grab' : 'pointer' }}
+        />
       )}
     </>
   );

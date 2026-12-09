@@ -2,10 +2,7 @@ import React from 'react';
 import { BoardEdge as BoardEdgeType } from 'common';
 import { ROAD_HIT_WIDTH } from '../constants';
 import { usePieceHidden } from './board/buildFx';
-import { TintedSprite } from './TintedSprite';
-import { ROAD_ART, ROAD_SPRITE_W, ROAD_SPRITE_H } from '../utils/tintedArt';
 import { C } from '../theme';
-
 
 interface BoardEdgeProps extends BoardEdgeType {
   onClick: (edgeId: string) => void;
@@ -25,7 +22,6 @@ const BoardEdgeInner: React.FC<BoardEdgeProps> = ({
   isSelectable,
   onClick,
   onHover,
-  ownerColor,
   isWall,
 }) => {
   const handleClick = () => {
@@ -47,10 +43,8 @@ const BoardEdgeInner: React.FC<BoardEdgeProps> = ({
   // Hidden while a build animation stands in for the road (buildFx).
   const pieceHidden = usePieceHidden(id);
   const roadDrawn = hasRoad && !pieceHidden;
-
   const getStrokeColor = () => {
     if (isHovered) return C['board.hover'];
-    if (roadDrawn) return ownerColor ?? C['board.wood'];
     if (!isSelectable) return C['board.ghost'];
     return C['board.line'];
   };
@@ -106,23 +100,9 @@ const BoardEdgeInner: React.FC<BoardEdgeProps> = ({
         strokeWidth={ROAD_HIT_WIDTH}
         strokeLinecap="round"
       />
-      {/* Road: owner-tinted cobblestone sprite laid along the edge. Walled
-          roads show it too — the wall sprite (StructureLayer) sits on top,
-          a wall standing on the road. */}
-      {roadDrawn ? (
-        <g opacity={isSelectable ? 1 : 0.5}>
-          <TintedSprite
-            art={ROAD_ART}
-            color={ownerColor ?? C['board.wood']}
-            x={-ROAD_SPRITE_W / 2}
-            y={-ROAD_SPRITE_H / 2}
-            width={ROAD_SPRITE_W}
-            height={ROAD_SPRITE_H}
-            transform={`translate(${(start.x + end.x) / 2},${(start.y + end.y) / 2}) rotate(${(Math.atan2(dy, dx) * 180) / Math.PI}) scale(${(length + 10) / ROAD_SPRITE_W})`}
-            pointerEvents="none"
-          />
-        </g>
-      ) : (
+      {/* The road sprite itself is drawn by EdgeLayer (outlined as one
+          group); without a road, this stroke marks the empty edge. */}
+      {!roadDrawn && (
         <line
           x1={start.x}
           y1={start.y}

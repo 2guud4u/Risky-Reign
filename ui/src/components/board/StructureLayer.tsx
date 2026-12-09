@@ -9,8 +9,9 @@ import { C } from '../../theme';
 import { usePieceOutline } from './PieceOutline';
 
 /** Each road direction has a painted view with its base on the road midpoint. */
-const Wall: React.FC<{ edge: BoardEdgeRender; outline: string }> = ({ edge, outline }) => {
+const Wall: React.FC<{ edge: BoardEdgeRender }> = ({ edge }) => {
   const hidden = usePieceHidden(edge.id);
+  const outline = usePieceOutline();
   if (hidden) return null;
   const { start, end } = edge;
   const dx = end.x - start.x;
@@ -19,17 +20,16 @@ const Wall: React.FC<{ edge: BoardEdgeRender; outline: string }> = ({ edge, outl
   const scale = (Math.hypot(dx, dy) * boardWidth * WALL_SCALE) / (100 * width);
   if (scale === 0) return null;
   return (
-    <g filter={outline}>
-      <TintedSprite
-        art={art}
-        color={edge.ownerColor ?? C['board.wood']}
-        x={(start.x + end.x) / 2 - footX * scale}
-        y={(start.y + end.y) / 2 - footY * scale}
-        width={width * scale}
-        height={height * scale}
-        pointerEvents="none"
-      />
-    </g>
+    <TintedSprite
+      art={art}
+      color={edge.ownerColor ?? C['board.wood']}
+      x={(start.x + end.x) / 2 - footX * scale}
+      y={(start.y + end.y) / 2 - footY * scale}
+      width={width * scale}
+      height={height * scale}
+      filter={outline}
+      pointerEvents="none"
+    />
   );
 };
 
@@ -39,11 +39,11 @@ const Wall: React.FC<{ edge: BoardEdgeRender; outline: string }> = ({ edge, outl
  */
 const Town: React.FC<{
   vertex: BoardVertexRender;
-  outline: string;
   onClick: (vertexId: string) => void;
   onHover: (vertexId: string | null) => void;
-}> = ({ vertex, outline, onClick, onHover }) => {
+}> = ({ vertex, onClick, onHover }) => {
   const hidden = usePieceHidden(vertex.id);
+  const outline = usePieceOutline();
   if (hidden) return null;
   const { id, position, isSelected, isSelectable } = vertex;
   const isCity = vertex.settlementLevel === 'city';
@@ -55,16 +55,15 @@ const Town: React.FC<{
       onMouseLeave={() => onHover(null)}
       style={{ cursor: isSelectable ? 'pointer' : 'default' }}
     >
-      <g filter={outline}>
-        <TintedSprite
-          art={isCity ? CITY_ART : SETTLEMENT_ART}
-          color={vertex.ownerColor ?? C['board.ghost']}
-          x={frame.x}
-          y={frame.y}
-          width={frame.w}
-          height={frame.h}
-        />
-      </g>
+      <TintedSprite
+        art={isCity ? CITY_ART : SETTLEMENT_ART}
+        color={vertex.ownerColor ?? C['board.ghost']}
+        x={frame.x}
+        y={frame.y}
+        width={frame.w}
+        height={frame.h}
+        filter={outline}
+      />
       {isSelected && (
         <circle
           cx={position.x}
@@ -104,7 +103,6 @@ export const StructureLayer = React.memo(function StructureLayer({
   onVertexClick: (vertexId: string) => void;
   onVertexHover: (vertexId: string | null) => void;
 }) {
-  const outline = usePieceOutline();
   const structures: Structure[] = [];
   for (const edge of edges) {
     if (edge.hasRoad && edge.isWall) {
@@ -119,9 +117,9 @@ export const StructureLayer = React.memo(function StructureLayer({
     <>
       {structures.map((s) =>
         s.kind === 'wall' ? (
-          <Wall key={`w-${s.edge.id}`} edge={s.edge} outline={outline} />
+          <Wall key={`w-${s.edge.id}`} edge={s.edge} />
         ) : (
-          <Town key={`t-${s.vertex.id}`} vertex={s.vertex} outline={outline} onClick={onVertexClick} onHover={onVertexHover} />
+          <Town key={`t-${s.vertex.id}`} vertex={s.vertex} onClick={onVertexClick} onHover={onVertexHover} />
         ),
       )}
     </>
