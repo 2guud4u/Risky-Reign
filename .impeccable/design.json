@@ -1,0 +1,450 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-10T03:01:03.828Z",
+  "title": "Design System: Risky Reign",
+  "extensions": {
+    "colorMeta": {
+      "gold": {
+        "role": "primary",
+        "displayName": "Table Gold",
+        "tonalRamp": [
+          "oklch(15% 0.047 84.3)",
+          "oklch(25% 0.080 84.3)",
+          "oklch(36% 0.113 84.3)",
+          "oklch(48% 0.146 84.3)",
+          "oklch(60% 0.146 84.3)",
+          "oklch(72% 0.114 84.3)",
+          "oklch(84% 0.073 84.3)",
+          "oklch(95% 0.029 84.3)"
+        ]
+      },
+      "gold-soft": {
+        "role": "primary",
+        "displayName": "Gold Soft",
+        "tonalRamp": [
+          "oklch(15% 0.047 93.2)",
+          "oklch(25% 0.080 93.2)",
+          "oklch(36% 0.112 93.2)",
+          "oklch(48% 0.145 93.2)",
+          "oklch(60% 0.145 93.2)",
+          "oklch(72% 0.113 93.2)",
+          "oklch(84% 0.073 93.2)",
+          "oklch(95% 0.029 93.2)"
+        ]
+      },
+      "gold-deep": {
+        "role": "primary",
+        "displayName": "Gold Deep",
+        "tonalRamp": [
+          "oklch(15% 0.042 81.6)",
+          "oklch(25% 0.073 81.6)",
+          "oklch(36% 0.102 81.6)",
+          "oklch(48% 0.132 81.6)",
+          "oklch(60% 0.132 81.6)",
+          "oklch(72% 0.103 81.6)",
+          "oklch(84% 0.066 81.6)",
+          "oklch(95% 0.026 81.6)"
+        ]
+      },
+      "gold-pale": {
+        "role": "primary",
+        "displayName": "Gold Pale",
+        "tonalRamp": [
+          "oklch(15% 0.015 92.2)",
+          "oklch(25% 0.025 92.2)",
+          "oklch(36% 0.035 92.2)",
+          "oklch(48% 0.046 92.2)",
+          "oklch(60% 0.046 92.2)",
+          "oklch(72% 0.036 92.2)",
+          "oklch(84% 0.023 92.2)",
+          "oklch(95% 0.009 92.2)"
+        ]
+      },
+      "sky": {
+        "role": "secondary",
+        "displayName": "Weathered Sky",
+        "tonalRamp": [
+          "oklch(15% 0.027 244.5)",
+          "oklch(25% 0.047 244.5)",
+          "oklch(36% 0.066 244.5)",
+          "oklch(48% 0.086 244.5)",
+          "oklch(60% 0.086 244.5)",
+          "oklch(72% 0.067 244.5)",
+          "oklch(84% 0.043 244.5)",
+          "oklch(95% 0.017 244.5)"
+        ]
+      },
+      "sky-pale": {
+        "role": "secondary",
+        "displayName": "Sky Pale",
+        "tonalRamp": [
+          "oklch(15% 0.006 234.5)",
+          "oklch(25% 0.010 234.5)",
+          "oklch(36% 0.014 234.5)",
+          "oklch(48% 0.018 234.5)",
+          "oklch(60% 0.018 234.5)",
+          "oklch(72% 0.014 234.5)",
+          "oklch(84% 0.009 234.5)",
+          "oklch(95% 0.004 234.5)"
+        ]
+      },
+      "clay": {
+        "role": "secondary",
+        "displayName": "Fired Clay",
+        "tonalRamp": [
+          "oklch(15% 0.038 41.6)",
+          "oklch(25% 0.065 41.6)",
+          "oklch(36% 0.091 41.6)",
+          "oklch(48% 0.118 41.6)",
+          "oklch(60% 0.118 41.6)",
+          "oklch(72% 0.092 41.6)",
+          "oklch(84% 0.059 41.6)",
+          "oklch(95% 0.024 41.6)"
+        ]
+      },
+      "clay-deep": {
+        "role": "secondary",
+        "displayName": "Clay Deep",
+        "tonalRamp": [
+          "oklch(15% 0.039 40.3)",
+          "oklch(25% 0.068 40.3)",
+          "oklch(36% 0.095 40.3)",
+          "oklch(48% 0.123 40.3)",
+          "oklch(60% 0.123 40.3)",
+          "oklch(72% 0.096 40.3)",
+          "oklch(84% 0.062 40.3)",
+          "oklch(95% 0.025 40.3)"
+        ]
+      },
+      "phase-build": {
+        "role": "tertiary",
+        "displayName": "Build Green",
+        "tonalRamp": [
+          "oklch(15% 0.055 139.6)",
+          "oklch(25% 0.095 139.6)",
+          "oklch(36% 0.133 139.6)",
+          "oklch(48% 0.173 139.6)",
+          "oklch(60% 0.173 139.6)",
+          "oklch(72% 0.135 139.6)",
+          "oklch(84% 0.087 139.6)",
+          "oklch(95% 0.035 139.6)"
+        ]
+      },
+      "phase-dice": {
+        "role": "tertiary",
+        "displayName": "Dice Gold",
+        "tonalRamp": [
+          "oklch(15% 0.043 83.8)",
+          "oklch(25% 0.074 83.8)",
+          "oklch(36% 0.104 83.8)",
+          "oklch(48% 0.135 83.8)",
+          "oklch(60% 0.135 83.8)",
+          "oklch(72% 0.105 83.8)",
+          "oklch(84% 0.067 83.8)",
+          "oklch(95% 0.027 83.8)"
+        ]
+      },
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Warm Canvas",
+        "tonalRamp": [
+          "oklch(15% 0.003 81.8)",
+          "oklch(25% 0.006 81.8)",
+          "oklch(36% 0.008 81.8)",
+          "oklch(48% 0.010 81.8)",
+          "oklch(60% 0.010 81.8)",
+          "oklch(72% 0.008 81.8)",
+          "oklch(84% 0.005 81.8)",
+          "oklch(95% 0.002 81.8)"
+        ]
+      },
+      "canvas-raised": {
+        "role": "neutral",
+        "displayName": "Canvas Raised",
+        "tonalRamp": [
+          "oklch(15% 0.003 84.6)",
+          "oklch(25% 0.005 84.6)",
+          "oklch(36% 0.007 84.6)",
+          "oklch(48% 0.009 84.6)",
+          "oklch(60% 0.009 84.6)",
+          "oklch(72% 0.007 84.6)",
+          "oklch(84% 0.004 84.6)",
+          "oklch(95% 0.002 84.6)"
+        ]
+      },
+      "canvas-sunken": {
+        "role": "neutral",
+        "displayName": "Canvas Sunken",
+        "tonalRamp": [
+          "oklch(15% 0.008 86.9)",
+          "oklch(25% 0.014 86.9)",
+          "oklch(36% 0.020 86.9)",
+          "oklch(48% 0.025 86.9)",
+          "oklch(60% 0.025 86.9)",
+          "oklch(72% 0.020 86.9)",
+          "oklch(84% 0.013 86.9)",
+          "oklch(95% 0.005 86.9)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Warm Ink",
+        "tonalRamp": [
+          "oklch(15% 0.005 53.9)",
+          "oklch(25% 0.008 53.9)",
+          "oklch(36% 0.012 53.9)",
+          "oklch(48% 0.015 53.9)",
+          "oklch(60% 0.015 53.9)",
+          "oklch(72% 0.012 53.9)",
+          "oklch(84% 0.008 53.9)",
+          "oklch(95% 0.003 53.9)"
+        ]
+      },
+      "ink-soft": {
+        "role": "neutral",
+        "displayName": "Ink Soft",
+        "tonalRamp": [
+          "oklch(15% 0.007 67.3)",
+          "oklch(25% 0.011 67.3)",
+          "oklch(36% 0.016 67.3)",
+          "oklch(48% 0.021 67.3)",
+          "oklch(60% 0.021 67.3)",
+          "oklch(72% 0.016 67.3)",
+          "oklch(84% 0.010 67.3)",
+          "oklch(95% 0.004 67.3)"
+        ]
+      },
+      "ink-faint": {
+        "role": "neutral",
+        "displayName": "Ink Faint",
+        "tonalRamp": [
+          "oklch(15% 0.008 76.4)",
+          "oklch(25% 0.013 76.4)",
+          "oklch(36% 0.018 76.4)",
+          "oklch(48% 0.023 76.4)",
+          "oklch(60% 0.023 76.4)",
+          "oklch(72% 0.018 76.4)",
+          "oklch(84% 0.012 76.4)",
+          "oklch(95% 0.005 76.4)"
+        ]
+      },
+      "paper-ink": {
+        "role": "neutral",
+        "displayName": "Paper Ink",
+        "tonalRamp": [
+          "oklch(15% 0.012 72.8)",
+          "oklch(25% 0.020 72.8)",
+          "oklch(36% 0.028 72.8)",
+          "oklch(48% 0.036 72.8)",
+          "oklch(60% 0.036 72.8)",
+          "oklch(72% 0.028 72.8)",
+          "oklch(84% 0.018 72.8)",
+          "oklch(95% 0.007 72.8)"
+        ]
+      },
+      "paper-edge": {
+        "role": "neutral",
+        "displayName": "Paper Edge",
+        "tonalRamp": [
+          "oklch(15% 0.033 80.3)",
+          "oklch(25% 0.056 80.3)",
+          "oklch(36% 0.079 80.3)",
+          "oklch(48% 0.102 80.3)",
+          "oklch(60% 0.102 80.3)",
+          "oklch(72% 0.080 80.3)",
+          "oklch(84% 0.051 80.3)",
+          "oklch(95% 0.020 80.3)"
+        ]
+      },
+      "panel-warm": {
+        "role": "neutral",
+        "displayName": "Panel Warm",
+        "tonalRamp": [
+          "oklch(15% 0.005 67.0)",
+          "oklch(25% 0.008 67.0)",
+          "oklch(36% 0.011 67.0)",
+          "oklch(48% 0.015 67.0)",
+          "oklch(60% 0.015 67.0)",
+          "oklch(72% 0.011 67.0)",
+          "oklch(84% 0.007 67.0)",
+          "oklch(95% 0.003 67.0)"
+        ]
+      },
+      "night": {
+        "role": "neutral",
+        "displayName": "Starry Night",
+        "tonalRamp": [
+          "oklch(15% 0.006 269.8)",
+          "oklch(25% 0.011 269.8)",
+          "oklch(36% 0.015 269.8)",
+          "oklch(48% 0.019 269.8)",
+          "oklch(60% 0.019 269.8)",
+          "oklch(72% 0.015 269.8)",
+          "oklch(84% 0.010 269.8)",
+          "oklch(95% 0.004 269.8)"
+        ]
+      },
+      "white": {
+        "role": "neutral",
+        "displayName": "White",
+        "tonalRamp": [
+          "oklch(15% 0.000 89.9)",
+          "oklch(25% 0.000 89.9)",
+          "oklch(36% 0.000 89.9)",
+          "oklch(48% 0.000 89.9)",
+          "oklch(60% 0.000 89.9)",
+          "oklch(72% 0.000 89.9)",
+          "oklch(84% 0.000 89.9)",
+          "oklch(95% 0.000 89.9)"
+        ]
+      }
+    },
+    "shadows": [
+      {
+        "name": "card",
+        "value": "0 1px 3px rgba(45,37,32,0.08), 0 4px 12px rgba(45,37,32,0.06)",
+        "purpose": "Resting buttons and chips."
+      },
+      {
+        "name": "pop",
+        "value": "0 4px 12px rgba(45,37,32,0.12), 0 12px 32px rgba(45,37,32,0.10)",
+        "purpose": "Floating tools over the board."
+      }
+    ],
+    "motion": [
+      {
+        "name": "fast",
+        "value": "120ms",
+        "purpose": "Shared CSS transition duration."
+      },
+      {
+        "name": "base",
+        "value": "200ms",
+        "purpose": "Shared CSS transition duration."
+      },
+      {
+        "name": "slow",
+        "value": "320ms",
+        "purpose": "Shared CSS transition duration."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      },
+      {
+        "name": "2xl",
+        "value": "1536px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Shared Button: primary variant.",
+      "html": "<button type=\"button\" class=\"ds-button-primary\">Create Game</button>",
+      "css": ".ds-button-primary{font: 700 14px/20px ui-rounded, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;padding:8px 14px;border-radius:12px;border:0;color:#2d2520;background:#d4a017;cursor:pointer;transition:background-color 120ms;box-shadow:0 1px 3px rgba(45,37,32,0.08), 0 4px 12px rgba(45,37,32,0.06);}.ds-button-primary:hover{background:#e8c547}.ds-button-primary:active{background:#b8860b;color:white}.ds-button-primary:focus-visible{outline:2px solid #4a7ea8;outline-offset:2px}"
+    },
+    {
+      "name": "Secondary button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Shared Button: secondary variant.",
+      "html": "<button type=\"button\" class=\"ds-button-secondary\">Join Game</button>",
+      "css": ".ds-button-secondary{font: 600 14px/20px ui-rounded, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;padding:8px 14px;border-radius:12px;border:1px solid #9b9183;color:#2d2520;background:#fdfaf4;cursor:pointer;transition:background-color 120ms;box-shadow:0 1px 3px rgba(45,37,32,0.08), 0 4px 12px rgba(45,37,32,0.06);}.ds-button-secondary:hover{background:#f2ead8}.ds-button-secondary:focus-visible{outline:2px solid #4a7ea8;outline-offset:2px}"
+    },
+    {
+      "name": "Danger button",
+      "kind": "button",
+      "description": "Shared Button: danger variant.",
+      "html": "<button type=\"button\" class=\"ds-button-danger\">Leave game</button>",
+      "css": ".ds-button-danger{font: 700 14px/20px ui-rounded, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;padding:8px 14px;border-radius:12px;border:0;color:#ffffff;background:#c06b4a;cursor:pointer;transition:background-color 120ms;box-shadow:0 1px 3px rgba(45,37,32,0.08), 0 4px 12px rgba(45,37,32,0.06);}.ds-button-danger:hover{background:#d98f72}.ds-button-danger:focus-visible{outline:2px solid #4a7ea8;outline-offset:2px}"
+    },
+    {
+      "name": "Ghost button",
+      "kind": "button",
+      "description": "Shared Button: ghost variant.",
+      "html": "<button type=\"button\" class=\"ds-button-ghost\">Cancel</button>",
+      "css": ".ds-button-ghost{font: 600 14px/20px ui-rounded, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;padding:8px 14px;border-radius:12px;border:0;color:#5c5248;background:transparent;cursor:pointer;transition:background-color 120ms;}.ds-button-ghost:hover{background:#f2ead8}.ds-button-ghost:focus-visible{outline:2px solid #4a7ea8;outline-offset:2px}"
+    },
+    {
+      "name": "Icon button",
+      "kind": "button",
+      "description": "Shared Button: icon variant.",
+      "html": "<button type=\"button\" class=\"ds-button-icon\">Close</button>",
+      "css": ".ds-button-icon{font: 600 14px/20px ui-rounded, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;padding:8px 14px;border-radius:12px;border:1px solid #9b9183;color:#5c5248;background:#fdfaf4;cursor:pointer;transition:background-color 120ms;box-shadow:0 1px 3px rgba(45,37,32,0.08), 0 4px 12px rgba(45,37,32,0.06);}.ds-button-icon:hover{background:#f2ead8}.ds-button-icon:focus-visible{outline:2px solid #4a7ea8;outline-offset:2px}"
+    },
+    {
+      "name": "Outline button",
+      "kind": "button",
+      "description": "Shared Button: outline variant.",
+      "html": "<button type=\"button\" class=\"ds-button-outline\">Assign</button>",
+      "css": ".ds-button-outline{font: 600 14px/20px ui-rounded, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;padding:8px 14px;border-radius:12px;border:1px solid #4a7ea8;color:#4a7ea8;background:#e3f0f8;cursor:pointer;transition:background-color 120ms;}.ds-button-outline:hover{background:rgb(111 159 196 / 40%)}.ds-button-outline:focus-visible{outline:2px solid #4a7ea8;outline-offset:2px}"
+    },
+    {
+      "name": "Text field",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "Default field on in-game cards.",
+      "html": "<label class=\"ds-field-label\">Your name <input class=\"ds-field\" placeholder=\"Enter your name\"></label>",
+      "css": ".ds-field-label{font:600 14px/20px ui-rounded, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;color:#2d2520}.ds-field{display:block;margin-top:6px;padding:8px 12px;border:1px solid rgb(155 145 131 / 40%);border-radius:12px;background:#fdfaf4;color:#2d2520;font:400 16px/24px ui-rounded, system-ui, -apple-system, Segoe UI, Roboto, sans-serif}.ds-field::placeholder{color:#9b9183}.ds-field:hover{border-color:#9b9183}.ds-field:focus{outline:none;border-color:#d4a017}"
+    },
+    {
+      "name": "Player chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Read-only row with ownership color and a trailing count.",
+      "html": "<div class=\"ds-chip\"><span class=\"ds-chip-dot\"></span> Player <span class=\"ds-chip-count\">3</span></div>",
+      "css": ".ds-chip{display:flex;align-items:center;gap:6px;background:#fdfaf4;color:#2d2520;border:1px solid rgb(155 145 131 / 50%);border-radius:9999px;padding:4px 10px 4px 6px;box-shadow:0 1px 3px rgba(45,37,32,0.08), 0 4px 12px rgba(45,37,32,0.06);font:600 14px/20px ui-rounded, system-ui, -apple-system, Segoe UI, Roboto, sans-serif}.ds-chip-dot{width:12px;height:12px;border-radius:50%;background:#4363d8}.ds-chip-count{margin-left:auto;font-size:12px}"
+    },
+    {
+      "name": "Map control",
+      "kind": "nav",
+      "refersTo": "map-control",
+      "description": "Floating map tool with tactile hover and press.",
+      "html": "<button type=\"button\" class=\"ds-disc\" aria-label=\"Game information\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 16v-4m0-4h.01\"/></svg></button>",
+      "css": ".ds-disc{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;border:2px solid rgb(155 145 131 / 50%);background:#fdfaf4;color:#5c5248;box-shadow:0 4px 12px rgba(45,37,32,0.12), 0 12px 32px rgba(45,37,32,0.10);cursor:pointer;transition:transform 150ms}.ds-disc:hover{border-color:#4a7ea8;transform:scale(1.1)}.ds-disc:active{transform:scale(.95)}.ds-disc:focus-visible{outline:2px solid #4a7ea8;outline-offset:2px}@media(prefers-reduced-motion:reduce){.ds-disc:hover,.ds-disc:active{transform:none}}"
+    },
+    {
+      "name": "Dialog card",
+      "kind": "card",
+      "description": "Pale weathered dialog surface; swatch shows its tint without external textures.",
+      "html": "<section class=\"ds-dialog\"><strong>Game information</strong><div>Pieces and recipes</div></section>",
+      "css": ".ds-dialog{display:grid;gap:12px;padding:20px;border-radius:24px;background:radial-gradient(ellipse at bottom left,rgba(96,124,72,.45),transparent 65%),#ece5d6;color:#2d2520;font:400 16px/24px ui-rounded, system-ui, -apple-system, Segoe UI, Roboto, sans-serif}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Painted War Table",
+    "overview": "The board is a hand-painted map; the interface is the set of pieces and tools laid on top of it. Controls feel like tactile game tokens: visibly shaped, quick to press, and easy to identify without instructions. Keep the warmth and playfulness even where the rules are complex.\n\nMaterials distinguish contexts. Before the game, parchment and a starry backdrop frame the room. During play, painted terrain leads; wood holds the hand, pale weathered surfaces hold dialogs, and the gold-rimmed turn bar stays legible over the map.",
+    "keyCharacteristics": [
+      "Painted terrain and pieces lead the composition.",
+      "Cream, warm ink, and restrained state accents keep controls readable.",
+      "Round map controls feel tactile without making every surface a pill."
+    ],
+    "rules": [],
+    "dos": [
+      "Do keep the painted board legible beneath floating controls.",
+      "Do use shared tokens and primitives on desktop and phone.",
+      "Do pair state color with a label, icon, or other readable cue."
+    ],
+    "donts": [
+      "Don't use emoji for interface chrome; keep painted assets and game-specific imagery for game content.",
+      "Don't use parchment, woodgrain, or gold borders indiscriminately. Each has an established role."
+    ]
+  }
+}

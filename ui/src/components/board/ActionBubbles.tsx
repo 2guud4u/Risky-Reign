@@ -31,7 +31,7 @@ export type BubbleAction = {
    * group.
    */
   family?: 'build' | 'troops' | 'combat' | 'artillery' | 'ship';
-  /** Option chips: show even when blocked, with their reason. */
+  /** Option chips: show even when blocked, with their reason on the chip. */
   pinned?: boolean;
 } & (
   | {
@@ -58,6 +58,18 @@ const isMenu = (a: BubbleAction): a is BubbleAction & { choices: BubbleAction[] 
 const visibleChoices = (a: BubbleAction) =>
   a.choices?.filter((c) => c.check.allowed || c.pinned) ?? [];
 
+/** Why a blocked action can't run, behind a lock: the same line on pills and chips. */
+const BlockedReason: React.FC<{ check: BuildCheck; size: 11 | 12 }> = ({ check, size }) => (
+  <span
+    className={`flex max-w-[240px] items-start gap-1 whitespace-normal text-pretty text-left font-semibold leading-snug text-ink-soft ${
+      size === 12 ? 'text-[12px]' : 'text-[11px]'
+    }`}
+  >
+    <GameIcon name="lock" size={size} className="mt-px shrink-0 text-clay" />
+    {check.reason ?? 'Not allowed here'}
+  </span>
+);
+
 interface ActionBubbleProps {
   action: BubbleAction;
   open: boolean;
@@ -68,13 +80,16 @@ interface ActionBubbleProps {
 
 /**
  * One round action bubble. Collapsed it shows the icon with a short caption
- * under it; expanded it shows the label plus the cost ("tap again to
- * confirm") or, when blocked, the reason.
+ * under it (a lock badge when blocked). Expanded it grows leftward into a
+ * pill: label plus cost, and the icon under the finger turns into a check —
+ * tapping the same spot again confirms. A blocked pill keeps its greyed icon
+ * there and shows the reason instead.
  * Choice actions (e.g. heal) are rendered as a pill of choices instead, by
  * the container; the caller owns the expand/confirm state.
  */
 export const ActionBubble: React.FC<ActionBubbleProps> = ({ action: a, open, hideCaption, onClick }) => {
   const ok = a.check.allowed;
+  const reason = a.check.reason ?? 'Not allowed here';
   return (
     /* items-end (not items-center): an expanded pill is far wider than 56px,
        so centering would push its right edge past the column and off-screen.
@@ -84,42 +99,61 @@ export const ActionBubble: React.FC<ActionBubbleProps> = ({ action: a, open, hid
         variant="unstyled"
         onClick={onClick}
         aria-expanded={open}
-        aria-label={open ? (ok ? `Confirm: ${a.label}` : `${a.label} unavailable`) : a.label}
+        aria-label={open ? (ok ? `Confirm: ${a.label}` : `${a.label} unavailable: ${reason}`) : ok ? a.label : `${a.label} (unavailable)`}
         // h-14 collapsed; expanded grows to fit multi-line reason/cost text
-        // (it still sits centered inside its fixed 86px slot).
-        className={`flex shrink-0 items-center gap-2 rounded-full border-2 shadow-lg transition-all duration-200 ${
-          open ? 'w-max pl-2 pr-4 py-1.5 min-h-14' : 'w-14 h-14 justify-center'
+        // (it still sits centered inside its fixed 86px slot). pr-1.5 keeps
+        // the trailing 40px circle centered where the 56px bubble was.
+        className={`group flex shrink-0 items-center rounded-full border-2 shadow-lg transition-[background-color,border-color,transform] duration-200 ${
+          open ? 'w-max gap-3 py-1.5 pl-4 pr-1.5 min-h-14' : 'w-14 h-14 justify-center'
         } ${
           ok
             ? open
-              ? 'bg-sky border-sky text-white'
-              : 'bg-canvas-raised border-ink-faint/50 hover:scale-110 active:scale-95 motion-reduce:hover:scale-100 motion-reduce:active:scale-100 hover:border-sky'
+              ? 'bg-sky border-sky text-white active:scale-[0.97] motion-reduce:active:scale-100'
+              : 'bg-canvas-raised border-ink-faint/50 [@media(hover:hover)]:hover:scale-110 active:scale-95 motion-reduce:hover:scale-100 motion-reduce:active:scale-100 hover:border-sky'
             : open
               ? 'bg-canvas-raised border-ink-faint/50 text-ink'
               : 'bg-canvas-sunken border-ink-faint/50'
         }`}
       >
-        <span
-          className={`flex shrink-0 items-center justify-center text-2xl leading-none ${
-            open ? 'w-10 h-10 rounded-full bg-canvas-raised/20' : ''
-          } ${ok ? '' : 'grayscale opacity-50'}`}
-          aria-hidden="true"
-        >
-          <GameIcon name={a.icon} size={24} />
-        </span>
         {open && (
-          <span className="flex shrink-0 flex-col items-start text-left leading-tight whitespace-nowrap">
+          <span className="flex shrink-0 flex-col items-start gap-0.5 text-left leading-tight whitespace-nowrap">
             <span className="text-[13px] font-bold">{a.label}</span>
             {ok ? (
-              <span className="text-[12px] opacity-90">{a.costText} · tap again to confirm</span>
+              a.costText ? <span className="text-[12px] opacity-90">{a.costText}</span> : null
             ) : (
-              <span className="text-[12px] text-clay max-w-[220px] whitespace-normal">
-                {a.check.reason ?? 'Not allowed here'}
-              </span>
+              <BlockedReason check={a.check} size={12} />
             )}
           </span>
         )}
+        <span
+          className={`flex shrink-0 items-center justify-center ${
+            open ? 'w-10 h-10 rounded-full' : ''
+          } ${
+            open && ok
+              ? 'bg-white text-sky shadow-md transition-transform duration-150 [@media(hover:hover)]:group-hover:scale-110 motion-reduce:group-hover:scale-100'
+              : open
+                ? 'bg-canvas-sunken'
+                : ''
+          }`}
+          aria-hidden="true"
+        >
+          {open && ok ? (
+            <GameIcon name="check" size={24} strokeWidth={3} />
+          ) : (
+            <GameIcon name={a.icon} size={24} className={ok ? '' : 'grayscale opacity-50'} />
+          )}
+        </span>
       </Button>
+      {/* Blocked and collapsed: a lock badge, so "greyed" never reads as a
+          style choice — tapping opens the reason. */}
+      {!ok && !open && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -left-0.5 -top-0.5 flex h-5 w-5 items-center justify-center rounded-full border border-ink-faint/50 bg-canvas-raised text-clay shadow-sm"
+        >
+          <GameIcon name="lock" size={11} strokeWidth={2.5} />
+        </span>
+      )}
       {/* Collapsed: a short caption so the icon is never a guess. */}
       {!open && !hideCaption && (
         /* Out of flow: the caption is wider than the 56px bubble, so keeping
@@ -268,6 +302,23 @@ const ActionBubbles: React.FC<ActionBubblesProps> = ({ actions, sailing }) => {
     setExpandedGrand(null);
   };
 
+  // Escape unwinds one level (picker, then open bubble or stack, then open
+  // family) before it reaches the board's own Escape, which drops the whole
+  // selection. Capture phase on window runs ahead of that listener.
+  const anyOpen = expanded !== null || openFamilyKey !== null;
+  useEffect(() => {
+    if (!anyOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      if (expandedGrand !== null) setExpandedGrand(null);
+      else if (expanded !== null) setExpanded(null);
+      else setOpenFamilyKey(null);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [anyOpen, expanded, expandedGrand]);
+
   /** After an action runs: unwind everything; placements drop the selection. */
   const finish = (a: BubbleAction) => {
     collapse();
@@ -306,54 +357,59 @@ const ActionBubbles: React.FC<ActionBubblesProps> = ({ actions, sailing }) => {
    * Chip face: direction arrow, color swatch or icon, then text. A bare
    * move-direction chip stays compact (arrow + "N"); every other chip names
    * itself and puts the cost on a second line, so a target chip says who,
-   * not just "free".
+   * not just "free". A blocked chip puts its reason there instead, so it
+   * never needs a tap to explain itself.
    */
-  const chipFace = (c: BubbleAction) => (
-    <>
-      {c.direction ? (
-        <svg
-          viewBox="0 0 24 24"
-          width="22"
-          height="22"
-          className="shrink-0"
-          style={{ transform: `rotate(${c.angle ?? 0}deg)` }}
-          aria-hidden="true"
-        >
-          <path d="M12 3 L17 12 L13.5 12 L13.5 21 L10.5 21 L10.5 12 L7 12 Z" fill="currentColor" />
-        </svg>
-      ) : c.color ? (
-        <span
-          className="w-6 h-6 shrink-0 rounded-full border-2 border-white shadow-inner"
-          style={{ background: c.color }}
-          aria-hidden="true"
-        />
-      ) : c.icon ? (
-        <GameIcon name={c.icon} size={22} className="shrink-0" />
-      ) : null}
-      {c.direction && c.costText === c.direction ? (
-        <span>{c.costText}</span>
-      ) : (
-        <span className="flex flex-col items-start leading-tight">
-          <span className="text-[13px]">{c.label}</span>
-          {c.costText ? <span className="text-[11px] font-semibold opacity-70">{c.costText}</span> : null}
+  const chipFace = (c: BubbleAction) => {
+    const blocked = !c.check.allowed;
+    return (
+      <>
+        <span className={`flex shrink-0 items-center ${blocked ? 'grayscale opacity-60' : ''}`}>
+          {c.direction ? (
+            <svg
+              viewBox="0 0 24 24"
+              width="22"
+              height="22"
+              style={{ transform: `rotate(${c.angle ?? 0}deg)` }}
+              aria-hidden="true"
+            >
+              <path d="M12 3 L17 12 L13.5 12 L13.5 21 L10.5 21 L10.5 12 L7 12 Z" fill="currentColor" />
+            </svg>
+          ) : c.color ? (
+            <span
+              className="w-6 h-6 rounded-full border-2 border-white shadow-inner"
+              style={{ background: c.color }}
+              aria-hidden="true"
+            />
+          ) : c.icon ? (
+            <GameIcon name={c.icon} size={22} />
+          ) : null}
         </span>
-      )}
-    </>
-  );
+        {!blocked && c.direction && c.costText === c.direction ? (
+          <span>{c.costText}</span>
+        ) : (
+          <span className="flex flex-col items-start gap-0.5 leading-tight">
+            <span className={`text-[13px] ${blocked ? 'text-ink-soft' : ''}`}>{c.label}</span>
+            {blocked ? (
+              <BlockedReason check={c.check} size={11} />
+            ) : c.costText ? (
+              <span className="text-[11px] font-semibold text-ink-soft">{c.costText}</span>
+            ) : null}
+          </span>
+        )}
+      </>
+    );
+  };
 
-  const chipClass =
-    'bubble-pop flex w-max shrink-0 items-center gap-2 min-h-10 py-1 pl-2 pr-4 rounded-full bg-canvas-raised border-2 shadow-lg text-[14px] font-bold text-ink whitespace-nowrap cursor-pointer transition-transform duration-150 hover:scale-110 active:scale-95 motion-reduce:hover:scale-100 motion-reduce:active:scale-100';
+  const chipClass = `bubble-pop flex w-max shrink-0 items-center gap-2 min-h-10 py-1 pl-2 pr-4 rounded-full border-2 shadow-lg text-[14px] font-bold text-ink whitespace-nowrap transition-[background-color,box-shadow,transform] duration-150`;
 
   /**
-   * One tap on a chip. Blocked chips show their reason (pinned options) or
-   * do nothing; picker chips (a nested menu) open their own stack one level
-   * further left; everything else runs.
+   * One tap on a chip. Blocked chips already show their reason, so the tap
+   * does nothing; picker chips (a nested menu) open their own stack one
+   * level further left; everything else runs.
    */
   const onOptionClick = (o: BubbleAction) => {
-    if (!o.check.allowed) {
-      if (o.pinned) setExpandedGrand(expandedGrand === o.key ? null : o.key);
-      return;
-    }
+    if (!o.check.allowed) return;
     if (isMenu(o)) {
       setExpandedGrand(expandedGrand === o.key ? null : o.key);
       return;
@@ -364,35 +420,37 @@ const ActionBubbles: React.FC<ActionBubblesProps> = ({ actions, sailing }) => {
 
   /**
    * One chip in a leftward stack (level 2 = a bubble's options, level 3 = a
-   * picker option's own picks). `open` decides whether a blocked pinned chip
-   * shows its reason and whether a picker is lit.
+   * picker option's own picks). `open` lights an open picker.
    */
   const optionChip = (o: BubbleAction, level: 2 | 3, parentLabel: string, index: number) => {
+    const blocked = !o.check.allowed;
     const open = level === 2 && expandedGrand === o.key;
     return (
       <Button
         key={o.key}
         variant="unstyled"
         onClick={() => onOptionClick(o)}
-        aria-expanded={open}
-        aria-label={o.check.allowed ? `${parentLabel}: ${o.label}` : `${parentLabel}: ${o.label} unavailable`}
+        aria-expanded={isMenu(o) ? open : undefined}
+        aria-disabled={blocked || undefined}
+        aria-label={
+          blocked
+            ? `${parentLabel}: ${o.label} unavailable: ${o.check.reason ?? 'Not allowed here'}`
+            : `${parentLabel}: ${o.label}`
+        }
         title={o.label}
         className={`${chipClass} ${
-          !o.check.allowed
-            ? 'bg-canvas-sunken text-ink-faint'
+          blocked
+            ? 'bg-canvas-sunken !cursor-not-allowed'
             : open
-              ? 'border-sky bg-sky-pale'
-              : ''
+              ? 'bg-sky-pale'
+              : 'bg-canvas-raised hover:bg-white hover:shadow-xl active:scale-[0.97] motion-reduce:active:scale-100'
         }`}
-        style={{ borderColor: o.color ?? C['board.fallback'], animationDelay: `${index * 50}ms` }}
+        style={{
+          borderColor: open ? C['sky'] : (o.color ?? C['board.fallback']),
+          animationDelay: `${index * 40}ms`,
+        }}
       >
-        {!o.check.allowed && o.pinned && open ? (
-          <span className="max-w-[220px] whitespace-normal text-left text-[12px] font-semibold text-clay">
-            {o.check.reason ?? 'Not allowed here'}
-          </span>
-        ) : (
-          chipFace(o)
-        )}
+        {chipFace(o)}
       </Button>
     );
   };
@@ -439,7 +497,7 @@ const ActionBubbles: React.FC<ActionBubblesProps> = ({ actions, sailing }) => {
         aria-expanded="true"
         aria-label={ariaLabel}
         title={a.label}
-        className="flex items-center justify-center w-14 h-14 rounded-full border-2 border-sky bg-sky text-white ring-4 ring-sky-soft/60 shadow-lg cursor-pointer transition-all duration-200"
+        className={`flex items-center justify-center w-14 h-14 rounded-full border-2 border-sky bg-sky text-white ring-4 ring-sky-soft/60 shadow-lg cursor-pointer transition-[background-color,border-color,transform] duration-200`}
       >
         <GameIcon name={a.icon} size={24} />
       </Button>
@@ -529,11 +587,13 @@ const ActionBubbles: React.FC<ActionBubblesProps> = ({ actions, sailing }) => {
             );
           }
           // Expanded choice bubble: the bubble stays put (lit) and its options
-          // pop leftward as a stack of chips.
+          // pop leftward as a stack of chips. The bubble comes first in the
+          // DOM so Tab moves from it straight into its chips (the stack is
+          // absolutely placed, so the order doesn't move it).
           return (
             <motion.div key={a.key} {...itemMotion} role="group" aria-label={a.label} className="relative h-[86px] flex items-center justify-center">
-              {renderChipStack(visibleChoices(a), 2, a.label)}
               {litBubble(a, `Close ${a.label}`, false)}
+              {renderChipStack(visibleChoices(a), 2, a.label)}
             </motion.div>
           );
         })}
@@ -545,7 +605,7 @@ const ActionBubbles: React.FC<ActionBubblesProps> = ({ actions, sailing }) => {
           onClick={() => setSelectedObject(null)}
           aria-label={sailing ? 'Cancel sailing' : 'Close and zoom back out'}
           title={sailing ? 'Cancel sailing' : 'Close'}
-          className="w-14 h-14 rounded-full border-2 border-ink-faint/50 bg-canvas-raised shadow-lg text-2xl leading-none text-ink-soft transition-all duration-200 hover:scale-110 active:scale-95 motion-reduce:hover:scale-100 motion-reduce:active:scale-100 hover:border-ink-soft"
+          className={`w-14 h-14 rounded-full border-2 border-ink-faint/50 bg-canvas-raised shadow-lg text-2xl leading-none text-ink-soft transition-[background-color,border-color,transform] duration-200 [@media(hover:hover)]:hover:scale-110 active:scale-95 motion-reduce:hover:scale-100 motion-reduce:active:scale-100 hover:border-ink-soft`}
         >
           <GameIcon name="x" size={24} />
         </Button>
