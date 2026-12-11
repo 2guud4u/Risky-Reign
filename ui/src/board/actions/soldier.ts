@@ -26,7 +26,10 @@ export const soldierActions = (
   input: BoardActionsInput,
   vertex: VertexNode,
   rules: BoardRules,
-  actableIds: string[]
+  actableIds: string[],
+  /** Suffix for bubble keys when a second soldier group rides along (a ship
+   *  selection lists its crew and the troops on its dock separately). */
+  keySuffix = ''
 ): BubbleAction[] => {
   const { room, board, me, emit } = input;
   const actions: BubbleAction[] = [];
@@ -51,7 +54,7 @@ export const soldierActions = (
   if ((onLand || onShip) && soldierIds.length >= 2) {
     const allSelected = group.length === soldierIds.length;
     actions.push({
-      key: 'toggle-select-all-soldiers',
+      key: `toggle-select-all-soldiers${keySuffix}`,
       icon: allSelected ? 'user' : 'users',
       label: allSelected ? 'Pick none' : `Pick all ${soldierIds.length}`,
       costText: '',

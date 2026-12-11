@@ -5,19 +5,22 @@ import type { Board, PublicGameRoom, PublicPlayer, SoldierObj } from 'common';
 
 /**
  * Minimal coast board: the ship sits on coast vertex S (one land hex → a
- * legal berth and landing). Everything the catalog reads for the ship
- * selection lives here; extra fields fall back to the cast.
+ * legal berth and landing). C — and the D derived from it in the sail tests —
+ * is a coast vertex that also touches a water hex (H2): a legal sail
+ * destination under the ships-touch-water rule. Everything the catalog reads
+ * for the ship selection lives here; extra fields fall back to the cast.
  */
 const board = {
   vertices: {
     S: { id: 'S', position: { x: 0, y: 0 }, roadIds: ['SC'], hexIds: ['H'], settlementId: null },
-    C: { id: 'C', position: { x: 60, y: 0 }, roadIds: ['SC'], hexIds: ['H'], settlementId: null },
+    C: { id: 'C', position: { x: 60, y: 0 }, roadIds: ['SC'], hexIds: ['H', 'H2'], settlementId: null },
   },
   edges: {
     SC: { id: 'SC', vertexAId: 'S', vertexBId: 'C', roadId: null },
   },
   hexes: {
     H: { id: 'H', terrain: 'Hills', token: 6, robber: false },
+    H2: { id: 'H2', terrain: 'Water', token: null, robber: false },
   },
   soldiers: {} as Record<string, SoldierObj>,
   ships: {
@@ -261,6 +264,31 @@ it('commands the selected ship’s cannon, not a cannon at the same dock', () =>
   actions.find((a) => a.key === 'station')?.run?.();
   expect(stationed).toEqual(['crew']);
   expect(actions.find((a) => a.key === 'embark')).toBeUndefined();
+});
+
+it('carries the covered vertex’s options into the ship selection', () => {
+  const dock: Board = {
+    ...board,
+    edges: { SC: { ...board.edges.SC, roadId: 'road' } },
+    roads: { road: { id: 'road', edgeId: 'SC', builtAt: 0, ownerId: me.name, isWall: false } },
+    soldiers: { docked: troop('docked', { aboardShipId: null }) },
+  };
+  const act = boardActions({
+    board: dock, room: { ...room, board: dock }, me,
+    selection: { type: 'ship', id: 'ship1' }, selectedSoldierIds: ['docked'], coachKey: null,
+    emit,
+  });
+  // Action phase: the dock soldier's movement options ride the ship's list.
+  expect(act.find((a) => a.key === 'move')?.choices?.length).toBeGreaterThan(0);
+  // Build phase: the vertex's own build options ride it too.
+  const build = boardActions({
+    board: dock,
+    room: { ...room, board: dock, turnState: { ...room.turnState, phase: 'Build' } },
+    me,
+    selection: { type: 'ship', id: 'ship1' }, selectedSoldierIds: ['docked'], coachKey: null,
+    emit,
+  });
+  expect(build.find((a) => a.key === 'settlement')).toBeDefined();
 });
 
 it('upgrades only as many picked soldiers as the hand can pay for', () => {

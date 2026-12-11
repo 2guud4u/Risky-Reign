@@ -59,15 +59,30 @@ export function boardActions(input: BoardActionsInput): BubbleAction[] {
   if (selected.kind === 'ship') {
     const ship = selected.ship;
     const vertex = board.vertices[ship.vertexId];
-    return [
+    const crewIds = actableAtSelection(room, me.name, selected);
+    const shipList: BubbleAction[] = [
       ...shipActions(input, ship, rules),
       // Ship selection commands only its crew, not the troops on the dock.
       ...(vertex
         ? [
-            ...soldierActions(input, vertex, rules, actableAtSelection(room, me.name, selected)),
-            ...cannonActions(input, vertex, rules, actableAtSelection(room, me.name, selected)),
+            ...soldierActions(input, vertex, rules, crewIds),
+            ...cannonActions(input, vertex, rules, crewIds),
           ]
         : []),
+    ];
+    if (!vertex) return shipList;
+    // The hull covers its vertex, so the vertex's own options ride along in
+    // the same list — in a vertex context, so the troops on the dock act as
+    // troops (moves, heals, cannon orders), not as the ship's crew.
+    const dockIds = actableSoldierIds(room, me.name, ship.vertexId).filter(
+      (id) => board.soldiers[id]?.aboardShipId === null
+    );
+    const vertexInput: BoardActionsInput = { ...input, selection: { type: 'vertex', id: ship.vertexId } };
+    return [
+      ...shipList,
+      ...vertexBuildActions(vertexInput, vertex, rules),
+      ...soldierActions(vertexInput, vertex, rules, dockIds, ':dock'),
+      ...cannonActions(vertexInput, vertex, rules, dockIds),
     ];
   }
   return robberActions(input, selected.robberHexId, rules);
@@ -91,8 +106,15 @@ export function useBoardActions(): { actions: BubbleAction[]; resetKey: string; 
   const selected = board && selectedObject ? resolveSelection(board, selectedObject) : null;
   const vertexId = selected?.kind === 'vertex' ? selected.vertex.id : null;
   const playerName = currentPlayer?.name;
-  const actableIds = selected && vertexId && gameRoom && playerName
-    ? actableAtSelection(gameRoom, playerName, selected)
+  // Pre-pick target: the selected vertex — or, for a ship, its own vertex:
+  // the hull covers that corner and the vertex's options ride the ship's
+  // list, so the troops there (crew and dock) start picked like a vertex
+  // selection would.
+  const prePickVertexId = vertexId ?? (selected?.kind === 'ship' ? selected.ship.vertexId : null);
+  const actableIds = selected && prePickVertexId && gameRoom && playerName
+    ? vertexId
+      ? actableAtSelection(gameRoom, playerName, selected)
+      : actableSoldierIds(gameRoom, playerName, prePickVertexId)
     : [];
   const canPick = actableIds.length > 0;
 
@@ -100,12 +122,12 @@ export function useBoardActions(): { actions: BubbleAction[]; resetKey: string; 
   // Ordinary room updates keep the player's picks; spent troops drop out
   // of the action group without unpicking the remaining troops.
   useEffect(() => {
-    if (!vertexId || !playerName) return;
+    if (!prePickVertexId || !playerName) return;
     setSelectedSoldierIds(actableIds);
     return () => setSelectedSoldierIds([]);
     // The picks belong to the selection, not the changing actableIds array.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vertexId, playerName, gameRoom?.id, canPick]);
+  }, [prePickVertexId, playerName, gameRoom?.id, canPick]);
 
   if (!board || !gameRoom || !currentPlayer || !selectedObject || !selected) return null;
   const sailing = selected.kind === 'ship' && sailingShipId === selected.ship.id;

@@ -317,11 +317,13 @@ const PanelPlate: React.FC<{ formation: CrewSoldier[] }> = ({ formation }) => {
 
 /**
  * The ship layer: every ship on the board, drawn above the vertices so its
- * clicks reach the ship before the vertex dot underneath. Ships sharing one
- * vertex are fanned apart (see `layoutShipStack`) so each stays separately
- * clickable and the crew panels above them never clash. At detail zoom the
- * crew panel floats above each hull with the ship's troops as individual
- * sprites; below it the ship shows its count badge instead.
+ * clicks reach the ship before the vertex dot underneath. The hull covering
+ * its vertex is how the vertex's own options reach the player — the ship's
+ * bubble list carries them (see `boardActions`). Ships sharing one vertex
+ * are fanned apart (see `layoutShipStack`) so each stays separately clickable
+ * and the crew panels above them never clash. At detail zoom the crew panel
+ * floats above each hull with the ship's troops as individual sprites; below
+ * it the ship shows its count badge instead.
  */
 export const ShipLayer = React.memo(function ShipLayer({
   board,
