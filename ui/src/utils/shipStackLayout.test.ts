@@ -37,17 +37,17 @@ describe('layoutShipStack', () => {
 
 describe('layoutShipStack crew-panel spacing', () => {
   it('widens the fan so crewed ships keep a gap between their panels', () => {
-    // A 40-unit panel: hulls step apart by panel + gap (44), not the empty step.
-    const anchors = layoutShipStack(stack(2), at, 40);
+    // A panel wider than the hull step: hulls step apart by panel + gap.
+    const anchors = layoutShipStack(stack(2), at, SHIP_FAN_STEP + 10);
     expect(anchors.map((a) => a.x)).toEqual([
-      at.x - (40 + SHIP_PANEL_GAP) / 2,
-      at.x + (40 + SHIP_PANEL_GAP) / 2,
+      at.x - (SHIP_FAN_STEP + 10 + SHIP_PANEL_GAP) / 2,
+      at.x + (SHIP_FAN_STEP + 10 + SHIP_PANEL_GAP) / 2,
     ]);
     expect(anchors.every((a) => a.y === at.y)).toBe(true);
   });
 
   it('keeps the empty step when the panels fit inside it', () => {
-    // A 20-unit panel: 20 + 4 = 24 < 30, so the empty step wins.
+    // A 20-unit panel: 20 + 4 = 24 < SHIP_FAN_STEP, so the empty step wins.
     expect(layoutShipStack(stack(2), at, 20)).toEqual([
       { x: at.x - SHIP_FAN_STEP / 2, y: at.y },
       { x: at.x + SHIP_FAN_STEP / 2, y: at.y },
@@ -55,10 +55,10 @@ describe('layoutShipStack crew-panel spacing', () => {
   });
 
   it('picks the wider of the panel or the empty step per gap', () => {
-    // 35-unit panels: panel + gap (39) beats the empty step (30).
-    expect(layoutShipStack(stack(2), at, 35)).toEqual([
-      { x: at.x - (35 + SHIP_PANEL_GAP) / 2, y: at.y },
-      { x: at.x + (35 + SHIP_PANEL_GAP) / 2, y: at.y },
+    // Panels wider than the fan step widen it: panel + gap wins.
+    expect(layoutShipStack(stack(2), at, SHIP_FAN_STEP + 5)).toEqual([
+      { x: at.x - (SHIP_FAN_STEP + 5 + SHIP_PANEL_GAP) / 2, y: at.y },
+      { x: at.x + (SHIP_FAN_STEP + 5 + SHIP_PANEL_GAP) / 2, y: at.y },
     ]);
   });
 
@@ -71,5 +71,15 @@ describe('layoutShipStack crew-panel spacing', () => {
     expect(new Set(anchors.map((a) => `${a.x},${a.y}`)).size).toBe(2);
     // The fan is centered: the outer offsets cancel out.
     expect(anchors.reduce((sum, a) => sum + (a.x - at.x), 0)).toBe(0);
+  });
+
+});
+
+describe('ship fan clearance', () => {
+  it('separates two hulls by at least the sprite width', () => {
+    // The hull sprite is BOARD_VERTEX_SIZE * 6.4 ≈ 51 board units wide; the
+    // fan step must clear it so stacked ships never overlap at any zoom.
+    const step = SHIP_FAN_STEP;
+    expect(step).toBeGreaterThanOrEqual(8 * 6.4);
   });
 });

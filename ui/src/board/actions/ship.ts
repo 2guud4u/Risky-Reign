@@ -80,16 +80,18 @@ export const shipActions = (
   const phase = room.turnState?.phase;
   const crew = troopsAboard(board, ship.id);
   const mine = ship.ownerId === me.name;
-  const steps = room.turnState?.shipSteps?.[ship.id] ?? 0;
+  const wind = room.turnState?.shipSteps?.[ship.id] ?? 0;
 
-  // Sail: enter the pick-mode — BoardView highlights every water vertex the
-  // ship can reach within its remaining steps and a click emits the hops.
+  // Sail: enter the pick-mode — BoardView snaps the pointer to the closest
+  // legal destination within the ship's wind and one click commits the sail.
   if (room.shipsEnabled && phase === 'Action') {
     actions.push({
       key: 'sail',
       icon: 'ship',
       label: 'Sail',
-      costText: `${steps} step${steps === 1 ? '' : 's'} left · choose a destination next`,
+      costText: wind > 0
+        ? `Wind ${wind} · hover a water vertex, click to sail`
+        : 'Already sailed this phase',
       check: planShipSail(room, me.name, ship.id).check,
       run: () => emit.setSailingShipId(ship.id),
       family: 'ship',

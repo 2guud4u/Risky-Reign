@@ -1,5 +1,5 @@
 import React from 'react';
-import { Board, PixelCoord, ShipObj, troopsAboard } from 'common';
+import { Board, PixelCoord, ShipObj, SoldierObj, troopsAboard } from 'common';
 import {
   BOARD_VERTEX_SIZE,
   CREW_PANEL_SCALE,
@@ -8,7 +8,7 @@ import {
   CREW_PLANK_H,
 } from '../../constants';
 import { TintedSprite } from '../TintedSprite';
-import { SHIP_ART } from '../../utils/tintedArt';
+import { SHIP_ART, SHIP_UNCLAIMED_ART } from '../../utils/tintedArt';
 import { C } from '../../theme';
 import { usePieceOutline } from './PieceOutline';
 import { layoutCrewFormation, CrewSoldier } from '../../utils/crewFormation';
@@ -95,7 +95,7 @@ const ShipPiece: React.FC<{
         />
       )}
       <TintedSprite
-        art={SHIP_ART}
+        art={color === C['board.shipEmpty'] ? SHIP_UNCLAIMED_ART : SHIP_ART}
         color={color}
         x={at.x - s}
         y={at.y - h * SHIP_ANCHOR_Y}
@@ -315,6 +315,20 @@ const PanelPlate: React.FC<{ formation: CrewSoldier[] }> = ({ formation }) => {
   );
 };
 
+
+/**
+ * A ship's tint: grey while empty (no crew aboard, owner or not), the
+ * crewing player's color once anyone is aboard (crews are never mixed, so
+ * the color is unambiguous), falling back to the neutral unowned tint.
+ */
+function shipColor(
+  crew: SoldierObj[],
+  colorOf: (ownerId: string | null) => string | undefined
+): string {
+  if (crew.length === 0) return C['board.shipEmpty'];
+  return colorOf(crew[0].owner) ?? C['board.shipEmpty'];
+}
+
 /**
  * The ship layer: every ship on the board, drawn above the vertices so its
  * clicks reach the ship before the vertex dot underneath. The hull covering
@@ -383,7 +397,7 @@ export const ShipLayer = React.memo(function ShipLayer({
               key={ship.id}
               ship={ship}
               at={at}
-              color={colorOf(ship.ownerId) ?? C['board.ship']}
+              color={shipColor(crew, colorOf)}
               troops={crew.length}
               selected={ship.id === selectedShipId}
               detailed={detailed}

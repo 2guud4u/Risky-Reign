@@ -13,8 +13,12 @@
  */
 import { PixelCoord } from 'common';
 
-/** Horizontal offset between two adjacent ships in the fan, in board units. */
-export const SHIP_FAN_STEP = 30;
+/**
+ * Horizontal offset between two adjacent ships in the fan, in board units.
+ * Must clear the hull sprite width (BOARD_VERTEX_SIZE * SHIP_SCALE ≈ 51.2)
+ * so stacked ships never overlap at any zoom.
+ */
+export const SHIP_FAN_STEP = 56;
 /**
  * Horizontal gap between the nearest edges of two adjacent crew panels, so a
  * stack of crewed ships never has its panels overlap. Board units.

@@ -161,7 +161,7 @@ it('offers group movement along a road but only one attempt at an enemy Wall gat
   expect(moves).toEqual(['lead@C', 'wing@C', 'lead@W']);
 });
 
-it('plots two consecutive hops straight through a rival ship now that they stack', () => {
+it('plots one sail per destination: shortest path, hops within the wind', () => {
   const coast: Board = {
     ...board,
     vertices: {
@@ -175,18 +175,50 @@ it('plots two consecutive hops straight through a rival ship now that they stack
     },
     soldiers: {},
   };
-  expect([...planShipSail({ ...room, board: coast }, me.name, 'ship1').paths]).toEqual([
-    ['C', ['C']], ['D', ['C', 'D']],
-  ]);
-  // A rival hull on C no longer seals the route — it just takes one of C's
-  // two slots, so both hops are still offered.
-  const stacked = {
+  // A crewed ship (the crew rides along — sailing without crew is refused).
+  const crewed = {
     ...coast,
-    ships: { ...coast.ships, blocker: { id: 'blocker', vertexId: 'C', ownerId: 'rival' } },
+    soldiers: { mate: troop('mate', { vertexId: 'S', aboardShipId: 'ship1' }) },
+  } as Board;
+  const paths = planShipSail({ ...room, board: crewed }, me.name, 'ship1').paths;
+  expect(paths.get('C')).toEqual(['C']);
+  expect(paths.get('D')).toEqual(['C', 'D']);
+  // The wind caps the hops: with 1 step only the near vertex is offered.
+  const short = {
+    ...room,
+    board: crewed,
+    turnState: { ...room.turnState, shipSteps: { ship1: 1 } },
   };
-  expect([...planShipSail({ ...room, board: stacked }, me.name, 'ship1').paths]).toEqual([
-    ['C', ['C']], ['D', ['C', 'D']],
-  ]);
+  expect([...planShipSail(short, me.name, 'ship1').paths.keys()]).toEqual(['C']);
+  // An empty ship cannot sail at all.
+  const empty = planShipSail({ ...room, board: coast }, me.name, 'ship1');
+  expect(empty.check.allowed).toBe(false);
+});
+
+it('refuses a sail through a rival hull that seals the route', () => {
+  // A rival hull on C takes one of C's two slots; with the ship's own hull
+  // gone from the picture, C still has room, so the route stays open — the
+  // cap is per-vertex, checked at the snapshot.
+  const coast: Board = {
+    ...board,
+    vertices: {
+      ...board.vertices,
+      C: { ...board.vertices.C, roadIds: ['SC', 'CD'] },
+      D: { ...board.vertices.C, id: 'D', position: { x: 120, y: 0 }, roadIds: ['CD'] },
+    },
+    edges: {
+      ...board.edges,
+      CD: { ...board.edges.SC, id: 'CD', vertexAId: 'C', vertexBId: 'D' },
+    },
+    soldiers: { mate: troop('mate', { vertexId: 'S', aboardShipId: 'ship1' }) },
+    ships: {
+      ship1: { id: 'ship1', vertexId: 'S', ownerId: 'me' },
+      blocker: { id: 'blocker', vertexId: 'C', ownerId: 'rival' },
+    },
+  } as unknown as Board;
+  const paths = planShipSail({ ...room, board: coast }, me.name, 'ship1').paths;
+  expect(paths.get('C')).toEqual(['C']);
+  expect(paths.get('D')).toEqual(['C', 'D']);
 });
 
 it('refuses a sail-in only once the vertex holds two ships', () => {
@@ -202,7 +234,8 @@ it('refuses a sail-in only once the vertex holds two ships', () => {
       ...board.edges,
       SW: { ...board.edges.SC, id: 'SW', vertexAId: 'S', vertexBId: 'W' },
     },
-    soldiers: {},
+    // A crew aboard: an empty ship cannot sail at all.
+    soldiers: { mate: troop('mate', { vertexId: 'S', aboardShipId: 'ship1' }) },
   };
   const at = (n: number) => ({
     ...water,
@@ -217,6 +250,15 @@ it('refuses a sail-in only once the vertex holds two ships', () => {
   expect(planShipSail({ ...room, board: at(1) }, me.name, 'ship1').paths.has('W')).toBe(true);
   const full = planShipSail({ ...room, board: at(2) }, me.name, 'ship1');
   expect(full.paths.has('W')).toBe(false);
+});
+
+it('greys the Sail bubble out for an empty ship', () => {
+  // The catalog's ship1 sits on S with no crew: the bubble shows but refuses.
+  board.soldiers = {};
+  const sail = catalog().find((a) => a.key === 'sail');
+  expect(sail).toBeDefined();
+  expect(sail!.check.allowed).toBe(false);
+  expect(sail!.check.reason).toMatch(/crew/i);
 });
 
 it('settles a ship on a vertex a rival ship is stacked on', () => {

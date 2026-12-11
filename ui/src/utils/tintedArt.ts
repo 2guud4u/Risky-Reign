@@ -21,6 +21,8 @@ export const INJURED_SOLDIER_ART: TintArt = {
   maskHref: '/art/injuredSoldier_mask.png',
 };
 export const SHIP_ART: TintArt = { href: '/art/pieces/ship.png', maskHref: '/art/pieces/ship_mask.png' };
+/** Unclaimed ship: sail pre-baked white, only the pennant takes the tint. */
+export const SHIP_UNCLAIMED_ART: TintArt = { href: '/art/pieces/ship_unclaimed.png', maskHref: '/art/pieces/ship_flag_mask.png' };
 export const SETTLEMENT_ART: TintArt = { href: '/art/settlement.png', maskHref: '/art/settlement_mask.png' };
 /** One straight cobblestone road segment; the band fills the whole image. */
 export const ROAD_ART: TintArt = { href: '/art/road.png', maskHref: '/art/road_mask.png' };

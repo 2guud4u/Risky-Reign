@@ -1,6 +1,7 @@
 import {
   Board,
   HexId,
+  PixelCoord,
   PublicGameRoom,
   SoldierObj,
   TurnState,
@@ -11,6 +12,7 @@ import {
   canMoveSoldierTo,
   canPlaceRobberOn,
   moveCrossesWall,
+  planShipSail,
 } from 'common';
 
 /**
@@ -172,4 +174,29 @@ export function knightSpawnTargets(board: Board, playerName: string): VertexId[]
   return Object.keys(board.vertices).filter(
     (vertexId) => canKnightSpawnAt(board, playerName, vertexId).allowed
   );
+}
+
+/**
+ * The sail destination the cursor snaps to while a ship is in pick mode: the
+ * closest *legal* destination (within the ship's wind) to the pointer, or
+ * null when the pointer is nowhere near one. Illegal spots never snap — the
+ * board shows no red, a click outside the snap simply does nothing.
+ */
+export function sailSnapTarget(
+  room: PublicGameRoom | null,
+  playerName: string | undefined,
+  shipId: string | null,
+  pointer: PixelCoord | null,
+  maxDist: number
+): { vertexId: VertexId; path: VertexId[] } | null {
+  if (!room || !playerName || !shipId || !pointer) return null;
+  const { paths } = planShipSail(room, playerName, shipId);
+  let best: { vertexId: VertexId; path: VertexId[]; d: number } | null = null;
+  for (const [vertexId, path] of paths) {
+    const p = room.board?.vertices[vertexId]?.position;
+    if (!p) continue;
+    const d = Math.hypot(p.x - pointer.x, p.y - pointer.y);
+    if (d <= maxDist && (!best || d < best.d)) best = { vertexId, path, d };
+  }
+  return best ? { vertexId: best.vertexId, path: best.path } : null;
 }
