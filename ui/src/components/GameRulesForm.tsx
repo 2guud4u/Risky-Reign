@@ -11,13 +11,13 @@ import {
 import { useSocket } from '../contexts/SocketContext';
 import GameIcon from './ui/GameIcon';
 import Button from './ui/Button';
+import { fieldClass, labelClass } from './ui/field';
 
-const inputClass =
-  'w-full px-3 py-2 border border-ink-faint/40 rounded-md text-[15px] bg-canvas-raised text-ink placeholder:text-ink-faint focus:border-gold focus:outline-none disabled:opacity-60';
+const inputClass = `w-full ${fieldClass()}`;
 
 /** Segmented option button (turn-structure presets, setup-cities counts). */
 const segClass = (active: boolean) =>
-  `flex-1 py-1.5 px-1 rounded-md text-[13px] font-semibold border cursor-pointer transition-colors disabled:opacity-60 ${
+  `flex-1 py-1.5 px-1 rounded-md text-sm font-semibold border cursor-pointer transition-colors disabled:opacity-60 ${
     active ? 'border-gold bg-gold-pale text-ink' : 'border-ink-faint/40 bg-canvas-raised text-ink-soft hover:bg-canvas-sunken'
   }`;
 
@@ -41,7 +41,7 @@ const GameRulesForm: React.FC<{ room: PublicGameRoom; disabled: boolean }> = ({ 
   const mode = room.turnMode;
 
   const panel = 'bg-canvas-raised rounded-xl shadow-card p-5';
-  const heading = 'block text-[15px] font-bold mb-3 text-ink';
+  const heading = 'block text-base font-bold mb-3 text-ink';
 
   const scopeSelect = (
     key: 'build' | 'action',
@@ -49,7 +49,7 @@ const GameRulesForm: React.FC<{ room: PublicGameRoom; disabled: boolean }> = ({ 
     hint: string,
   ) => (
     <div>
-      <label className="block text-[13px] font-semibold mb-1.5 text-ink">{label}</label>
+      <label className={`${labelClass} text-ink`}>{label}</label>
       <select
         value={mode[key]}
         disabled={disabled}
@@ -61,7 +61,7 @@ const GameRulesForm: React.FC<{ room: PublicGameRoom; disabled: boolean }> = ({ 
         <option value="around">Around the table</option>
         <option value="single">Single (one turn)</option>
       </select>
-      <p className="mt-1 text-[11px] text-ink-faint">{hint}</p>
+      <p className="mt-1 text-xs text-ink-faint">{hint}</p>
     </div>
   );
   const presetBtn = (label: string, preset: TurnMode, active: boolean) => (
@@ -123,7 +123,7 @@ const GameRulesForm: React.FC<{ room: PublicGameRoom; disabled: boolean }> = ({ 
         {scopeSelect('build', 'Build phase', 'around = every player builds; single = only the dice roller')}
         {/* The second roll only exists after an around-the-table Build. */}
         {mode.build === 'around' && (
-          <label className="flex items-start gap-2 text-[13px] cursor-pointer text-ink">
+          <label className="flex items-start gap-2 text-sm cursor-pointer text-ink">
             <input
               type="checkbox"
               checked={mode.secondRoll}
@@ -133,7 +133,7 @@ const GameRulesForm: React.FC<{ room: PublicGameRoom; disabled: boolean }> = ({ 
             />
             <span>
               <span className="font-semibold text-ink">Second roll</span>
-              <span className="block text-[11px] text-ink-faint">
+              <span className="block text-xs text-ink-faint">
                 After everyone builds, the same player rolls again before the Action phase.
               </span>
             </span>
@@ -159,7 +159,7 @@ const GameRulesForm: React.FC<{ room: PublicGameRoom; disabled: boolean }> = ({ 
             </Button>
           ))}
         </div>
-        <p className="mt-1 text-[11px] text-ink-faint">
+        <p className="mt-1 text-xs text-ink-faint">
           How many setup placements each player may make a city instead of a settlement.
         </p>
       </div>
@@ -171,7 +171,7 @@ const GameRulesForm: React.FC<{ room: PublicGameRoom; disabled: boolean }> = ({ 
           const on = room.turnTimerMs > 0;
           return (
             <>
-              <label className="flex items-center gap-2 text-[15px] font-bold cursor-pointer text-ink">
+              <label className="flex items-center gap-2 text-base font-bold cursor-pointer text-ink">
                 <input
                   type="checkbox"
                   checked={on}
@@ -201,12 +201,12 @@ const GameRulesForm: React.FC<{ room: PublicGameRoom; disabled: boolean }> = ({ 
                         setTurnTimer(s * 1000);
                       }
                     }}
-                    className="w-24 px-2 py-1.5 border border-ink-faint/40 rounded-md text-[13px] bg-canvas-raised text-ink disabled:opacity-60 focus:border-gold focus:outline-none"
+                    className="w-24 px-2 py-1.5 border border-ink-faint/40 rounded-md text-sm bg-canvas-raised text-ink disabled:opacity-60 focus:border-gold focus:outline-none"
                   />
-                  <span className="text-[13px] text-ink-soft">seconds per phase</span>
+                  <span className="text-sm text-ink-soft">seconds per phase</span>
                 </div>
               )}
-              <p className="mt-1 text-[11px] text-ink-faint">
+              <p className="mt-1 text-xs text-ink-faint">
                 Build and Action phases auto-end when the clock runs out. Pauses during fights.
               </p>
             </>
@@ -226,7 +226,7 @@ const GameRulesForm: React.FC<{ room: PublicGameRoom; disabled: boolean }> = ({ 
             { key: 'ships' as const, on: room.shipsEnabled, label: 'Ships', hint: 'Build ships on the coast, sail troops, and settle new shores.' },
           ]
         ).map(({ key, on, label, hint }) => (
-          <label key={key} className="flex items-start gap-2 text-[13px] cursor-pointer text-ink py-1">
+          <label key={key} className="flex items-start gap-2 text-sm cursor-pointer text-ink py-1">
             <input
               type="checkbox"
               checked={on}
@@ -236,13 +236,13 @@ const GameRulesForm: React.FC<{ room: PublicGameRoom; disabled: boolean }> = ({ 
             />
             <span>
               <span className="font-semibold text-ink">{label}</span>
-              <span className="block text-[11px] text-ink-faint">{hint}</span>
+              <span className="block text-xs text-ink-faint">{hint}</span>
             </span>
           </label>
         ))}
       </div>
       {disabled && (
-        <p className="md:col-span-2 text-[12px] text-ink-faint flex items-center gap-1.5">
+        <p className="md:col-span-2 text-xs text-ink-faint flex items-center gap-1.5">
           <GameIcon name="lock" size={12} /> The host locked game customization — view only.
         </p>
       )}

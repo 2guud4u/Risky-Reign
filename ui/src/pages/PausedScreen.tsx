@@ -7,9 +7,10 @@ import { PASSWORD_MAX } from 'common';
 import Button from '../components/ui/Button';
 import GameIcon from '../components/ui/GameIcon';
 import SeatButton from '../components/ui/SeatButton';
+import { fieldClass } from '../components/ui/field';
+import { Play } from 'lucide-react';
 
-const inputClass =
-  'w-full px-3 py-2 rounded-md border-2 border-[rgba(30,16,5,0.55)] bg-[rgba(250,246,239,0.92)] text-ink text-[15px] placeholder:text-ink-faint focus:border-gold focus:outline-none';
+const inputClass = `w-full ${fieldClass({ surface: 'paper' })}`;
 
 interface PausedScreenProps {
   info: PausedGameInfo;
@@ -77,16 +78,16 @@ const PausedScreen: React.FC<PausedScreenProps> = ({ info, onBack }) => {
       <div className="parchment-card p-5 pt-6 w-full max-w-[420px] flex flex-col gap-4">
         <div>
           <h1 className="text-2xl font-bold text-center m-0">
-            {info.status === 'paused' ? '⏸️ Game paused' : '▶️ Rejoining game'}
+            {info.status === 'paused' ? 'Game paused' : 'Rejoining game'}
           </h1>
-          <p className="text-ink-soft text-center text-sm mt-1 mb-0">
+          <p className="text-paper-soft text-center text-md mt-1 mb-0">
             Room {info.roomId} · {expiryText}
           </p>
         </div>
 
         {info.status === 'paused' ? (
           <>
-            <p className="text-ink-soft text-sm m-0">
+            <p className="text-paper-soft text-md m-0">
               This game was saved for later. The host can reopen it — everyone else keeps this
               link and comes back once the lobby is open.
             </p>
@@ -96,6 +97,7 @@ const PausedScreen: React.FC<PausedScreenProps> = ({ info, onBack }) => {
                 value={hostPassword}
                 onChange={(e) => setHostPassword(e.target.value)}
                 placeholder="Host password"
+                aria-label="Host password"
                 maxLength={PASSWORD_MAX}
                 className={inputClass}
               />
@@ -113,7 +115,7 @@ const PausedScreen: React.FC<PausedScreenProps> = ({ info, onBack }) => {
           <>
             {info.players.length > 0 && (
               <div className="flex flex-col gap-2">
-                <p className="text-ink-soft text-sm m-0">Pick your player to get back in:</p>
+                <p className="text-paper-soft text-md m-0">Pick your player to get back in:</p>
                 {info.players.map((p) => (
                   <SeatButton
                     key={p.name}
@@ -135,6 +137,7 @@ const PausedScreen: React.FC<PausedScreenProps> = ({ info, onBack }) => {
                     value={lobbyPassword}
                     onChange={(e) => setLobbyPassword(e.target.value)}
                     placeholder="Lobby password"
+                    aria-label="Lobby password"
                     maxLength={PASSWORD_MAX}
                     className={inputClass}
                   />
@@ -150,7 +153,7 @@ const PausedScreen: React.FC<PausedScreenProps> = ({ info, onBack }) => {
               </div>
             ) : (
               hadSeat && (
-                <p className="text-ink-soft text-[13px] m-0 text-center">
+                <p className="text-paper-soft text-sm m-0 text-center">
                   Your saved seat re-joins automatically when it's free — or pick it above.
                 </p>
               )
@@ -159,12 +162,13 @@ const PausedScreen: React.FC<PausedScreenProps> = ({ info, onBack }) => {
                 else just waits for that broadcast. */}
             {isHostSeat && (
               <Button
-                variant="primary"
+                variant="success"
                 onClick={() => startGame(info.roomId)}
                 disabled={!everyoneBack}
-                className="w-full !bg-moss hover:!bg-moss-soft"
+                icon={everyoneBack ? <Play size={15} /> : undefined}
+                className="w-full"
               >
-                {everyoneBack ? '▶️ Continue game' : 'Waiting for everyone to rejoin…'}
+                {everyoneBack ? 'Continue game' : 'Waiting for everyone to rejoin…'}
               </Button>
             )}
             {/* The host (seat 0) can cancel the lobby back to paused. The
@@ -181,7 +185,7 @@ const PausedScreen: React.FC<PausedScreenProps> = ({ info, onBack }) => {
           </>
         )}
 
-        {error && <p className="text-[13px] text-[#a04a2a] m-0 text-center">{error}</p>}
+        {error && <p className="text-sm text-clay-deep m-0 text-center">{error}</p>}
         <Button
           variant="ghost"
           size="sm"

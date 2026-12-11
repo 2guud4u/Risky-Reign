@@ -30,7 +30,7 @@ const StealPrompt: React.FC<{ victims: string[] | null }> = ({ victims }) => {
 
   return (
     <Modal open={open} aria-label="Choose a card to steal" title="Choose a card to steal" width="max-w-[480px]">
-      <p className="text-sm text-ink-soft mb-3">
+      <p className="text-md text-ink-soft mb-3">
         You rolled a 7. Pick a face-down card from one of these players.
       </p>
 
@@ -72,7 +72,7 @@ const StealPrompt: React.FC<{ victims: string[] | null }> = ({ victims }) => {
           </div>
         </div>
       ) : (
-        <p className="text-sm text-ink-faint">Select a player to see their cards.</p>
+        <p className="text-md text-ink-faint">Select a player to see their cards.</p>
       )}
     </Modal>
   );

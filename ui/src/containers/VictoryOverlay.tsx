@@ -20,15 +20,11 @@ const VictoryOverlay: React.FC = () => {
   if (viewingMap) {
     return (
       <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-2.5 rounded-xl shadow-pop bg-canvas-raised border border-ink-faint/40">
-        <span className="text-[15px] font-bold"><GameIcon name="trophy" size={15} className="inline -mt-0.5" /> {gameRoom.winner} wins!</span>
+        <span className="text-base font-bold"><GameIcon name="trophy" size={15} className="inline -mt-0.5" /> {gameRoom.winner} wins!</span>
         <Button size="sm" onClick={() => setViewingMap(false)}>
           Show results
         </Button>
-        <Button
-          size="sm"
-          onClick={() => resetGame()}
-          className="!bg-sky !text-white"
-        >
+        <Button variant="confirm" size="sm" onClick={() => resetGame()}>
           Play Again
         </Button>
       </div>
@@ -68,11 +64,7 @@ const VictoryOverlay: React.FC = () => {
           >
             View map
           </Button>
-          <Button
-            variant="unstyled"
-            onClick={() => resetGame()}
-            className="flex-1 py-2.5 px-4 border-0 rounded-md text-[15px] font-semibold text-white bg-sky transition-all active:scale-95 motion-reduce:active:scale-100"
-          >
+          <Button variant="confirm" size="lg" onClick={() => resetGame()} className="flex-1">
             Play Again
           </Button>
         </div>

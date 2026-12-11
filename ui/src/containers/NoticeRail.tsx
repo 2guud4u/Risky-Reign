@@ -14,7 +14,7 @@ const TRADE_TOAST_MS = 6000;
 
 /** Neutral (waiting-on-someone-else) vs amber (you must act) notice chrome. */
 const noticeClass = (mine: boolean): string =>
-  `px-4 py-2 text-sm rounded-md border shadow-lg ${
+  `px-4 py-2 text-md rounded-md border shadow-pop ${
     mine
       ? 'border-gold bg-gold-pale text-gold-deep'
       : 'border-ink-faint/40 bg-canvas-sunken text-ink-soft'
@@ -74,7 +74,7 @@ const NoticeRail: React.FC<{ notices: PendingPresentation['notices'] }> = ({ not
             <motion.div
               key={`${m.at}-${i}`}
               role="status"
-              className="px-4 py-2 text-sm rounded-md border border-moss-soft bg-moss-pale text-moss shadow-lg"
+              className="px-4 py-2 text-md rounded-md border border-moss-soft bg-moss-pale text-moss shadow-pop"
               initial={reduce ? { opacity: 0 } : { opacity: 0, y: -16, scale: 0.95 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.96 }}
@@ -102,7 +102,6 @@ const NoticeRail: React.FC<{ notices: PendingPresentation['notices'] }> = ({ not
                 <Button
                   size="sm"
                   onClick={() => chooseKnightEffect('cancel')}
-                  className="!px-2 !py-0.5 !border !border-gold !bg-canvas-raised !text-gold-deep hover:!bg-gold-pale"
                 >
                   Cancel
                 </Button>

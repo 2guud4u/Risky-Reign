@@ -33,3 +33,7 @@ export const SELECT_FOCUS_ZOOM = DETAIL_ZOOM_IN * 1.15;
 export const FOCUS_DURATION_MS = 350;
 /** Margin (board units) around the sail pick-mode zoom-to-fit box. */
 export const SAIL_FIT_PADDING = 40;
+
+/** How close (board units) the pointer must be for a sail pick to snap to a
+ *  legal destination — the snap radius around each reachable vertex. */
+export const SAIL_SNAP_RADIUS = 40;

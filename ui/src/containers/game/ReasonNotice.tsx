@@ -7,7 +7,7 @@ export const ReasonNotice: React.FC<{ reason: string; onDismiss: () => void }> =
   reason,
   onDismiss,
 }) => (
-  <div className="flex items-start gap-1.5 text-[12px] text-clay bg-clay-pale border border-clay-soft rounded-md px-2 py-1.5">
+  <div className="flex items-start gap-1.5 text-xs text-clay bg-clay-pale border border-clay-soft rounded-md px-2 py-1.5">
     <span className="flex-1">{reason}</span>
     <Button
       variant="unstyled"

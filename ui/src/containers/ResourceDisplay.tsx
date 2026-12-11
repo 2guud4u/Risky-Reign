@@ -55,7 +55,7 @@ const ResourceCard: React.FC<{
       <span className="text-ink leading-none">
         <GameIcon name={RESOURCE_ICONS[resource]} size={24} />
       </span>
-      <span className="mt-1 px-1.5 py-px rounded-md bg-ink text-white text-[11px] font-extrabold leading-tight">
+      <span className="mt-1 px-1.5 py-px rounded-md bg-ink text-white text-xs font-extrabold leading-tight">
         {count}
       </span>
     </motion.div>
@@ -142,7 +142,7 @@ const ResourceDisplay: React.FC = () => {
         {/* Dev cards: tap a playable card to reveal its Play chip. */}
         <div className="flex items-end gap-1.5">
           {me.developmentCards.length === 0 && (
-            <div className="w-[48px] h-[68px] flex items-center justify-center rounded-lg border-2 border-dashed border-white/40 text-[11px] text-white/70 text-center px-1">
+            <div className="w-[48px] h-[68px] flex items-center justify-center rounded-lg border-2 border-dashed border-white/40 text-xs text-white/70 text-center px-1">
               No dev cards
             </div>
           )}
@@ -170,12 +170,12 @@ const ResourceDisplay: React.FC = () => {
                 } ${lockedThisTurn ? 'opacity-50' : 'hover:-translate-y-1.5'} bg-gold-pale border-gold-soft`}
               >
                 {selected && playable && (
-                  <span className="absolute -top-5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-gold-deep text-white text-[10px] font-extrabold whitespace-nowrap pointer-events-none">
+                  <span className="absolute -top-5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-gold-deep text-white text-2xs font-extrabold whitespace-nowrap pointer-events-none">
                     Play
                   </span>
                 )}
                 <GameIcon name={DEV_CARD_ICONS[card]} size={22} />
-                <span className="mt-0.5 text-[8px] font-bold text-gold-deep">{meta.label}</span>
+                <span className="mt-0.5 text-2xs font-bold text-gold-deep">{meta.label}</span>
               </Button>
             );
           })}
@@ -193,7 +193,7 @@ const ResourceDisplay: React.FC = () => {
             aria-expanded={buyOpen}
             aria-label={buyOpen && buyCheck.allowed ? 'Confirm: Buy development card' : 'Buy development card'}
             title={buyOpen ? (buyCheck.allowed ? `Buy for ${priceLabel(DevelopmentCardPrice)} — tap again` : buyCheck.reason ?? "Can't buy") : `Buy a development card (${priceLabel(DevelopmentCardPrice)})`}
-            className={`flex flex-col items-center justify-center gap-0.5 rounded-lg border-2 text-[11px] font-bold transition-all ${
+            className={`flex flex-col items-center justify-center gap-0.5 rounded-lg border-2 text-xs font-bold transition-all ${
               buyOpen ? 'w-auto px-2 h-[68px]' : 'w-12 h-[68px]'
             } ${
               buyOpen
@@ -207,10 +207,10 @@ const ResourceDisplay: React.FC = () => {
               buyCheck.allowed ? (
                 <>
                   <span><PriceText price={DevelopmentCardPrice} size={12} /></span>
-                  <span className="text-[9px] opacity-90">tap to buy</span>
+                  <span className="text-2xs opacity-90">tap to buy</span>
                 </>
               ) : (
-                <span className="text-[10px] leading-tight text-center px-1 max-w-[140px]">
+                <span className="text-2xs leading-tight text-center px-1 max-w-[140px]">
                   {buyCheck.reason ?? "Can't buy"}
                 </span>
               )
@@ -226,7 +226,7 @@ const ResourceDisplay: React.FC = () => {
         {/* Free roads from a played Road Building card — pinned above the tray's right edge. */}
         {me.freeRoadsLeft > 0 && (
           <div
-            className="absolute bottom-full right-3 mb-1.5 px-2 py-0.5 rounded-md bg-canvas-raised text-[11px] font-extrabold text-moss shadow-card"
+            className="absolute bottom-full right-3 mb-1.5 px-2 py-0.5 rounded-md bg-canvas-raised text-xs font-extrabold text-moss shadow-card"
             title="Free roads from Road Building card"
           >
             <GameIcon name="road" size={12} className="inline -mt-0.5" /> {me.freeRoadsLeft} free road{me.freeRoadsLeft > 1 ? 's' : ''}

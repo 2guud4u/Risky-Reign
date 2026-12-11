@@ -7,40 +7,27 @@ import BoardView from './BoardView';
 import GameIcon from '../components/ui/GameIcon';
 import { readSavedSession, saveSession, clearSavedSession } from '../utils/session';
 import Button from '../components/ui/Button';
+import GearMenu from '../components/ui/GearMenu';
 import ParchmentScroll from '../components/ui/ParchmentScroll';
-import { Settings, Link2, Check, LogOut, ArrowLeft } from 'lucide-react';
+import { fieldClass, labelClass } from '../components/ui/field';
+import { Link2, Check, LogOut, ArrowLeft } from 'lucide-react';
 
-const inputClass =
-  'w-full px-3 py-2 border border-[rgba(30,16,5,0.55)] rounded-md text-[15px] bg-[rgba(250,246,239,0.92)] text-ink placeholder:text-ink-faint focus:border-gold focus:outline-none disabled:opacity-60';
+const inputClass = `w-full ${fieldClass({ surface: 'paper' })}`;
 
-/** Bottom-left menu (gear) shared by the waiting room: leave the lobby. */
+/** Bottom-left ⚙️ menu of the waiting room — the same corner, disc and
+ *  popover as the in-game menu. */
 const LobbyMenu: React.FC<{
   open: boolean;
-  onToggle: () => void;
+  onOpenChange: (open: boolean) => void;
   onLeave: () => void;
   roomId: string;
-}> = ({ open, onToggle, onLeave, roomId }) => (
-  <div className="fixed bottom-3 left-3 z-50">
-    {open && (
-      <div className="absolute bottom-full left-0 mb-2 w-44 rounded-xl border border-ink-faint/40 stone-card p-2 text-ink">
-        <Button
-          variant="ghost"
-          onClick={onLeave}
-          className="w-full !justify-start"
-        >
-          <LogOut size={15} /> Leave lobby
-        </Button>
-      </div>
-    )}
-    <Button
-      variant="icon"
-      onClick={onToggle}
-      aria-label="Lobby menu"
-      title="Lobby menu"
-    >
-      <Settings size={18} />
-    </Button>
-    <span className="sr-only">{roomId}</span>
+}> = ({ open, onOpenChange, onLeave, roomId }) => (
+  <div className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] z-50">
+    <GearMenu label="Lobby menu" open={open} onOpenChange={onOpenChange} title={`Room ${roomId}`}>
+      <Button variant="menuDanger" icon={<LogOut size={15} />} onClick={onLeave}>
+        Leave lobby
+      </Button>
+    </GearMenu>
   </div>
 );
 
@@ -122,18 +109,11 @@ const WaitingRoom: React.FC<{ error: string | null; onCustomizeGame?: () => void
   if (!currentPlayer.name.trim()) {
     return (
       <div className="flex items-start lg:items-center justify-center min-h-dvh w-full p-4 pt-24">
-        <div className="parchment-card p-6 pt-7 w-full max-w-[420px]">
-          <Button
-            variant="unstyled"
-            onClick={leaveLobby}
-            className="absolute top-3 left-3 text-ink-faint hover:text-ink transition-colors"
-            aria-label="Back to lobby"
-            title="Back to lobby"
-          >
-            <ArrowLeft size={14} />
-          </Button>
-          <h1 className="text-2xl font-bold text-center mb-2">Risky Reign</h1>
-          <p className="text-ink-soft text-center mb-4">Room {gameRoom.id}</p>
+        <div className="parchment-card p-6 pt-7 w-full max-w-[420px] flex flex-col gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-center m-0">Risky Reign</h1>
+            <p className="text-paper-soft text-center mt-1 mb-0">Room {gameRoom.id}</p>
+          </div>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -142,8 +122,9 @@ const WaitingRoom: React.FC<{ error: string | null; onCustomizeGame?: () => void
             className="flex flex-col gap-4"
           >
             <div>
-              <label className="block text-[13px] font-semibold mb-1.5">Your Name</label>
+              <label htmlFor="player-name" className={labelClass}>Your Name</label>
               <input
+                id="player-name"
                 type="text"
                 value={nameInput}
                 onChange={(e) => setNameInput(e.target.value)}
@@ -156,13 +137,11 @@ const WaitingRoom: React.FC<{ error: string | null; onCustomizeGame?: () => void
               Confirm
             </Button>
           </form>
+          <Button variant="ghost" size="sm" icon={<ArrowLeft size={13} />} onClick={leaveLobby}>
+            Back to lobby
+          </Button>
         </div>
-        <LobbyMenu
-          open={menuOpen}
-          onToggle={() => setMenuOpen((o) => !o)}
-          onLeave={leaveLobby}
-          roomId={gameRoom.id}
-        />
+        <LobbyMenu open={menuOpen} onOpenChange={setMenuOpen} onLeave={leaveLobby} roomId={gameRoom.id} />
       </div>
     );
   }
@@ -175,25 +154,25 @@ const WaitingRoom: React.FC<{ error: string | null; onCustomizeGame?: () => void
         <div className="hidden lg:block" />
         <ParchmentScroll cord className="w-full max-w-[520px] min-w-0 justify-self-center">
           <h1 className="text-2xl font-bold text-center mb-3">Waiting for Players</h1>
-          <p className="text-ink-soft text-center mb-2">
+          <p className="text-paper-soft text-center mb-2">
             Current Room ID: <strong>{gameRoom.id}</strong>
             <Button
               variant="unstyled"
               onClick={copyJoinLink}
               title="Copy join link"
               aria-label="Copy join link"
-              className="ml-0.5 -my-2 align-middle min-w-[40px] min-h-[44px] text-[13px] text-[#6b5638] hover:text-[#3a2c1a]"
+              className="ml-0.5 -my-2 align-middle min-w-[40px] min-h-[44px] text-sm text-paper-soft hover:text-paper-ink"
             >
               {linkCopied ? <Check size={14} /> : <Link2 size={14} />}
             </Button>
-            {linkCopied && <span className="text-[11px] text-[#4a7a2a] font-semibold"> link copied</span>}
+            {linkCopied && <span className="text-xs text-moss-deep font-semibold"> link copied</span>}
           </p>
-          <p className="text-ink-soft text-center mb-4">
+          <p className="text-paper-soft text-center mb-4">
             Players: {gameRoom.players.map((p) => p.name).join(', ')}
           </p>
 
           <div className="mb-4">
-            <label className="block text-[13px] font-semibold mb-1.5">Your Color</label>
+            <span className={labelClass}>Your Color</span>
             <ColorPicker
               value={currentPlayer.color}
               others={gameRoom.players
@@ -202,7 +181,7 @@ const WaitingRoom: React.FC<{ error: string | null; onCustomizeGame?: () => void
               onChange={(color) => onUpdatePlayerColor(color)}
             />
           </div>
-          {error && <p className="text-[#a04a2a] text-center mb-2 text-sm">{error}</p>}
+          {error && <p className="text-clay-deep text-center mb-2 text-md">{error}</p>}
           {canStart && (
             <Button variant="primary" onClick={() => onStartGame()} className="mb-2 w-full">
               Start Game
@@ -235,7 +214,7 @@ const WaitingRoom: React.FC<{ error: string | null; onCustomizeGame?: () => void
             if (gameRoom.turnTimerMs > 0) lines.push(`${Math.round(gameRoom.turnTimerMs / 1000)}s turn timer`);
             return (
               <>
-                <ul className="text-ink-soft m-0 p-0 list-none text-[13px] text-center space-y-1">
+                <ul className="text-paper-soft m-0 p-0 list-none text-sm text-center space-y-1">
                   {lines.map((line) => (
                     <li key={line}>{line}</li>
                   ))}
@@ -253,15 +232,17 @@ const WaitingRoom: React.FC<{ error: string | null; onCustomizeGame?: () => void
               and Quick Play skips the room; empty ⇒ open to Quick Play. Host
               only — it is room access control, not a game rule, so it stays
               here and ignores the customization lock. */}
-          <div className="mt-4 border-t border-[#b89c63] pt-3">
-            <label className="block text-[13px] font-semibold mb-1.5">
+          <div className="mt-4 border-t border-paper-rule pt-3">
+            <label htmlFor="room-password" className={labelClass}>
               Room Password {gameRoom.hasPassword ? <GameIcon name="lock" size={12} className="inline -mt-0.5" /> : ''}
             </label>
             {(() => {
               const isHost = gameRoom.players[0]?.id === currentPlayer.id;
+              const next = roomPassword.trim();
               return (
                 <>
                   <input
+                    id="room-password"
                     type="password"
                     value={roomPassword}
                     onChange={(e) => setRoomPassword(e.target.value)}
@@ -270,18 +251,18 @@ const WaitingRoom: React.FC<{ error: string | null; onCustomizeGame?: () => void
                     className={inputClass}
                   />
                   {isHost && (
-                    <div className="mt-2 flex gap-1.5">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="flex-1"
-                        onClick={() => onSetRoomPassword(roomPassword.trim())}
-                      >
-                        {roomPassword.trim() ? 'Set password' : 'Clear password'}
-                      </Button>
-                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="mt-2 w-full"
+                      // Clearing an already-open room is a no-op.
+                      disabled={!next && !gameRoom.hasPassword}
+                      onClick={() => onSetRoomPassword(next)}
+                    >
+                      {next ? 'Set password' : 'Clear password'}
+                    </Button>
                   )}
-                  <p className="mt-1 text-[11px] text-ink-soft">
+                  <p className="mt-1 mb-0 text-xs text-paper-soft">
                     {gameRoom.hasPassword
                       ? 'Private: friends join with code + password; Quick Play skips this room.'
                       : 'Open: anyone can join by code, and Quick Play may drop strangers in.'}
@@ -292,12 +273,7 @@ const WaitingRoom: React.FC<{ error: string | null; onCustomizeGame?: () => void
           </div>
         </div>
       </div>
-      <LobbyMenu
-        open={menuOpen}
-        onToggle={() => setMenuOpen((o) => !o)}
-        onLeave={leaveLobby}
-        roomId={gameRoom.id}
-      />
+      <LobbyMenu open={menuOpen} onOpenChange={setMenuOpen} onLeave={leaveLobby} roomId={gameRoom.id} />
     </div>
   );
 };

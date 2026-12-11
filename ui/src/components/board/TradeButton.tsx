@@ -104,7 +104,7 @@ const TradeButton: React.FC = () => {
         {canTrade && (
           // Tag beside the button so the cue reads at a glance.
           <span
-            className="absolute left-full ml-2 px-2 py-0.5 rounded-full bg-phase-build text-white text-[12px] font-bold whitespace-nowrap shadow pointer-events-none"
+            className="absolute left-full ml-2 px-2 py-0.5 rounded-full bg-phase-build text-white text-xs font-bold whitespace-nowrap shadow-card pointer-events-none"
             aria-hidden="true"
           >
             Trade
@@ -112,13 +112,13 @@ const TradeButton: React.FC = () => {
         )}
         {waiting > 0 && (
           // Red notification dot with the count; a white ring separates it from the map.
-          <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-alert ring-2 ring-white text-white text-[11px] font-bold flex items-center justify-center">
+          <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-alert ring-2 ring-white text-white text-xs font-bold flex items-center justify-center">
             {waiting}
           </span>
         )}
       </MapIconButton>
 
-      <Modal open={open} onClose={() => setOpen(false)} title={<><GameIcon name="trade" size={17} className="inline -mt-0.5" /> Trade</>} aria-label="Trade" width="max-w-[480px]">
+      <Modal portal open={open} onClose={() => setOpen(false)} title={<><GameIcon name="trade" size={17} className="inline -mt-0.5" /> Trade</>} aria-label="Trade" width="max-w-[480px]">
         {/* Keyed by the port so a new port click re-presets the form. */}
         <TradeTab key={port ?? 'none'} port={port} />
       </Modal>

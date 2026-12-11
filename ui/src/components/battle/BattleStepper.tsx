@@ -28,7 +28,7 @@ const stepIndex = (phase: BattlePhase): number => {
 export const BattleStepper: React.FC<{ phase: BattlePhase; round: number }> = ({ phase, round }) => {
   const current = stepIndex(phase);
   return (
-    <ol className="flex items-center gap-1 m-0 p-0 list-none text-[12px]">
+    <ol className="flex items-center gap-1 m-0 p-0 list-none text-xs">
       {STEPS.map((s, i) => {
         const state = i < current ? 'done' : i === current ? 'now' : 'next';
         return (

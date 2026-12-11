@@ -5,9 +5,9 @@ import { generateRoomCode } from 'common';
 import Button from '../components/ui/Button';
 import GameIcon from '../components/ui/GameIcon';
 import ParchmentScroll from '../components/ui/ParchmentScroll';
+import { fieldClass, labelClass } from '../components/ui/field';
 
-const inputClass =
-  'w-full px-3 py-2 border border-[rgba(30,16,5,0.55)] rounded-md text-sm bg-[rgba(250,246,239,0.92)] text-ink placeholder:text-ink-faint focus:border-gold focus:outline-none';
+const inputClass = `w-full ${fieldClass({ surface: 'paper' })}`;
 
 interface LobbyProps {
   error: string | null;
@@ -64,7 +64,7 @@ const LobbyPage: React.FC<LobbyProps> = ({ error }) => {
   return (
     <div className="flex h-dvh w-full flex-col items-center overflow-y-auto p-4 pt-24">
       <ParchmentScroll className="my-auto w-full max-w-[480px] shrink-0">
-        <h1 className="text-[28px] font-bold text-center mb-6">Risky Reign</h1>
+        <h1 className="text-3xl font-bold text-center mb-6">Risky Reign</h1>
 
         {/* Create a brand-new game: generates a fresh room code. */}
         <Button
@@ -90,10 +90,11 @@ const LobbyPage: React.FC<LobbyProps> = ({ error }) => {
         </Button>
 
         {showJoin && (
-          <form onSubmit={handleJoinRoom} className="flex flex-col gap-4 mb-3 p-4 border border-[rgba(30,16,5,0.25)] rounded-md">
+          <form onSubmit={handleJoinRoom} className="flex flex-col gap-4 mb-3 p-4 border border-paper-line/25 rounded-md">
             <div>
-              <label className="block text-[13px] font-semibold mb-1.5">Room ID</label>
+              <label htmlFor="join-room-id" className={labelClass}>Room ID</label>
               <input
+                id="join-room-id"
                 type="text"
                 value={roomId}
                 onChange={(e) => {
@@ -106,17 +107,18 @@ const LobbyPage: React.FC<LobbyProps> = ({ error }) => {
                 required
                 className={inputClass}
               />
-              <p className="text-ink-soft text-xs mt-1">
+              <p className="text-paper-soft text-xs mt-1 mb-0">
                 Enter the code a friend shared to join their game
               </p>
             </div>
 
             {needsPassword && (
               <div>
-                <label className="block text-[13px] font-semibold mb-1.5">
+                <label htmlFor="join-password" className={labelClass}>
                   <GameIcon name="lock" size={12} className="inline -mt-0.5" /> Room Password
                 </label>
                 <input
+                  id="join-password"
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -149,7 +151,7 @@ const LobbyPage: React.FC<LobbyProps> = ({ error }) => {
         </Button>
 
         {error && (
-          <div className="mt-4 p-3 bg-clay/10 border border-clay/60 text-[#803824] rounded-md text-sm">
+          <div className="mt-4 p-3 bg-clay/10 border border-clay/60 text-clay-deep rounded-md text-sm">
             {error}
           </div>
         )}
@@ -158,9 +160,9 @@ const LobbyPage: React.FC<LobbyProps> = ({ error }) => {
       {/* Server-wide presence: pushed live on every connect/disconnect.
           Hidden while we haven't heard a count (offline or pre-connect). */}
       {onlineCount !== null && (
-        <div className="fixed top-4 right-4 z-10 flex items-center gap-2 px-3 py-1.5 rounded-full stone-card text-[13px] font-semibold text-ink">
+        <div className="fixed top-4 right-4 z-10 flex items-center gap-2 px-3 py-1.5 rounded-full stone-card text-sm font-semibold text-ink">
           <span className="w-2 h-2 rounded-full bg-moss" />
-          {onlineCount} players online
+          {onlineCount} {onlineCount === 1 ? 'player' : 'players'} online
         </div>
       )}
     </div>

@@ -59,8 +59,8 @@ function OptionGrid<K extends string | number>({
               }`}
             >
               {icon}
-              <span className="text-sm font-semibold text-ink">{o.title}</span>
-              {o.sub && <span className="text-[11px] text-ink-faint">{o.sub}</span>}
+              <span className="text-md font-semibold text-ink">{o.title}</span>
+              {o.sub && <span className="text-xs text-ink-faint">{o.sub}</span>}
             </button>
           );
         }
@@ -71,7 +71,7 @@ function OptionGrid<K extends string | number>({
             disabled={o.disabled}
             aria-pressed={active}
             onClick={() => onPick(o.key)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border-2 text-sm font-semibold cursor-pointer transition-all active:scale-95 motion-reduce:active:scale-100 disabled:opacity-40 disabled:cursor-not-allowed ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border-2 text-md font-semibold cursor-pointer transition-all active:scale-95 motion-reduce:active:scale-100 disabled:opacity-40 disabled:cursor-not-allowed ${
               active
                 ? 'border-sky bg-sky text-white shadow-card'
                 : 'border-ink-faint/40 bg-canvas-raised text-ink-soft hover:border-ink-soft'
@@ -80,7 +80,7 @@ function OptionGrid<K extends string | number>({
             {icon}
             {o.title}
             {o.sub && (
-              <span className={`text-[11px] font-normal ${active ? 'text-sky-pale' : 'text-ink-faint'}`}>
+              <span className={`text-xs font-normal ${active ? 'text-sky-pale' : 'text-ink-faint'}`}>
                 {o.sub}
               </span>
             )}

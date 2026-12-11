@@ -13,18 +13,25 @@ export const colors = {
   ink: { DEFAULT: '#2d2520', soft: '#5c5248', faint: '#9b9183', deep: '#222', darker: '#111' },
   white: '#ffffff',
   black: '#000000',
-  // Dark panels floating over art (verdict banner, roll badges, mini-map pills).
-  panel: { dark: '#111827', edge: '#9ca3af' },
+  // Dark panels floating over art (verdict banner, roll badges, mini-map
+  // pills). `warm` is the turn bar's wood-dark plate.
+  panel: { dark: '#111827', edge: '#9ca3af', warm: '#221c16' },
   // The animated "your turn" ring's rainbow stops.
   glow: { yellow: '#fde047', pink: '#f472b6', violet: '#a78bfa', blue: '#38bdf8', green: '#4ade80' },
   // Gold — the primary accent. Buttons, highlights, "this is yours".
   gold: { DEFAULT: '#d4a017', deep: '#b8860b', soft: '#e8c547', pale: '#fdf2d0' },
-  // Terracotta — warm secondary, used for warnings/warm states.
-  clay: { DEFAULT: '#c06b4a', soft: '#d98f72', pale: '#fbe8de' },
-  // Moss — bright green for success/go states.
-  moss: { DEFAULT: '#7bec3e', soft: '#72f62b', pale: '#eef7e3' },
+  // Terracotta — warm secondary, used for warnings/warm states. `deep` is
+  // the readable-on-paper error text.
+  clay: { DEFAULT: '#c06b4a', soft: '#d98f72', pale: '#fbe8de', deep: '#a04a2a' },
+  // Moss — bright green for success/go states. `deep` is the readable-on-
+  // paper success text.
+  moss: { DEFAULT: '#7bec3e', soft: '#72f62b', pale: '#eef7e3', deep: '#4a7a2a' },
   // Sky — warm blue for info/neutral accents.
   sky: { DEFAULT: '#4a7ea8', soft: '#6f9fc4', pale: '#e3f0f8' },
+  // Parchment — the pre-game paper (Lobby, WaitingRoom, Rejoin, Paused):
+  // brown ink on paper, `rule` for dividers, `edge` for the printed frame,
+  // `line` for field borders (use with opacity), `cord` the hanging cord.
+  paper: { ink: '#3a2c1a', soft: '#6b5638', rule: '#b89c63', edge: '#9e772d', line: '#1e1005', cord: '#d4b984' },
   // Phase accents for the turn status bar: muted so white text reads
   // on them; same hue families — action pulls red (combat).
   phase: { setup: '#4a7ea8', dice: '#c2921a', build: '#3f9924', action: '#c06b4a' },
@@ -37,6 +44,7 @@ export const colors = {
     ghost: '#999',       // dimmed/unselectable strokes
     wood: '#8B4513',     // unowned road/settlement tint
     ship: '#8b5a2b',     // unowned ship tint
+    shipEmpty: '#9b9183', // grey: no crew aboard (== ink.faint)
     hover: '#FFA500',    // interactive hover highlight
     select: '#FFD700',   // selected ring (== lit-hex gold)
     danger: '#eb1010',   // delete/attack ring

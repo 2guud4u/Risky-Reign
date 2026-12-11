@@ -42,8 +42,8 @@ const EndTurnButton: React.FC<{ variant?: 'panel' | 'snackbar' }> = ({ variant =
 
   const buttonClass =
     snack
-      ? 'px-3 py-3 md:py-1.5 text-[13px] font-bold rounded-md bg-canvas-raised text-ink cursor-pointer hover:bg-canvas-sunken'
-      : 'w-full px-4 py-2 text-sm text-center rounded-md border border-ink-faint/50 bg-sky text-white cursor-pointer';
+      ? 'px-3 py-3 md:py-1.5 text-sm font-bold rounded-md bg-canvas-raised text-ink cursor-pointer hover:bg-canvas-sunken'
+      : 'w-full px-4 py-2 text-md text-center rounded-md border border-ink-faint/50 bg-sky text-white cursor-pointer';
 
   if (isMyTurn) {
     return (

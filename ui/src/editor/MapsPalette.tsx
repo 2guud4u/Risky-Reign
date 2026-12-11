@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { MapsPaletteProps } from './types';
 import MapThumbnail from './MapThumbnail';
 import Button from '../components/ui/Button';
-import { inputClass } from './constants';
 
 const GENERATORS = [
   { kind: 'standard', label: 'Standard 19-hex' },
@@ -34,7 +33,7 @@ const MapsPalette: React.FC<MapsPaletteProps> = ({
     <div className="p-3 border border-ink-faint/50 rounded-lg bg-canvas-raised">
       <div className="flex items-center justify-between mb-2">
         <div className="flex flex-col">
-          <h3 className="text-sm font-semibold text-ink-soft">Maps</h3>
+          <h3 className="text-md font-semibold text-ink-soft">Maps</h3>
           <p className="text-xs text-ink-faint">Prebuilt boards — load one, tweak it, Save Board.</p>
         </div>
         <label className="flex items-center gap-1 text-xs text-ink-soft cursor-pointer whitespace-nowrap">
@@ -42,7 +41,7 @@ const MapsPalette: React.FC<MapsPaletteProps> = ({
             type="checkbox"
             checked={favsOnly}
             onChange={(e) => setFavsOnly(e.target.checked)}
-            className={inputClass.replace('w-full', '') + ' accent-gold'}
+            className="cursor-pointer"
           />
           ★ favorites
         </label>
@@ -54,17 +53,16 @@ const MapsPalette: React.FC<MapsPaletteProps> = ({
             <div key={kind} className="flex-1 flex items-center gap-1.5">
               <span className="text-xs text-ink-soft">Replace draft?</span>
               <Button
+                variant="confirm"
                 size="sm"
                 onClick={pendingReplacement.replace}
-                className="!bg-sky !text-white"
               >
                 Replace
               </Button>
               <Button
                 size="sm"
-                variant="unstyled"
+                variant="secondary"
                 onClick={pendingReplacement.keep}
-                className="px-2 py-1 rounded text-xs border border-ink-faint/50 text-ink-soft"
               >
                 Keep
               </Button>
@@ -96,7 +94,7 @@ const MapsPalette: React.FC<MapsPaletteProps> = ({
               </div>
               <div className="px-2 py-1.5">
                 <div className="flex items-center gap-1">
-                  <span className="text-sm font-semibold text-ink">{m.name}</span>
+                  <span className="text-md font-semibold text-ink">{m.name}</span>
                   <Button
                     variant="unstyled"
                     onClick={() => onToggleFavorite(m.id)}
@@ -114,26 +112,26 @@ const MapsPalette: React.FC<MapsPaletteProps> = ({
                   <div className="mt-1.5 flex items-center gap-1.5">
                     <span className="text-xs text-ink-soft">Replace your draft?</span>
                     <Button
+                      variant="confirm"
                       size="sm"
                       onClick={replacement.replace}
-                      className="!bg-sky !text-white"
                     >
                       Replace
                     </Button>
                     <Button
                       size="sm"
-                      variant="unstyled"
+                      variant="secondary"
                       onClick={replacement.keep}
-                      className="px-2 py-1 rounded text-xs border border-ink-faint/50 text-ink-soft"
                     >
                       Keep
                     </Button>
                   </div>
                 ) : (
                   <Button
+                    variant="confirm"
                     size="sm"
                     onClick={() => onChoose(m)}
-                    className="mt-1.5 w-full !bg-sky !text-white hover:!bg-sky-soft"
+                    className="mt-1.5 w-full"
                   >
                     Load into editor
                   </Button>

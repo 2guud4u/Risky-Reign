@@ -19,12 +19,12 @@ const toneClass = {
  * A pill: icon, label (truncates), right-side trailing content. */
 const Chip: React.FC<ChipProps> = ({ icon, trailing, tone = 'default', className = '', children, ...rest }) => (
   <div
-    className={`flex items-center gap-1.5 border rounded-full pl-1.5 pr-2.5 py-1 shadow ${toneClass[tone]} ${className}`}
+    className={`flex items-center gap-1.5 border rounded-full pl-1.5 pr-2.5 py-1 shadow-card ${toneClass[tone]} ${className}`}
     {...rest}
   >
     {icon && <span className="shrink-0 inline-flex">{icon}</span>}
-    <span className="text-[13px] font-semibold text-ink truncate min-w-0">{children}</span>
-    {trailing && <span className="ml-auto flex items-center gap-1.5 shrink-0 text-[12px]">{trailing}</span>}
+    <span className="text-sm font-semibold text-ink truncate min-w-0">{children}</span>
+    {trailing && <span className="ml-auto flex items-center gap-1.5 shrink-0 text-xs">{trailing}</span>}
   </div>
 );
 

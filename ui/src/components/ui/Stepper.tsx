@@ -19,12 +19,12 @@ interface StepperProps {
 }
 
 const sizeClass = {
-  sm: 'w-11 h-11 md:w-5 md:h-5 text-[16px] md:text-[12px]',
-  lg: 'w-11 h-11 md:w-6 md:h-6 text-[18px] md:text-[14px]',
+  sm: 'w-11 h-11 md:w-5 md:h-5 text-base md:text-xs',
+  lg: 'w-11 h-11 md:w-6 md:h-6 text-lg md:text-md',
 };
 
 const btn =
-  'flex items-center justify-center rounded-full border border-ink-faint/50 bg-canvas-raised font-bold text-ink-soft cursor-pointer transition-all hover:border-ink-soft hover:text-ink active:scale-90 motion-reduce:active:scale-100 disabled:opacity-30 disabled:cursor-not-allowed disabled:pointer-events-none';
+  'flex items-center justify-center rounded-full border border-ink-faint/50 bg-canvas-raised font-bold text-ink-soft cursor-pointer transition-[background-color,border-color,color,opacity,transform] duration-fast hover:border-ink-soft hover:text-ink active:scale-95 motion-reduce:active:scale-100 disabled:opacity-30 disabled:cursor-not-allowed disabled:pointer-events-none';
 
 /** Compact −/value/+ control. Used anywhere an amount is nudged: resource
  * counts in prompts, trade offer rows, bank-trade batch size. */
@@ -50,7 +50,7 @@ const Stepper: React.FC<StepperProps> = ({
       −
     </button>
     {children ?? (
-      <span className={`text-center font-bold text-ink ${size === 'sm' ? 'w-4 text-[13px]' : 'w-5 text-sm'}`}>
+      <span className={`text-center font-bold text-ink ${size === 'sm' ? 'w-4 text-sm' : 'w-5 text-md'}`}>
         {value}
       </span>
     )}

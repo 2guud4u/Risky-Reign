@@ -34,9 +34,9 @@ const TurnOverlay: React.FC = () => {
 
   return (
     <div className="relative z-10 shrink-0 flex flex-col items-center gap-1.5">
-      {/* On my turn, a gold gradient sweeps around the border (.turn-glow). */}
+      {/* On my turn, a gold ring marks the bar's border (.turn-glow). */}
       <div
-        className={`relative z-10 flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-[#221c16] border border-gold shadow-lg text-white ${myTurn ? 'turn-glow' : ''}`}
+        className={`relative z-10 flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-panel-warm border border-gold shadow-pop text-white ${myTurn ? 'turn-glow' : ''}`}
       >
         <div className="flex items-center gap-2">
           <span
@@ -46,7 +46,7 @@ const TurnOverlay: React.FC = () => {
           <Button
             variant="unstyled"
             onClick={() => setTimelineOpen((o) => !o)}
-            className="px-2 py-2 md:py-0.5 rounded-md text-[12px] font-bold uppercase tracking-wide hover:bg-white/10"
+            className="px-2 py-2 md:py-0.5 rounded-md text-xs font-bold uppercase tracking-wide hover:bg-white/10"
             title="Show upcoming turns"
             aria-expanded={timelineOpen}
           >
@@ -58,7 +58,7 @@ const TurnOverlay: React.FC = () => {
             <Button
               variant="unstyled"
               onClick={() => undoBuild()}
-              className="flex items-center gap-1 px-2.5 py-2 md:py-1.5 text-[13px] font-semibold rounded-md bg-white/10 hover:bg-white/20"
+              className="flex items-center gap-1 px-2.5 py-2 md:py-1.5 text-sm font-semibold rounded-md bg-white/10 hover:bg-white/20"
               title="Undo last action"
               aria-label="Undo last action"
             >
@@ -70,7 +70,7 @@ const TurnOverlay: React.FC = () => {
           ) : (
             // Spectators: whose turn it is, no controls — the owner pill
             // below carries the name.
-            <span className="text-[13px] font-semibold">Spectating</span>
+            <span className="text-sm font-semibold">Spectating</span>
           )}
         </div>
       </div>
@@ -81,7 +81,7 @@ const TurnOverlay: React.FC = () => {
           the pills would push it down / overlap it. */}
       {!timelineOpen && (!myTurn || !currentPlayer) && (
         <div className="flex items-center gap-2">
-          <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gold-pale border border-gold-soft text-[12px] font-semibold text-gold-deep">
+          <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gold-pale border border-gold-soft text-xs font-semibold text-gold-deep">
             <span className="w-2 h-2 rounded-full bg-gold" aria-hidden="true" />
             {gameRoom.turnState.player}'s turn
           </span>
@@ -106,7 +106,7 @@ const PhaseTimerPill: React.FC = () => {
   const secsLeft = endsAt ? Math.max(0, Math.ceil((endsAt - now) / 1000)) : null;
   if (secsLeft == null) return null;
   return (
-    <span className="px-2.5 py-1 rounded-full bg-canvas-sunken border border-ink-faint/40 text-[12px] font-semibold text-ink-soft">
+    <span className="px-2.5 py-1 rounded-full bg-canvas-sunken border border-ink-faint/40 text-xs font-semibold text-ink-soft">
       ⏱ {Math.floor(secsLeft / 60)}:{String(secsLeft % 60).padStart(2, '0')} left
     </span>
   );

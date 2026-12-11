@@ -52,7 +52,7 @@ const DiscardPrompt: React.FC<{ required: number | null }> = ({ required }) => {
 
   return (
     <Modal open={open} aria-label="Discard cards" title="A 7 was rolled" width="max-w-[560px]">
-      <p className="text-sm text-ink-soft mb-3">
+      <p className="text-md text-ink-soft mb-3">
         You hold {handTotal} cards — discard {need} of them.
       </p>
       {/* One tile per resource: − / count / + and "Max" (capped by the hand). */}

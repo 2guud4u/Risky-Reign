@@ -63,7 +63,7 @@ const DiceDisplay: React.FC<{ dice: PendingPresentation['dice'] }> = ({ dice }) 
       <AnimatePresence>
         {show && (
           <motion.div
-            className={`flex flex-col items-center gap-4 bg-black/75 rounded-2xl px-10 py-8 shadow-2xl ${canRoll ? 'pointer-events-auto' : ''}`}
+            className={`flex flex-col items-center gap-4 bg-black/75 rounded-xl px-10 py-8 shadow-pop ${canRoll ? 'pointer-events-auto' : ''}`}
             initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.85, y: 16 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.9, y: 10 }}
@@ -77,8 +77,8 @@ const DiceDisplay: React.FC<{ dice: PendingPresentation['dice'] }> = ({ dice }) 
               >
                 {/* Wind glyph as the disc's background; the readout sits on top. */}
                 <GameIcon name="wind" size={64} className="absolute inset-0 text-sky-soft/40" />
-                <span className="relative text-sky-soft font-bold text-[26px] leading-none">{wind}</span>
-                <span className="relative text-sky-soft font-bold text-[11px] leading-none">Wind</span>
+                <span className="relative text-sky-soft font-bold text-2xl leading-none">{wind}</span>
+                <span className="relative text-sky-soft font-bold text-xs leading-none">Wind</span>
               </div>
             )}
             <div className="flex items-center gap-6">

@@ -3,10 +3,14 @@ import React from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { act } from 'react';
 import type { BoardUIState, BoardVertex, BoardEdge } from 'common';
+import { MotionGlobalConfig } from 'motion/react';
 import BuildAnimationLayer from './BuildAnimationLayer';
 import { usePieceHidden } from './buildFx';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+// happy-dom rejects the WAAPI cancel motion issues when an accelerated
+// (opacity) animation is stopped; these tests only assert claim lifetime.
+MotionGlobalConfig.skipAnimations = true;
 
 const vertex = (id: string, over: Partial<BoardVertex> = {}): BoardVertex =>
   ({

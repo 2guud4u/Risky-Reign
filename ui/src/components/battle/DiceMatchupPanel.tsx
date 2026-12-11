@@ -20,7 +20,7 @@ interface DiceMatchupPanelProps {
 export const DiceMatchupPanel: React.FC<DiceMatchupPanelProps> = ({ matchup, attacker, defender }) =>
   matchup.length === 0 ? null : (
     <div className="flex flex-col gap-1.5">
-      <div className="grid grid-cols-[1fr_auto_1fr] text-[11px] font-semibold text-ink-faint px-1">
+      <div className="grid grid-cols-[1fr_auto_1fr] text-xs font-semibold text-ink-faint px-1">
         <span className="truncate">{attacker}</span>
         <span />
         <span className="truncate text-right">{defender || 'Defender'}</span>
@@ -31,12 +31,12 @@ export const DiceMatchupPanel: React.FC<DiceMatchupPanelProps> = ({ matchup, att
             <span className={`justify-self-start rounded-lg ${m.a > m.d ? 'ring-2 ring-clay' : ''}`}>
               <Dice value={m.a} size={MATCHUP_DIE_SIZE} />
             </span>
-            <span className="text-[11px] font-bold text-ink-faint px-2">vs</span>
+            <span className="text-xs font-bold text-ink-faint px-2">vs</span>
             <span className={`justify-self-end rounded-lg ${m.d > m.a ? 'ring-2 ring-sky' : ''}`}>
               <Dice value={m.d} size={MATCHUP_DIE_SIZE} />
             </span>
           </div>
-          <div className={`text-center text-[12px] font-semibold mt-1 ${m.cls}`}>{m.text}</div>
+          <div className={`text-center text-xs font-semibold mt-1 ${m.cls}`}>{m.text}</div>
         </div>
       ))}
     </div>

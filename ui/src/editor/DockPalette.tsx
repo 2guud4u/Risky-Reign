@@ -35,7 +35,7 @@ const DockPalette: React.FC<DockPaletteProps> = ({
     <div className="p-3 border border-ink-faint/50 rounded-lg bg-canvas-raised">
       <div className="flex items-center justify-between mb-2">
         <div className="flex flex-col">
-          <h3 className="text-sm font-semibold text-ink-soft">Docks</h3>
+          <h3 className="text-md font-semibold text-ink-soft">Docks</h3>
           <p className="w-full max-w-[1200px] text-xs text-ink-faint">
             {selected
               ? 'Click a port to reassign the selected dock, or drag it to move / trash it.'
@@ -68,7 +68,7 @@ const DockPalette: React.FC<DockPaletteProps> = ({
                   ? `Make the selected dock ${label}`
                   : `New docks are ${label} (drag onto the coast to place)`
               }
-              className={`flex items-center gap-2 px-2 py-1.5 border rounded-md text-sm cursor-grab active:cursor-grabbing ${
+              className={`flex items-center gap-2 px-2 py-1.5 border rounded-md text-md cursor-grab active:cursor-grabbing ${
                 active ? 'border-sky ring-1 ring-sky' : 'border-ink-faint/50'
               }`}
             >

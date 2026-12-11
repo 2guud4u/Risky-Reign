@@ -87,10 +87,12 @@ const ColorPicker: React.FC<ColorPickerProps> = ({ value, others, onChange }) =>
               key={c}
               variant="unstyled"
               onClick={() => {
+                if (selected) return;
                 setDraft(null);
                 onChange(c);
               }}
-              disabled={blocker !== null || selected}
+              // The selected swatch stays enabled (no disabled fade) — clicking it is a no-op.
+              disabled={blocker !== null}
               title={blocker ? `Taken by ${blocker}` : selected ? 'Your color' : 'Pick this color'}
               aria-label={blocker ? `${c} (taken by ${blocker})` : c}
               aria-pressed={selected}
@@ -99,7 +101,7 @@ const ColorPicker: React.FC<ColorPickerProps> = ({ value, others, onChange }) =>
                   ? 'ring-2 ring-offset-2 ring-ink scale-105'
                   : blocker
                     ? 'cursor-not-allowed'
-                    : 'hover:scale-110 hover:shadow-md'
+                    : 'hover:scale-110 hover:shadow-pop'
               }`}
               style={{ background: c }}
             >
@@ -120,7 +122,7 @@ const ColorPicker: React.FC<ColorPickerProps> = ({ value, others, onChange }) =>
         {/* Custom color: opens the native picker. */}
         <label
           title="Pick any color"
-          className={`relative w-9 h-9 rounded-md cursor-pointer overflow-hidden transition-transform hover:scale-110 hover:shadow-md ${
+          className={`relative w-9 h-9 rounded-md cursor-pointer overflow-hidden transition-transform hover:scale-110 hover:shadow-pop ${
             draftError
               ? 'ring-2 ring-offset-2 ring-clay'
               : customActive
@@ -147,11 +149,11 @@ const ColorPicker: React.FC<ColorPickerProps> = ({ value, others, onChange }) =>
         </label>
       </div>
 
-      <div className="text-[12px] min-h-[18px]">
+      <div className="text-xs min-h-[18px]">
         {draftError ? (
           <span className="text-clay font-medium">{draftError} — pick another.</span>
         ) : (
-          <span className="text-[#6b5638]">
+          <span className="text-paper-soft">
             {customActive ? 'Custom color' : 'Preset color'} ·{' '}
             <span className="font-mono uppercase">{shown}</span>
           </span>

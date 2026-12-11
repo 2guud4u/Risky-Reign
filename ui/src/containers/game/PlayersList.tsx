@@ -63,7 +63,7 @@ const PlayersList: React.FC<PlayersListProps> = ({ players, board, bonuses, curr
                   </span>
                 )}
                 {hasAdmiral && (
-                  <span className="text-sky font-semibold" title={`The Admiral: ${fleetSize} ships (+1 VP, +1 sail step per ship)`}>
+                  <span className="text-sky font-semibold" title={`The Admiral: ${fleetSize} ships (+1 VP, +1 wind per ship)`}>
                     <GameIcon name="ship" size={12} className="inline" />{fleetSize}
                   </span>
                 )}
@@ -91,17 +91,17 @@ const PlayersList: React.FC<PlayersListProps> = ({ players, board, bonuses, curr
             <span className={player.eliminated ? 'line-through' : undefined} title={player.name}>
               {player.name}
             </span>
-            {player.id === currentPlayerId && <span className="text-[11px] text-ink-faint"> (you)</span>}
+            {player.id === currentPlayerId && <span className="text-xs text-ink-faint"> (you)</span>}
             {!player.connected && (
               <span
-                className="ml-1 text-[10px] font-semibold text-white bg-canvas-sunken0 rounded-full px-1.5"
+                className="ml-1 text-2xs font-semibold text-white bg-ink-faint rounded-full px-1.5"
                 title="Disconnected — anyone with the room link can take this seat"
               >
                 offline
               </span>
             )}
             {player.eliminated && (
-              <span className="ml-1 text-[12px]" title="No settlements, cities, or soldiers left — spectating">
+              <span className="ml-1 text-xs" title="No settlements, cities, or soldiers left — spectating">
                 <GameIcon name="skull" size={12} />
               </span>
             )}

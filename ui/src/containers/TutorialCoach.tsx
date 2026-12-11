@@ -80,11 +80,11 @@ const TutorialCoach: React.FC = () => {
     >
       {coach ? (
         <>
-          <div className="text-[11px] font-bold uppercase tracking-wide text-sky">Quick tutorial</div>
-          <div className="text-[15px] font-bold text-ink">
+          <div className="text-xs font-bold uppercase tracking-wide text-sky">Quick tutorial</div>
+          <div className="text-base font-bold text-ink">
             <GameIcon name={coach.key === 'settlement' ? 'settlement' : 'road'} size={15} className="inline -mt-0.5" /> {coach.title}
           </div>
-          <p className="m-0 text-[13px] text-ink-soft">
+          <p className="m-0 text-sm text-ink-soft">
             {coach.bubbleOpen
               ? `Now click the ${coach.key === 'settlement' ? 'home' : 'hammer'} button at the bottom, then click it again to confirm.`
               : coach.body}
@@ -92,16 +92,16 @@ const TutorialCoach: React.FC = () => {
         </>
       ) : showTip && tip ? (
         <>
-          <div className="text-[15px] font-bold text-ink"><GameIcon name="bulb" size={15} className="inline -mt-0.5" /> {tip.title}</div>
-          <p className="m-0 text-[13px] text-ink-soft">{tip.body}</p>
+          <div className="text-base font-bold text-ink"><GameIcon name="bulb" size={15} className="inline -mt-0.5" /> {tip.title}</div>
+          <p className="m-0 text-sm text-ink-soft">{tip.body}</p>
           {gameRoom?.board && currentPlayer && phase && (() => {
             const lines = affordableSummary(gameRoom.board, currentPlayer, phase);
             return lines.length > 0 ? (
               <div className="flex flex-col gap-1 border-t border-ink-faint/40 pt-2">
-                <div className="text-[11px] font-bold uppercase tracking-wide text-ink-faint">With your cards</div>
+                <div className="text-xs font-bold uppercase tracking-wide text-ink-faint">With your cards</div>
                 <ul className="m-0 p-0 list-none flex flex-col gap-0.5">
                   {lines.map((l) => (
-                    <li key={l.key} className="text-[13px] text-ink">
+                    <li key={l.key} className="text-sm text-ink">
                       <GameIcon name={l.icon} size={14} className="inline -mt-0.5" /> {l.text}
                     </li>
                   ))}
@@ -110,22 +110,24 @@ const TutorialCoach: React.FC = () => {
             ) : null;
           })()}
           <Button
+            variant="confirm"
             size="sm"
             onClick={() => setDismissed(true)}
-            className="self-start !bg-sky !text-white hover:!bg-sky-soft"
+            className="self-start"
           >
             Got it
           </Button>
         </>
       ) : (
         <>
-          <div className="text-[15px] font-bold text-ink"><GameIcon name="question" size={15} className="inline -mt-0.5" /> Need help?</div>
-          <p className="m-0 text-[13px] text-ink-soft">Not sure what to do this turn?</p>
+          <div className="text-base font-bold text-ink"><GameIcon name="question" size={15} className="inline -mt-0.5" /> Need help?</div>
+          <p className="m-0 text-sm text-ink-soft">Not sure what to do this turn?</p>
           <div className="flex gap-2">
             <Button
+              variant="confirm"
               size="sm"
               onClick={() => setShowTip(true)}
-              className="flex-1 !bg-sky !text-white hover:!bg-sky-soft"
+              className="flex-1"
             >
               Show me
             </Button>
@@ -142,7 +144,7 @@ const TutorialCoach: React.FC = () => {
       <Button
         variant="unstyled"
         onClick={() => setTutorialHints(false)}
-        className="self-end text-[11px] text-ink-faint hover:text-ink-soft"
+        className="self-end text-xs text-ink-faint hover:text-ink-soft"
       >
         Hide tips
       </Button>

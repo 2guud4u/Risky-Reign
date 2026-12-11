@@ -15,9 +15,9 @@ const SeatButton: React.FC<SeatButtonProps> = ({ color, status, children, classN
     className={`flex items-center gap-3 px-3 py-2.5 rounded-md border-2 border-ink-faint/40 bg-canvas-raised text-left hover:border-gold hover:bg-gold-pale transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
     {...rest}
   >
-    <span className="w-5 h-5 rounded-full border-2 border-white shadow shrink-0" style={{ background: color }} />
-    <span className="text-[15px] font-semibold text-ink">{children}</span>
-    {status && <span className="ml-auto text-[12px] text-ink-faint">{status}</span>}
+    <span className="w-5 h-5 rounded-full border-2 border-white shadow-card shrink-0" style={{ background: color }} />
+    <span className="text-base font-semibold text-ink">{children}</span>
+    {status && <span className="ml-auto text-xs text-ink-faint">{status}</span>}
   </Button>
 );
 

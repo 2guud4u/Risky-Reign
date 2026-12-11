@@ -13,7 +13,7 @@ import type { PendingPresentation } from './game/pendingPresentation';
 function NameChip({ name, color, mine }: { name: string; color: string | undefined; mine: boolean }) {
   return (
     <span
-      className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] font-bold text-white"
+      className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold text-white"
       style={{ backgroundColor: color ?? C['board.fallback'] }}
     >
       {name}{mine ? ' (you)' : ''}
@@ -71,7 +71,7 @@ const WallGatePrompt: React.FC<{ presentation: PendingPresentation['wallGate'] }
                   height={72}
                 />
               )}
-              <span className="text-[11px] font-semibold text-ink-soft">
+              <span className="text-xs font-semibold text-ink-soft">
                 {soldier?.type === 'cannon' ? 'Cannon' : 'Soldier'}
               </span>
             </div>
@@ -86,7 +86,7 @@ const WallGatePrompt: React.FC<{ presentation: PendingPresentation['wallGate'] }
           {/* Dice line: guess on the left, resolving roll on the right. */}
           <div className="flex items-center justify-center gap-4">
             <div className="flex flex-col items-center gap-1">
-              <span className="text-[10px] uppercase tracking-wide text-ink-faint font-semibold">
+              <span className="text-2xs uppercase tracking-wide text-ink-faint font-semibold">
                 Guess
               </span>
               {gate.guess !== null ? (
@@ -99,7 +99,7 @@ const WallGatePrompt: React.FC<{ presentation: PendingPresentation['wallGate'] }
             </div>
             <span className="text-ink-faint text-lg font-bold">vs</span>
             <div className="flex flex-col items-center gap-1">
-              <span className="text-[10px] uppercase tracking-wide text-ink-faint font-semibold">
+              <span className="text-2xs uppercase tracking-wide text-ink-faint font-semibold">
                 Roll
               </span>
               {gate.roll !== null ? (
@@ -115,7 +115,7 @@ const WallGatePrompt: React.FC<{ presentation: PendingPresentation['wallGate'] }
           {/* Outcome banner once the roll lands. */}
           {step === 'result' && (
             <div
-              className={`text-center rounded-md py-1.5 font-extrabold text-[15px] ${
+              className={`text-center rounded-md py-1.5 font-extrabold text-base ${
                 gate.guess === gate.roll
                   ? 'bg-moss-pale text-moss'
                   : 'bg-clay-pale text-clay'
@@ -129,7 +129,7 @@ const WallGatePrompt: React.FC<{ presentation: PendingPresentation['wallGate'] }
           {step === 'guess' && (
             mine ? (
               <>
-                <p className="m-0 text-[13px] text-ink-soft text-center">
+                <p className="m-0 text-sm text-ink-soft text-center">
                   Guess {gate.wallOwnerName}&rsquo;s roll — match and your soldier crosses;
                   miss and its action is spent anyway.
                 </p>
@@ -147,7 +147,7 @@ const WallGatePrompt: React.FC<{ presentation: PendingPresentation['wallGate'] }
                 </div>
               </>
             ) : (
-              <p className="m-0 text-[13px] text-ink-faint text-center italic">
+              <p className="m-0 text-sm text-ink-faint text-center italic">
                 Waiting for {gate.crosserName} to guess the roll…
               </p>
             )
@@ -155,7 +155,7 @@ const WallGatePrompt: React.FC<{ presentation: PendingPresentation['wallGate'] }
           {step === 'roll' && (
             mine ? (
               <>
-                <p className="m-0 text-[13px] text-ink-soft text-center">
+                <p className="m-0 text-sm text-ink-soft text-center">
                   {gate.crosserName} guessed — roll the gate die to see if your wall holds.
                 </p>
                 <Button variant="primary" onClick={() => rollWallGate()} className="w-full">
@@ -163,7 +163,7 @@ const WallGatePrompt: React.FC<{ presentation: PendingPresentation['wallGate'] }
                 </Button>
               </>
             ) : (
-              <p className="m-0 text-[13px] text-ink-faint text-center italic">
+              <p className="m-0 text-sm text-ink-faint text-center italic">
                 Waiting for {gate.wallOwnerName} to roll the gate die…
               </p>
             )

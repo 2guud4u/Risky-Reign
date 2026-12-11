@@ -73,7 +73,7 @@ const DevCardPrompt: React.FC<{ card: PendingPresentation['development'] }> = ({
         </Button>
       </Modal>
       <Modal open={resourceOpen} aria-label="Development card choice" title={isYearOfPlenty ? 'Year of Plenty' : 'Monopoly'} width="max-w-[560px]">
-        <p className="text-sm text-ink-soft mb-3">
+        <p className="text-md text-ink-soft mb-3">
           {isYearOfPlenty
             ? 'Take any 2 cards from the bank (2 of the same is fine).'
             : 'Pick a resource — every other player hands you all of theirs.'}

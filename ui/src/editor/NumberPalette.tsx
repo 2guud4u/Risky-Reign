@@ -2,6 +2,7 @@ import React from 'react';
 import { NUMBER_OPTIONS } from './constants';
 import { NumberPaletteProps, Tactic, Target } from './types';
 import Button from '../components/ui/Button';
+import { fieldClass } from '../components/ui/field';
 
 /**
  * Number palette: click a token to set it on the selected hex, or drag it onto
@@ -20,7 +21,7 @@ const NumberPalette: React.FC<NumberPaletteProps> = ({
   onAssign,
 }) => (
   <div className="p-3 border border-ink-faint/50 rounded-lg bg-canvas-raised">
-    <h3 className="text-sm font-semibold text-ink-soft ">
+    <h3 className="text-md font-semibold text-ink-soft ">
       Number
     </h3>
         <p className="w-full max-w-[1200px] text-xs text-ink-faint mb-2">
@@ -35,13 +36,13 @@ const NumberPalette: React.FC<NumberPaletteProps> = ({
           onDragEnd={onDragEnd}
           onClick={() => onNumberClick(n)}
           title={`Drag onto a hex to set ${n}`}
-          className={`w-9 h-9 rounded-full border text-sm font-semibold cursor-grab active:cursor-grabbing ${
+          className={`w-9 h-9 rounded-full border text-md font-semibold cursor-grab active:cursor-grabbing ${
             selectedNumber === n ? 'border-sky ring-1 ring-sky' : 'border-ink-faint/50'
           }`}
         >
           <span className="flex flex-col items-center leading-none">
             {n}
-            <span className="text-[9px] text-ink-faint">{numberCounts[n]}</span>
+            <span className="text-2xs text-ink-faint">{numberCounts[n]}</span>
           </span>
         </Button>
       ))}
@@ -52,7 +53,7 @@ const NumberPalette: React.FC<NumberPaletteProps> = ({
         <select
           value={tactic}
           onChange={(e) => onTacticChange(e.target.value as Tactic)}
-          className="w-full px-2 py-1.5 border border-ink-faint/50 rounded-md text-sm bg-canvas-raised cursor-pointer"
+          className={`w-full cursor-pointer ${fieldClass({ size: 'sm' })}`}
         >
           <option value="equal">Equal (standard ratio)</option>
           <option value="random">Random</option>
@@ -66,7 +67,7 @@ const NumberPalette: React.FC<NumberPaletteProps> = ({
         <select
           value={target}
           onChange={(e) => onTargetChange(e.target.value as Target)}
-          className="w-full px-2 py-1.5 border border-ink-faint/50 rounded-md text-sm bg-canvas-raised cursor-pointer"
+          className={`w-full cursor-pointer ${fieldClass({ size: 'sm' })}`}
         >
           <option value="all" disabled={tactic === 'current'}>
             All

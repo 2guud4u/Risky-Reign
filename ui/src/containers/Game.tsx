@@ -20,7 +20,9 @@ import { setTutorialHints, useTutorialHints } from '../utils/tutorial';
 import { GAME_HEX_SIZE, shipStepsForTurn } from 'common';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
-import { Settings, Lightbulb, Maximize, Minimize, Pause, LogOut, Wrench } from 'lucide-react';
+import GearMenu from '../components/ui/GearMenu';
+import { fieldClass } from '../components/ui/field';
+import { Lightbulb, Maximize, Minimize, Pause, LogOut, Wrench } from 'lucide-react';
 import DevPanel, { devPayloadFor, SOLDIER_DEFAULTS } from '../components/DevPanel';
 import type { DevArmed, SoldierOpts } from '../components/DevPanel';
 
@@ -170,101 +172,70 @@ const Game: React.FC = () => {
           <div className="flex flex-col items-center gap-1.5">
             {gameRoom.shipsEnabled && wind !== null && (
               <div
-                className="w-12 h-12 rounded-full bg-canvas-raised border-2 border-sky-soft/70 shadow-lg flex items-center justify-center relative overflow-hidden"
+                className="w-12 h-12 rounded-full bg-canvas-raised border-2 border-sky-soft/70 shadow-pop flex items-center justify-center relative overflow-hidden"
                 title={`Wind: ${wind} — how many vertices each ship can sail this Action phase`}
               >
                 {/* Wind glyph as the disc's background; the number sits on top. */}
                 <GameIcon name="wind" size={48} className="absolute inset-0 text-sky/25" />
-                <span className="relative text-sky font-bold text-[18px] leading-none">{wind}</span>
+                <span className="relative text-sky font-bold text-lg leading-none">{wind}</span>
               </div>
             )}
             <Dice value={roll.die1} size={48} circle />
             <Dice value={roll.die2} size={48} circle />
           </div>
         )}
-        {menuOpen && (
-          <div className="absolute bottom-full left-0 mb-2 w-48 rounded-md border border-ink-faint/50 bg-canvas-raised shadow-lg p-2 text-ink">
-            <div className="px-2 py-1.5 text-[13px] font-semibold text-ink-soft">
-              Room {gameRoom.id}
-            </div>
+        <GearMenu label="Menu" open={menuOpen} onOpenChange={setMenuOpen} title={`Room ${gameRoom.id}`}>
+          <Button variant="menu" icon={<Lightbulb size={15} />} onClick={() => setTutorialHints(!hintsOn)}>
+            {hintsOn ? 'Turn tips off' : 'Turn tips on'}
+          </Button>
+          <Button
+            variant="menu"
+            icon={fullscreen ? <Minimize size={15} /> : <Maximize size={15} />}
+            onClick={toggleFullscreen}
+          >
+            {fullscreen ? 'Leave full screen' : 'Full screen'}
+          </Button>
+          {fsHint && (
+            <p className="m-0 mb-1 px-2.5 py-1.5 text-xs text-clay-deep bg-gold-pale rounded-md">
+              This browser can't hide its bars. On iPhone, open the Share menu and choose{' '}
+              <b>Add to Home Screen</b> for a bar-free game.
+            </p>
+          )}
+          {canPause && (
             <Button
-              variant="ghost"
-              size="sm"
-              icon={<Lightbulb size={15} />}
-              onClick={() => setTutorialHints(!hintsOn)}
-              className="w-full !justify-start !text-ink-soft !text-[13px] !font-semibold hover:!bg-canvas-sunken"
-            >
-              {hintsOn ? 'Turn tips off' : 'Turn tips on'}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={fullscreen ? <Minimize size={15} /> : <Maximize size={15} />}
-              onClick={toggleFullscreen}
-              className="w-full !justify-start !text-ink-soft !text-[13px] !font-semibold hover:!bg-canvas-sunken"
-            >
-              {fullscreen ? 'Leave full screen' : 'Full screen'}
-            </Button>
-            {fsHint && (
-              <p className="m-0 mb-1 px-2 py-1 text-[11px] leading-snug text-clay bg-gold-pale rounded-md">
-                This browser can't hide its bars. On iPhone, open the Share menu and choose{' '}
-                <b>Add to Home Screen</b> for a bar-free game.
-              </p>
-            )}
-            {canPause && (
-              <Button
-                variant="ghost"
-                size="sm"
-                icon={<Pause size={15} />}
-                onClick={() => {
-                  setMenuOpen(false);
-                  setPauseOpen(true);
-                }}
-                className="w-full !justify-start !text-ink-soft !text-[13px] !font-semibold hover:!bg-canvas-sunken"
-              >
-                Pause game…
-              </Button>
-            )}
-            {gameRoom.devMode && currentPlayer && (
-              <Button
-                variant="ghost"
-                size="sm"
-                icon={<Wrench size={15} />}
-                onClick={() => {
-                  setMenuOpen(false);
-                  setDevOpen((o) => !o);
-                }}
-                className="w-full !justify-start !text-ink-soft !text-[13px] !font-semibold hover:!bg-canvas-sunken"
-              >
-                Dev tools
-              </Button>
-            )}
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={<LogOut size={15} />}
+              variant="menu"
+              icon={<Pause size={15} />}
               onClick={() => {
                 setMenuOpen(false);
-                leaveGame();
+                setPauseOpen(true);
               }}
-              className="w-full !justify-start !bg-clay !text-white !text-[13px] !font-semibold hover:!bg-clay-soft"
             >
-              {spectating ? 'Stop watching' : 'Leave game'}
+              Pause game…
             </Button>
-          </div>
-        )}
-        <Button
-          variant="unstyled"
-          onClick={() => setMenuOpen((open) => !open)}
-          // White-circle backing, same look as the left-edge map buttons: the
-          // bare icon was unreadable on the night-sky/board backdrop.
-          className="w-12 h-12 rounded-full border-2 border-ink-faint/50 bg-canvas-raised text-ink-soft shadow-lg leading-none hover:scale-110 hover:border-sky active:scale-95 motion-reduce:hover:scale-100 motion-reduce:active:scale-100 transition-transform"
-          title="Menu"
-          aria-label="Menu"
-          aria-expanded={menuOpen}
-        >
-          <Settings size={20} />
-        </Button>
+          )}
+          {gameRoom.devMode && currentPlayer && (
+            <Button
+              variant="menu"
+              icon={<Wrench size={15} />}
+              onClick={() => {
+                setMenuOpen(false);
+                setDevOpen((o) => !o);
+              }}
+            >
+              Dev tools
+            </Button>
+          )}
+          <Button
+            variant="menuDanger"
+            icon={<LogOut size={15} />}
+            onClick={() => {
+              setMenuOpen(false);
+              leaveGame();
+            }}
+          >
+            {spectating ? 'Stop watching' : 'Leave game'}
+          </Button>
+        </GearMenu>
       </div>
 
       {/* Pause dialog: the host picks the reopen password (host) and the
@@ -277,46 +248,47 @@ const Game: React.FC = () => {
         width="max-w-[380px]"
         footer={
           <div className="flex gap-2">
-            <Button
-              variant="ghost"
-              onClick={() => setPauseOpen(false)}
-              className="flex-1 !bg-canvas-sunken !text-ink-soft hover:!bg-canvas-sunken"
-            >
+            <Button variant="secondary" onClick={() => setPauseOpen(false)} className="flex-1">
               Cancel
             </Button>
             <Button
+              variant="confirm"
               onClick={submitPause}
               disabled={!hostPassword || !lobbyPassword}
-              className="flex-1 !bg-sky !text-white !font-semibold hover:!bg-sky"
+              className="flex-1"
             >
               Pause game
             </Button>
           </div>
         }
       >
-        <p className="m-0 text-[13px] text-ink-soft">
-          The board is saved and the room closes. Reopen it later with the host password;
-          players rejoin their seats with the lobby password.
-        </p>
-        <input
-          type="password"
-          value={hostPassword}
-          onChange={(e) => setHostPassword(e.target.value)}
-          placeholder="Host password (reopens the game)"
-          className="w-full px-3 py-2 rounded-md border-2 border-ink-faint/40 text-[15px] focus:border-sky outline-none"
-        />
-        <input
-          type="password"
-          value={lobbyPassword}
-          onChange={(e) => setLobbyPassword(e.target.value)}
-          placeholder="Lobby password (players rejoin)"
-          className="w-full px-3 py-2 rounded-md border-2 border-ink-faint/40 text-[15px] focus:border-sky outline-none"
-        />
+        <div className="flex flex-col gap-3">
+          <p className="m-0 text-sm text-ink-soft">
+            The board is saved and the room closes. Reopen it later with the host password;
+            players rejoin their seats with the lobby password.
+          </p>
+          <input
+            type="password"
+            value={hostPassword}
+            onChange={(e) => setHostPassword(e.target.value)}
+            placeholder="Host password (reopens the game)"
+            aria-label="Host password"
+            className={`w-full ${fieldClass()}`}
+          />
+          <input
+            type="password"
+            value={lobbyPassword}
+            onChange={(e) => setLobbyPassword(e.target.value)}
+            placeholder="Lobby password (players rejoin)"
+            aria-label="Lobby password"
+            className={`w-full ${fieldClass()}`}
+          />
+        </div>
       </Modal>
       <div className="fixed inset-0 flex safe-inset">
         <div className="relative flex-1 min-w-0 bg-canvas-raised">
           {spectating && (
-            <div className="absolute top-3 left-16 z-30 px-3 py-1.5 rounded-lg bg-ink text-white text-[13px] font-semibold shadow-lg">
+            <div className="absolute top-3 left-16 z-30 px-3 py-1.5 rounded-lg bg-ink text-white text-sm font-semibold shadow-pop">
               <GameIcon name="eye" size={13} className="inline -mt-0.5" /> Spectating
             </div>
           )}

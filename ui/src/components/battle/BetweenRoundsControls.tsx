@@ -30,7 +30,7 @@ export const BetweenRoundsControls: React.FC<BetweenRoundsControlsProps> = ({
   const bothStanding = attackerAlive && defenderAlive;
   if (!canContinue) {
     return (
-      <div className="rounded-lg bg-canvas-sunken border border-ink-faint/40 px-3 py-2 text-[13px] text-ink-soft">
+      <div className="rounded-lg bg-canvas-sunken border border-ink-faint/40 px-3 py-2 text-sm text-ink-soft">
         Waiting for <strong>{battle.attacker}</strong> to {bothStanding ? 'fight on or stop' : 'see the result'}…
       </div>
     );
@@ -41,7 +41,7 @@ export const BetweenRoundsControls: React.FC<BetweenRoundsControlsProps> = ({
         <Button
           variant="danger"
           onClick={onContinue}
-          className="w-full !rounded-lg"
+          className="w-full rounded-lg"
         >
           <GameIcon name="attack" size={14} className="inline -mt-0.5" /> Fight round {battle.round + 1}
         </Button>
@@ -50,12 +50,12 @@ export const BetweenRoundsControls: React.FC<BetweenRoundsControlsProps> = ({
         <Button
           variant={bothStanding ? 'secondary' : 'danger'}
           onClick={onEnd}
-          className="w-full !rounded-lg"
+          className="w-full rounded-lg"
         >
           {bothStanding ? 'Stop the battle here' : <>See result <GameIcon name="arrowRight" size={12} className="inline -mt-0.5" /></>}
         </Button>
         {bothStanding && (
-          <div className="text-[11px] text-clay text-center">
+          <div className="text-xs text-clay text-center">
             <GameIcon name="warning" size={11} className="inline -mt-0.5" /> Ending now counts as a loss
           </div>
         )}

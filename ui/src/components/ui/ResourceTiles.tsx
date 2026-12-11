@@ -76,8 +76,8 @@ const ResourceTiles: React.FC<ResourceTilesProps> = ({
         const face = (
           <>
             <GameIcon name={RESOURCE_ICONS[r]} size={iconSize} />
-            <span className="text-[12px] font-semibold text-ink-soft">{r}</span>
-            {sub && <span className="text-[11px] text-ink-faint">{sub(r)}</span>}
+            <span className="text-xs font-semibold text-ink-soft">{r}</span>
+            {sub && <span className="text-xs text-ink-faint">{sub(r)}</span>}
             {badge && badge(r)}
           </>
         );
@@ -121,7 +121,7 @@ const ResourceTiles: React.FC<ResourceTilesProps> = ({
                   type="button"
                   onClick={() => onStep?.(r, delta)}
                   disabled={!(canAdd ? canAdd(r) : true)}
-                  className={`text-[11px] font-semibold ${a.text} hover:opacity-80 disabled:text-ink-faint disabled:cursor-not-allowed cursor-pointer`}
+                  className={`text-xs font-semibold ${a.text} hover:opacity-80 disabled:text-ink-faint disabled:cursor-not-allowed cursor-pointer`}
                 >
                   Max
                 </button>

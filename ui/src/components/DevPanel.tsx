@@ -5,6 +5,7 @@ import { useSocket } from '../contexts/SocketContext';
 import Button from '../components/ui/Button';
 import GameIcon, { IconName } from '../components/ui/GameIcon';
 import Stepper from '../components/ui/Stepper';
+import { fieldClass } from '../components/ui/field';
 import { Wrench } from 'lucide-react';
 
 /**
@@ -130,7 +131,7 @@ interface DevPanelProps {
 
 /** Chip-button class shared by every toggle in the panel. */
 const chipCls = (active: boolean) =>
-  `px-2.5 py-1.5 rounded-md border text-[13px] font-semibold cursor-pointer transition-colors ${
+  `px-2.5 py-1.5 rounded-md border text-sm font-semibold cursor-pointer transition-colors ${
     active
       ? 'border-sky bg-sky-pale text-ink'
       : 'border-ink-faint/40 bg-canvas-raised text-ink-soft hover:border-sky'
@@ -186,9 +187,9 @@ const DevPanel: React.FC<DevPanelProps> = ({ open, onClose, armed, setArmed, sol
   ];
 
   return (
-    <div className="fixed top-0 right-0 h-full w-[300px] z-40 flex flex-col bg-canvas-raised border-l-2 border-ink-faint/40 shadow-xl">
+    <div className="fixed top-0 right-0 h-full w-[300px] z-40 flex flex-col bg-canvas-raised border-l-2 border-ink-faint/40 shadow-pop">
       <div className="flex items-center justify-between px-3 py-2.5 border-b border-ink-faint/30">
-        <span className="flex items-center gap-1.5 text-[14px] font-bold text-ink">
+        <span className="flex items-center gap-1.5 text-md font-bold text-ink">
           <Wrench size={15} className="text-clay" /> Dev panel
         </span>
         <Button variant="unstyled" onClick={onClose} className="text-ink-faint hover:text-ink text-lg leading-none px-1" aria-label="Close dev panel">
@@ -199,21 +200,21 @@ const DevPanel: React.FC<DevPanelProps> = ({ open, onClose, armed, setArmed, sol
       <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-4 text-ink">
         {/* Armed status */}
         {armed ? (
-          <div className="rounded-md bg-gold-pale border border-gold/40 px-2.5 py-2 text-[13px] font-semibold text-ink">
+          <div className="rounded-md bg-gold-pale border border-gold/40 px-2.5 py-2 text-sm font-semibold text-ink">
             {armed.kind === 'place' ? placeLabel(armed) : removeLabel(armed)}
             <Button variant="unstyled" className="ml-2 text-clay underline" onClick={() => setArmed(null)}>
               cancel
             </Button>
           </div>
         ) : (
-          <p className="m-0 text-[12px] text-ink-faint">
+          <p className="m-0 text-xs text-ink-faint">
             Pick an action, then click the board. Spawns ignore rules — no cost, no distance, no turn checks.
           </p>
         )}
 
         {/* Place */}
         <section>
-          <h3 className="m-0 mb-1.5 text-[12px] font-bold uppercase tracking-wide text-ink-faint">Place</h3>
+          <h3 className="m-0 mb-1.5 text-xs font-bold uppercase tracking-wide text-ink-faint">Place</h3>
           <div className="flex flex-wrap gap-1.5">
             {placeActions.map((a) => (
               <Button
@@ -258,7 +259,7 @@ const DevPanel: React.FC<DevPanelProps> = ({ open, onClose, armed, setArmed, sol
                 </Button>
               </div>
               <select
-                className="px-2 py-1.5 rounded-md border border-ink-faint/40 bg-canvas-raised text-[13px]"
+                className={fieldClass({ size: 'sm' })}
                 value={soldierOpts.aboardShipId ?? ''}
                 onChange={(e) =>
                   setSoldierOpts({ ...soldierOpts, aboardShipId: e.target.value || null })
@@ -277,7 +278,7 @@ const DevPanel: React.FC<DevPanelProps> = ({ open, onClose, armed, setArmed, sol
 
         {/* Remove */}
         <section>
-          <h3 className="m-0 mb-1.5 text-[12px] font-bold uppercase tracking-wide text-ink-faint">Remove</h3>
+          <h3 className="m-0 mb-1.5 text-xs font-bold uppercase tracking-wide text-ink-faint">Remove</h3>
           <div className="flex flex-wrap gap-1.5">
             {removeActions.map((a) => (
               <Button
@@ -293,17 +294,17 @@ const DevPanel: React.FC<DevPanelProps> = ({ open, onClose, armed, setArmed, sol
           {/* Soldier picker: armed remove-soldier remembered its vertex. */}
           {armed?.kind === 'remove' && armed.what === 'soldier' && armed.vertexId && (
             <div className="mt-2 flex flex-col gap-1">
-              <p className="m-0 text-[12px] text-ink-faint">
+              <p className="m-0 text-xs text-ink-faint">
                 Your soldiers on that vertex — pick one, or remove all:
               </p>
               {vertexSoldiers.length === 0 && (
-                <p className="m-0 text-[12px] text-clay">None of yours there.</p>
+                <p className="m-0 text-xs text-clay">None of yours there.</p>
               )}
               {vertexSoldiers.map((s) => (
                 <Button
                   key={s.id}
                   variant="unstyled"
-                  className="flex items-center justify-between w-full px-2 py-1 rounded-md border border-ink-faint/40 bg-canvas-sunken text-[13px] text-left hover:border-clay"
+                  className="flex items-center justify-between w-full px-2 py-1 rounded-md border border-ink-faint/40 bg-canvas-sunken text-sm text-left hover:border-clay"
                   onClick={() => send({ kind: 'remove', what: 'soldier', vertexId: s.vertexId, soldierId: s.id })}
                 >
                   <span>
@@ -311,17 +312,16 @@ const DevPanel: React.FC<DevPanelProps> = ({ open, onClose, armed, setArmed, sol
                     {s.injured ? ' (injured)' : ''}
                     {s.aboardShipId ? ' (embarked)' : ''}
                   </span>
-                  <span className="text-[11px] text-ink-faint">{s.id}</span>
+                  <span className="text-xs text-ink-faint">{s.id}</span>
                 </Button>
               ))}
               {vertexSoldiers.length > 1 && (
                 <Button
                   size="sm"
-                  variant="ghost"
+                  variant="menuDanger"
                   onClick={() =>
                     send({ kind: 'remove', what: 'soldier', vertexId: armed.vertexId! })
                   }
-                  className="!justify-start !text-clay !text-[13px]"
                 >
                   Remove all {vertexSoldiers.length} of mine here
                 </Button>
@@ -332,11 +332,11 @@ const DevPanel: React.FC<DevPanelProps> = ({ open, onClose, armed, setArmed, sol
 
         {/* Player state grants */}
         <section>
-          <h3 className="m-0 mb-1.5 text-[12px] font-bold uppercase tracking-wide text-ink-faint">
+          <h3 className="m-0 mb-1.5 text-xs font-bold uppercase tracking-wide text-ink-faint">
             Player state
           </h3>
           <select
-            className="w-full mb-2 px-2 py-1.5 rounded-md border border-ink-faint/40 bg-canvas-raised text-[13px]"
+            className={`w-full mb-2 ${fieldClass({ size: 'sm' })}`}
             value={grantTarget}
             onChange={(e) => setGrantPlayer(e.target.value)}
           >
@@ -348,11 +348,11 @@ const DevPanel: React.FC<DevPanelProps> = ({ open, onClose, armed, setArmed, sol
             ))}
           </select>
 
-          <p className="m-0 mb-1 text-[12px] font-semibold text-ink-soft">Resources</p>
+          <p className="m-0 mb-1 text-xs font-semibold text-ink-soft">Resources</p>
           <div className="flex flex-col gap-1 mb-2">
             {RESOURCES.map((r) => (
               <div key={r} className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5 text-[13px]">
+                <span className="flex items-center gap-1.5 text-sm">
                   <GameIcon name={RESOURCE_ICON[r]} size={15} /> {r}
                 </span>
                 <Stepper
@@ -367,7 +367,6 @@ const DevPanel: React.FC<DevPanelProps> = ({ open, onClose, armed, setArmed, sol
                   onClick={() =>
                     send({ kind: 'grant', playerName: grantTarget, what: 'resource', key: r, count: grantAmount })
                   }
-                  className="!text-[12px] !px-2"
                 >
                   +{grantAmount}
                 </Button>
@@ -375,7 +374,7 @@ const DevPanel: React.FC<DevPanelProps> = ({ open, onClose, armed, setArmed, sol
             ))}
           </div>
 
-          <p className="m-0 mb-1 text-[12px] font-semibold text-ink-soft">Dev cards</p>
+          <p className="m-0 mb-1 text-xs font-semibold text-ink-soft">Dev cards</p>
           <div className="flex flex-wrap gap-1.5 mb-2">
             {DEV_CARD_TYPES.map((c) => (
               <Button
@@ -393,12 +392,12 @@ const DevPanel: React.FC<DevPanelProps> = ({ open, onClose, armed, setArmed, sol
             onClick={() =>
               send({ kind: 'grant', playerName: grantTarget, what: 'devCard', card: grantCard, count: grantAmount })
             }
-            className="w-full mb-3 !text-[13px]"
+            className="w-full mb-3"
           >
             Grant {grantAmount}× {grantCard.replace(/_/g, ' ')}
           </Button>
 
-          <p className="m-0 mb-1 text-[12px] font-semibold text-ink-soft">Victory points</p>
+          <p className="m-0 mb-1 text-xs font-semibold text-ink-soft">Victory points</p>
           <div className="flex items-center gap-2">
             <Stepper
               size="sm"
@@ -412,7 +411,6 @@ const DevPanel: React.FC<DevPanelProps> = ({ open, onClose, armed, setArmed, sol
               onClick={() =>
                 send({ kind: 'grant', playerName: grantTarget, what: 'victoryPoint', count: grantAmount })
               }
-              className="!text-[13px]"
             >
               +{grantAmount} VP
             </Button>

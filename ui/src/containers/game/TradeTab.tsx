@@ -27,14 +27,14 @@ const Dot: React.FC<{ color?: string; size?: number }> = ({ color, size = 10 }) 
 /** A price as icon chips (e.g. [2 🌾] [1 ⛏️]); clay for what you give, green for what you get. */
 const PriceChips: React.FC<{ price: Price; tone: 'give' | 'get' }> = ({ price, tone }) => {
   const parts = RESOURCES.filter((k) => price[k] > 0);
-  if (parts.length === 0) return <span className="text-[12px] text-ink-faint italic">nothing</span>;
+  if (parts.length === 0) return <span className="text-xs text-ink-faint italic">nothing</span>;
   return (
     <span className="flex flex-wrap gap-1">
       {parts.map((k) => (
         <span
           key={k}
           title={`${price[k]} ${k}`}
-          className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md border text-[13px] font-semibold ${
+          className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md border text-sm font-semibold ${
             tone === 'give' ? 'bg-clay-pale border-clay-soft/60 text-clay' : 'bg-phase-build/15 border-phase-build/60 text-phase-build'
           }`}
         >
@@ -70,10 +70,10 @@ const Counter: React.FC<{ value: number; max?: number; onChange: (v: number) => 
 
 /** A section heading with an optional count pill. */
 const SectionTitle: React.FC<{ children: React.ReactNode; count?: number; accent?: string }> = ({ children, count, accent }) => (
-  <h4 className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-wide text-ink-soft m-0 mb-2">
+  <h4 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-ink-soft m-0 mb-2">
     {children}
     {count !== undefined && (
-      <span className={`px-1.5 rounded-full text-[11px] font-bold text-white ${accent ?? 'bg-ink-faint'}`}>{count}</span>
+      <span className={`px-1.5 rounded-full text-xs font-bold text-white ${accent ?? 'bg-ink-faint'}`}>{count}</span>
     )}
   </h4>
 );
@@ -127,19 +127,19 @@ const OfferCard: React.FC<{
     <div className="rounded-lg border border-ink-faint/40 bg-canvas-raised p-2.5 mb-2 shadow-card">
       <div className="flex items-center gap-1.5 mb-2">
         {who === 'Anyone' ? <GameIcon name="megaphone" size={14} /> : <Dot color={colorOf(who)} />}
-        <strong className="text-[13px] text-ink">{who}</strong>
-        <span className="text-[12px] text-ink-soft truncate">{status}</span>
+        <strong className="text-sm text-ink">{who}</strong>
+        <span className="text-xs text-ink-soft truncate">{status}</span>
       </div>
 
       <div className="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1">
-        <span className="text-[11px] font-semibold text-clay">You give</span>
+        <span className="text-xs font-semibold text-clay">You give</span>
         <PriceChips price={myGive} tone="give" />
-        <span className="text-[11px] font-semibold text-phase-build">You get</span>
+        <span className="text-xs font-semibold text-phase-build">You get</span>
         <PriceChips price={myGet} tone="get" />
       </div>
 
       {awaitingPoster && (
-        <div className="flex items-center gap-2 mt-2 px-2.5 py-1.5 rounded-md bg-sky-pale border border-sky-soft/50 text-[12px] text-sky">
+        <div className="flex items-center gap-2 mt-2 px-2.5 py-1.5 rounded-md bg-sky-pale border border-sky-soft/50 text-xs text-sky">
           <span className="inline-block w-3 h-3 rounded-full border-2 border-sky border-t-transparent animate-spin" aria-hidden="true" />
           <span>
             Waiting for <strong>{offer.from}</strong> to accept your offer…
@@ -155,39 +155,39 @@ const OfferCard: React.FC<{
               {isOpen && offer.claimer && (
                 <>
                   {canAccept && (
-                    <Button size="sm" className="!rounded-full !bg-phase-build !text-white hover:!bg-phase-build/80" onClick={() => acceptTrade(offer.id)}>
+                    <Button size="sm" variant="success" className="rounded-full" onClick={() => acceptTrade(offer.id)}>
                       Accept {offer.claimer}
                     </Button>
                   )}
-                  <Button size="sm" className="!rounded-full !bg-canvas-raised !border !border-clay-soft !text-clay hover:!bg-clay-pale" onClick={() => declineTrade(offer.id)}>
+                  <Button size="sm" variant="decline" className="rounded-full" onClick={() => declineTrade(offer.id)}>
                     Decline
                   </Button>
                 </>
               )}
-              <Button size="sm" className="!rounded-full" onClick={() => cancelTrade(offer.id)}>
+              <Button size="sm" className="rounded-full" onClick={() => cancelTrade(offer.id)}>
                 Cancel
               </Button>
             </>
           ) : isOpen && !offer.claimer ? (
             // Open offer I haven't taken: take it.
             canTake && (
-              <Button size="sm" className="!rounded-full !bg-sky !text-white hover:!bg-sky-soft" onClick={() => takeTrade(offer.id)}>
+              <Button size="sm" variant="confirm" className="rounded-full" onClick={() => takeTrade(offer.id)}>
                 Take offer
               </Button>
             )
           ) : iAmClaimer ? (
             // I took an open offer; withdraw my claim.
-            <Button size="sm" className="!rounded-full" onClick={() => declineTrade(offer.id)}>
+            <Button size="sm" className="rounded-full" onClick={() => declineTrade(offer.id)}>
               Withdraw
             </Button>
           ) : iAmRecipient ? (
             // Directed offer to me.
             <>
-              <Button size="sm" className="!rounded-full !bg-canvas-raised !border !border-clay-soft !text-clay hover:!bg-clay-pale" onClick={() => declineTrade(offer.id)}>
+              <Button size="sm" variant="decline" className="rounded-full" onClick={() => declineTrade(offer.id)}>
                 Decline
               </Button>
               {canAccept && (
-                <Button size="sm" className="!rounded-full !bg-phase-build !text-white hover:!bg-phase-build/80" onClick={() => acceptTrade(offer.id)}>
+                <Button size="sm" variant="success" className="rounded-full" onClick={() => acceptTrade(offer.id)}>
                   Accept
                 </Button>
               )}
@@ -197,38 +197,31 @@ const OfferCard: React.FC<{
       )}
 
       {offer.status === 'pending' && blockedReason && (
-        <p className="text-[12px] text-clay mt-1.5 m-0"><GameIcon name="lock" size={11} className="inline -mt-0.5" /> {blockedReason}</p>
+        <p className="text-xs text-clay mt-1.5 m-0"><GameIcon name="lock" size={11} className="inline -mt-0.5" /> {blockedReason}</p>
       )}
 
       {offer.status !== 'pending' && (
-        <p className="text-[12px] text-ink-soft mt-1.5 m-0 capitalize">Status: {offer.status}</p>
+        <p className="text-xs text-ink-soft mt-1.5 m-0 capitalize">Status: {offer.status}</p>
       )}
     </div>
   );
 };
 
-/** A trade action button: always visible, greyed out when unavailable;
- *  clicking a greyed one reports the reason. */
+/** A trade action button: always visible, dimmed when unavailable;
+ *  clicking a dimmed one reports the reason. */
 const TradeButton: React.FC<{
   label: React.ReactNode;
   check: BuildCheck;
-  /** Enabled state colors as a Button variant: build for a profitable bank
-   *  trade, sky for posting a player offer. */
-  variant: 'build' | 'sky';
+  /** success for a profitable bank trade, confirm for posting a player offer. */
+  variant: 'success' | 'confirm';
   onDo: () => void;
   onBlocked: (reason: string) => void;
 }> = ({ label, check, variant, onDo, onBlocked }) => (
   <Button
-    variant="unstyled"
+    variant={variant}
     onClick={() => (check.allowed ? onDo() : onBlocked(check.reason ?? 'Not allowed'))}
     aria-disabled={!check.allowed}
-    className={`w-full py-2 text-[14px] font-bold rounded-lg border-2 text-white shadow-card ${
-      check.allowed
-        ? variant === 'build'
-          ? 'bg-phase-build border-phase-build hover:bg-phase-build/80 cursor-pointer'
-          : 'bg-sky border-sky hover:bg-sky-soft cursor-pointer'
-        : 'bg-ink-faint/50 border-ink-faint/50 cursor-not-allowed'
-    }`}
+    className="w-full font-bold"
   >
     {label}
   </Button>
@@ -381,14 +374,14 @@ const TradeTab: React.FC<{
       {/* Who can trade right now: only the turn owner makes trades; everyone
           else can only respond to the turn owner's offers. */}
       {isTurnOwner ? (
-        <div className="flex items-center gap-2 text-[13px] rounded-lg px-3 py-2 bg-phase-build text-white shadow-card">
+        <div className="flex items-center gap-2 text-sm rounded-lg px-3 py-2 bg-phase-build text-white shadow-card">
           <GameIcon name="trade" size={14} />
           <span>
             <strong>Your turn</strong> — trade with the bank or any player.
           </span>
         </div>
       ) : (
-        <div className="flex items-center gap-2 text-[13px] rounded-lg px-3 py-2 border border-gold bg-gold-pale text-gold-deep">
+        <div className="flex items-center gap-2 text-sm rounded-lg px-3 py-2 border border-gold bg-gold-pale text-gold-deep">
           <Dot color={turnOwnerColor} size={12} />
           <span>
             Only <strong>{turnOwner}</strong> can start trades right now. You can still answer their offers below.
@@ -429,7 +422,7 @@ const TradeTab: React.FC<{
               sub={(k) => `have ${currentPlayer.resources[k]}`}
               badge={(k) => (
                 <span
-                  className={`text-[10px] font-bold px-1.5 rounded-full ${
+                  className={`text-2xs font-bold px-1.5 rounded-full ${
                     ratioFor(k) < 4 ? 'bg-gold-pale text-gold-deep' : 'bg-canvas-sunken text-ink-soft'
                   }`}
                 >
@@ -461,7 +454,7 @@ const TradeTab: React.FC<{
               ariaDecrement="Fewer"
               ariaIncrement="More"
             >
-              <span className="flex items-center gap-2 text-[16px] font-bold">
+              <span className="flex items-center gap-2 text-base font-bold">
                 <span className="text-clay">
                   {bankCount} <GameIcon name={RESOURCE_ICONS[bankGive]} size={16} className="inline -mt-0.5" />
                 </span>
@@ -475,7 +468,7 @@ const TradeTab: React.FC<{
           <TradeButton
             label="Trade with Bank"
             check={bankCheck}
-            variant="build"
+            variant="success"
             onDo={submitBank}
             onBlocked={setNotice}
           />
@@ -492,17 +485,17 @@ const TradeTab: React.FC<{
                 <GameIcon name={RESOURCE_ICONS[k]} size={22} />
               </span>
             ))}
-            <span className="text-[12px] font-bold text-clay pr-1">You give</span>
+            <span className="text-xs font-bold text-clay pr-1">You give</span>
             {RESOURCES.map((k) => (
               <Counter key={k} tone="give" value={give[k]} max={currentPlayer.resources[k]} onChange={(v) => setGiveAmount(k, v)} />
             ))}
-            <span className="text-[12px] font-bold text-phase-build pr-1">You get</span>
+            <span className="text-xs font-bold text-phase-build pr-1">You get</span>
             {RESOURCES.map((k) => (
               <Counter key={k} tone="get" value={want[k]} onChange={(v) => setWantAmount(k, v)} />
             ))}
-            <span className="text-[11px] text-ink-faint pr-1">You have</span>
+            <span className="text-xs text-ink-faint pr-1">You have</span>
             {RESOURCES.map((k) => (
-              <span key={k} className="text-center text-[11px] text-ink-faint">
+              <span key={k} className="text-center text-xs text-ink-faint">
                 {currentPlayer.resources[k]}
               </span>
             ))}
@@ -510,7 +503,7 @@ const TradeTab: React.FC<{
           <TradeButton
             label={isOpenTarget ? 'Post to everyone' : `Send offer to ${counterparty}`}
             check={offerCheck}
-            variant="sky"
+            variant="confirm"
             onDo={submitOffer}
             onBlocked={setNotice}
           />
@@ -547,7 +540,7 @@ const TradeTab: React.FC<{
           ))}
         </section>
       )}
-      {!hasOffers && <p className="text-[12px] text-ink-faint text-center m-0">No trade offers right now.</p>}
+      {!hasOffers && <p className="text-xs text-ink-faint text-center m-0">No trade offers right now.</p>}
     </div>
   );
 };

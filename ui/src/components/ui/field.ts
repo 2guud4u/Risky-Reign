@@ -1,0 +1,27 @@
+/** Which surface a field sits on: the in-game cream card, or pre-game paper. */
+export type FieldSurface = 'card' | 'paper';
+
+const surfaceClass: Record<FieldSurface, string> = {
+  card: 'border-ink-faint/40 bg-canvas-raised',
+  paper: 'border-paper-line/60 bg-canvas/90',
+};
+
+/** Field sizes. Both render 16px text on phones — anything smaller makes iOS
+ *  zoom the page on focus; `sm` tightens to the dense scale from md up. */
+const sizeClass = {
+  md: 'px-3 py-2 text-base',
+  sm: 'px-2 py-1.5 text-base md:text-sm',
+};
+
+/**
+ * Classes for every text input and select, so fields look the same on every
+ * screen. Width is the caller's (`w-full`, `flex-1`, `w-32`…).
+ */
+export const fieldClass = ({
+  surface = 'card',
+  size = 'md',
+}: { surface?: FieldSurface; size?: keyof typeof sizeClass } = {}) =>
+  `rounded-md border text-ink placeholder:text-ink-faint focus:border-gold focus:outline-none disabled:opacity-60 ${surfaceClass[surface]} ${sizeClass[size]}`;
+
+/** The label above a field. */
+export const labelClass = 'block text-sm font-semibold mb-1.5';

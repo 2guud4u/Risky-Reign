@@ -62,6 +62,10 @@ const PUFF_FILL = C['board.puff'];
 
 const POP_EASE = [0.34, 1.56, 0.64, 1] as const;
 const POP_TIMES = [0, 0.55, 0.78, 1];
+/** Pieces settle in from a near-full-size, faded state (never scale 0, which
+ *  flattens the sprite), overshoot a little and land. */
+const POP_FROM = { scaleX: 0.85, scaleY: 0.85, opacity: 0 };
+const POP_TO = { scaleX: [0.85, 1.1, 0.97, 1], scaleY: [0.85, 0.94, 1.02, 1], opacity: [0, 1, 1, 1] };
 
 /** Total claim duration per kind (small buffer over the visual length so the
  *  real piece doesn't flicker back in mid-tween). */
@@ -107,8 +111,8 @@ const PieceAnim: React.FC<{ anim: ActiveAnim }> = ({ anim }) => {
       {anim.kind === 'settlement' && (
         <motion.g
           style={{ transformBox: 'fill-box', transformOrigin: '50% 100%' }}
-          initial={{ scaleX: 0, scaleY: 0 }}
-          animate={{ scaleX: [0, 1.18, 0.94, 1], scaleY: [0, 0.82, 1.06, 1] }}
+          initial={POP_FROM}
+          animate={POP_TO}
           transition={{ duration: BUILD_SETTLE_MS / 1000, times: POP_TIMES, ease: POP_EASE }}
         >
           <TintedSprite
@@ -159,8 +163,8 @@ const PieceAnim: React.FC<{ anim: ActiveAnim }> = ({ anim }) => {
           ))}
           <motion.g
             style={{ transformBox: 'fill-box', transformOrigin: '50% 100%' }}
-            initial={{ scaleX: 0, scaleY: 0 }}
-            animate={{ scaleX: [0, 1.18, 0.94, 1], scaleY: [0, 0.82, 1.06, 1] }}
+            initial={POP_FROM}
+            animate={POP_TO}
             transition={{
               duration: BUILD_CITY_POP_MS / 1000,
               delay: BUILD_CITY_REVEAL_MS / 1000,

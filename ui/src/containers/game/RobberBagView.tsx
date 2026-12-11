@@ -18,7 +18,7 @@ const RobberBagView: React.FC = () => {
 
   return (
     <div className="p-2.5 bg-canvas-raised flex flex-col gap-1.5 rounded-lg">
-      <div className="text-sm font-semibold">Robber's Bag</div>
+      <div className="text-md font-semibold">Robber's Bag</div>
       <div className="text-xs text-ink-faint">
         {total} card{total === 1 ? '' : 's'}
       </div>
@@ -29,7 +29,7 @@ const RobberBagView: React.FC = () => {
             className="flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-ink-faint/40 bg-canvas-sunken"
           >
             <GameIcon name={RESOURCE_ICONS[r]} size={18} />
-            <span className="text-sm font-semibold text-ink-soft">{bag[r]}</span>
+            <span className="text-md font-semibold text-ink-soft">{bag[r]}</span>
           </div>
         ))}
       </div>

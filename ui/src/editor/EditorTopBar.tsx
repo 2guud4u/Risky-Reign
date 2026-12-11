@@ -21,7 +21,7 @@ const EditorTopBar: React.FC<EditorTopBarProps> = ({
     >
       Refresh Map
     </Button>
-    <span className="text-sm text-ink-faint">
+    <span className="text-md text-ink-faint">
       {hexCount} hexes · {validation.allowed ? 'valid' : `invalid: ${validation.reason}`}
       {missingNumbers > 0 ? ` · ${missingNumbers} missing number${missingNumbers > 1 ? 's' : ''}` : ''}
     </span>

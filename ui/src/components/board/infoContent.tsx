@@ -44,7 +44,7 @@ const CostChips: React.FC<{ price: Price }> = ({ price }) => (
       <span
         key={k}
         title={`${price[k]} ${k}`}
-        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-canvas-sunken border border-ink-faint/40 text-[13px]"
+        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-sm bg-canvas-sunken border border-ink-faint/40 text-sm"
       >
         {price[k]} <GameIcon name={RESOURCE_ICONS[k]} size={14} />
       </span>
@@ -61,7 +61,7 @@ const CardHead: React.FC<{ icon: IconName; name: string; price?: Price; right?: 
   right,
 }) => (
   <div className="flex items-center justify-between gap-2">
-    <span className="text-[14px] font-semibold text-ink">
+    <span className="text-md font-semibold text-ink">
       <GameIcon name={icon} size={14} className="inline -mt-0.5" /> {name}
     </span>
     {price ? <CostChips price={price} /> : right}
@@ -69,7 +69,7 @@ const CardHead: React.FC<{ icon: IconName; name: string; price?: Price; right?: 
 );
 
 const Bullets: React.FC<{ items: string[] }> = ({ items }) => (
-  <ul className="m-0 mt-1 pl-4 list-disc text-[12px] text-ink-faint flex flex-col gap-0.5">
+  <ul className="m-0 mt-1 pl-4 list-disc text-xs text-ink-faint flex flex-col gap-0.5">
     {items.map((b) => (
       <li key={b}>{b}</li>
     ))}
@@ -91,7 +91,7 @@ const JumpNav: React.FC<{ items: { key: string; icon: IconName; label: string }[
         key={s.key}
         variant="unstyled"
         onClick={() => document.getElementById(`info-${s.key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-        className="shrink-0 px-2 py-1 rounded border border-ink-faint/40 bg-canvas-sunken text-[12px] font-semibold text-ink-soft hover:bg-sky-pale hover:border-sky hover:text-sky text-left"
+        className="shrink-0 px-2 py-1 rounded-sm border border-ink-faint/40 bg-canvas-sunken text-xs font-semibold text-ink-soft hover:bg-sky-pale hover:border-sky hover:text-sky text-left"
       >
         <GameIcon name={s.icon} size={13} className="inline -mt-0.5" /> {s.label}
       </Button>
@@ -187,9 +187,9 @@ const PIECES: PieceCard[] = [
     flag: 'ships',
     bullets: [
       'Build on a coast vertex touched by one of your roads or settlements.',
-      'Sails ⌈roll ÷ 2⌉ steps during each of your Action phases — for free, and it doesn’t spend troop actions.',
+      'Gets wind ⌈roll ÷ 2⌉ each of your Action phases and spends it all on one sail — any water vertex within that many hops — for free, without spending troop actions. It needs at least one crew aboard to move.',
       'Troops can only board or land at the ship’s coast vertex, and each boarding or landing costs that troop its action. At open sea they can’t move.',
-      'Anyone can sail an empty ship; a crewed ship answers only to its owner.',
+      'Boarding an empty ship claims it — the only way a ship changes hands. A crewed ship answers only to its owner, and crews are never mixed.',
       'Convert the ship into a settlement on its own or an adjacent coast vertex (the distance rule applies, and no free garrison).',
       'Troops aboard can be attacked but can’t capture anything or start fights until they land.',
     ],
@@ -368,8 +368,8 @@ export const CardsPanel: React.FC = () => {
     label: DEVELOPMENT_CARD_META[type].label,
     body: (
       <>
-        <p className="text-[12px] text-ink-faint m-0 mt-1">{DEVELOPMENT_CARD_META[type].description}</p>
-        <p className="text-[11px] text-ink-faint m-0 mt-1">×{DEVELOPMENT_CARD_DISTRIBUTION[type]} in the deck</p>
+        <p className="text-xs text-ink-faint m-0 mt-1">{DEVELOPMENT_CARD_META[type].description}</p>
+        <p className="text-xs text-ink-faint m-0 mt-1">×{DEVELOPMENT_CARD_DISTRIBUTION[type]} in the deck</p>
       </>
     ),
   }));
@@ -462,9 +462,9 @@ export const RecipesPanel: React.FC<{ enabled: (flag?: PieceFlag) => boolean }> 
             icon={r.icon}
             name={r.name}
             price={r.price}
-            right={r.price ? undefined : <span className="text-[13px]">{r.cost}</span>}
+            right={r.price ? undefined : <span className="text-sm">{r.cost}</span>}
           />
-          <p className="text-[12px] text-ink-faint m-0 mt-1">{r.note}</p>
+          <p className="text-xs text-ink-faint m-0 mt-1">{r.note}</p>
         </li>
       ))}
     </ul>
@@ -480,7 +480,7 @@ const ACHIEVEMENTS: { icon: IconName; name: string; vp: number; note: string; fl
   { icon: 'road', name: 'Longest Road', vp: BONUS_VP, note: `The longest unbroken road chain, at least ${LONGEST_ROAD_MIN} roads.` },
   { icon: 'knight', name: 'Largest Army', vp: BONUS_VP, note: `The most soldiers on the board, at least ${LARGEST_ARMY_MIN}.` },
   { icon: 'crown', name: 'Conqueror', vp: BONUS_VP, note: `The most battles won against players, at least ${CONQUEROR_MIN}.` },
-  { icon: 'ship', name: 'The Admiral', vp: ADMIRAL_VP, flag: 'ships', note: `The largest fleet, at least ${ADMIRAL_MIN} ships; each of your ships gains +1 sail step.` },
+  { icon: 'ship', name: 'The Admiral', vp: ADMIRAL_VP, flag: 'ships', note: `The largest fleet, at least ${ADMIRAL_MIN} ships; each of your ships gains +1 wind.` },
   { icon: 'wall', name: 'The Great Wall', vp: GREAT_WALL_VP, flag: 'walls', note: `The longest connected wall run, at least ${GREAT_WALL_MIN}; the holder's walls need a 5+ cannon roll to breach.` },
 ];
 
@@ -488,7 +488,7 @@ export const AchievementsPanel: React.FC<{ enabled: (flag?: PieceFlag) => boolea
   const achievements = ACHIEVEMENTS.filter((a) => enabled(a.flag));
   return (
     <div>
-      <p className="text-[12px] text-ink-faint m-0 mb-2">
+      <p className="text-xs text-ink-faint m-0 mb-2">
         First to {WIN_VP} VP wins. Each bonus goes to a single player; on a tie the current holder keeps it.
       </p>
       <ul className="m-0 p-0 list-none flex flex-col gap-2">
@@ -498,12 +498,12 @@ export const AchievementsPanel: React.FC<{ enabled: (flag?: PieceFlag) => boolea
               icon={a.icon}
               name={a.name}
               right={
-                <span className="px-1.5 py-0.5 rounded bg-gold-pale border border-gold text-[12px] font-bold text-gold-deep">
+                <span className="px-1.5 py-0.5 rounded-sm bg-gold-pale border border-gold text-xs font-bold text-gold-deep">
                   +{a.vp} VP
                 </span>
               }
             />
-            <p className="text-[12px] text-ink-faint m-0 mt-1">{a.note}</p>
+            <p className="text-xs text-ink-faint m-0 mt-1">{a.note}</p>
           </li>
         ))}
       </ul>

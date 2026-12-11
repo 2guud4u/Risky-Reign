@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { useReducedMotion } from 'motion/react';
 import { RESOURCE_ICONS } from '../utils/resourceIcons';
 import { FlyIcon } from '../types/flyIcon';
 import GameIcon from './ui/GameIcon';
@@ -70,8 +71,14 @@ export const FlyIconView: React.FC<{
   const ref = useRef<HTMLDivElement>(null);
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
+  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
+    // Reduced motion: no travel. The tray's own count change is the feedback.
+    if (reduceMotion) {
+      doneRef.current(icon.id);
+      return;
+    }
     const el = ref.current;
     if (!el) return;
     const anim = el.animate(
@@ -99,7 +106,7 @@ export const FlyIconView: React.FC<{
     );
     anim.onfinish = () => doneRef.current(icon.id);
     return () => anim.cancel();
-  }, [icon, duration]);
+  }, [icon, duration, reduceMotion]);
 
   return (
     <div

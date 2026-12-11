@@ -8,6 +8,7 @@ import BoardView from '../containers/BoardView';
 import GameIcon from '../components/ui/GameIcon';
 import Button from '../components/ui/Button';
 import TabBar from '../components/ui/TabBar';
+import { fieldClass } from '../components/ui/field';
 
 /**
  * Customize Game: the room's pre-game configuration page (waiting-room only).
@@ -82,7 +83,7 @@ const CustomizeGamePage: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             value=""
             disabled={presets.length === 0}
             onChange={(e) => load(e.target.value)}
-            className="px-2 py-1.5 border border-ink-faint/40 rounded-md text-[13px] bg-canvas-raised text-ink disabled:opacity-60"
+            className={fieldClass({ size: 'sm' })}
           >
             <option value="">{presets.length ? 'Load preset…' : 'No presets saved'}</option>
             {presets.map((p) => (
@@ -96,7 +97,7 @@ const CustomizeGamePage: React.FC<{ onBack: () => void }> = ({ onBack }) => {
               aria-label="Delete a preset"
               value=""
               onChange={(e) => remove(e.target.value)}
-              className="px-2 py-1.5 border border-ink-faint/40 rounded-md text-[13px] bg-canvas-raised text-ink-soft"
+              className={fieldClass({ size: 'sm' })}
             >
               <option value="">Delete…</option>
               {presets.map((p) => (
@@ -112,7 +113,7 @@ const CustomizeGamePage: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             onChange={(e) => setPresetName(e.target.value)}
             placeholder="Preset name"
             maxLength={40}
-            className="w-32 px-2 py-1.5 border border-ink-faint/40 rounded-md text-[13px] bg-canvas-raised text-ink placeholder:text-ink-faint"
+            className={`w-32 ${fieldClass({ size: 'sm' })}`}
           />
           <Button variant="secondary" size="sm" onClick={savePreset} disabled={!presetName.trim()}>
             Save as preset
@@ -143,7 +144,7 @@ const CustomizeGamePage: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         // Locked out or no board yet: the room's board as a static preview.
         <div className="w-full max-w-[1200px] flex flex-col items-center gap-2">
           {!canEdit && (
-            <p className="text-[12px] text-ink-faint flex items-center gap-1.5">
+            <p className="text-xs text-ink-faint flex items-center gap-1.5">
               <GameIcon name="lock" size={12} /> Locked by the host — view only.
             </p>
           )}

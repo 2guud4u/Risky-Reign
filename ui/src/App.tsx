@@ -28,16 +28,12 @@ class ErrorBoundary extends React.Component<
     if (this.state.hasError) {
       return (
         <div className="flex items-center justify-center min-h-dvh bg-canvas-sunken">
-          <div className="bg-canvas-raised rounded-lg shadow p-8 max-w-[480px] w-full text-center">
+          <div className="bg-canvas-raised rounded-xl shadow-pop p-8 max-w-[480px] w-full text-center">
             <h1 className="text-2xl font-bold mb-3">Something went wrong</h1>
             <p className="text-ink-soft mb-5">
               The game hit an unexpected state. Reload to rejoin your room.
             </p>
-            <Button
-              variant="unstyled"
-              onClick={() => window.location.reload()}
-              className="w-full py-2 px-4 border-0 rounded-md text-[15px] font-semibold text-white bg-sky"
-            >
+            <Button variant="primary" onClick={() => window.location.reload()} className="w-full">
               Reload
             </Button>
           </div>

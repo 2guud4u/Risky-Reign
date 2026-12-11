@@ -200,12 +200,12 @@ const RoomSession: React.FC = () => {
           the viewport by 32px — a permanent scrollbar. */}
       <ConnectionBanner hidden={isConnected} onRetry={() => socket?.connect()} />
       {toast && (
-        <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-[100] bg-clay text-white text-[13px] font-semibold px-4 py-2 rounded-md shadow-lg">
+        <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-[100] bg-clay-deep text-white text-sm font-semibold px-4 py-2 rounded-md shadow-pop">
           {toast}
         </div>
       )}
       {notice && (
-        <div className="fixed bottom-[max(3.5rem,calc(1rem+env(safe-area-inset-bottom)))] left-1/2 -translate-x-1/2 z-[100] bg-gold-deep text-white text-[13px] font-semibold px-4 py-2 rounded-md shadow-lg">
+        <div className="fixed bottom-[max(3.5rem,calc(1rem+env(safe-area-inset-bottom)))] left-1/2 -translate-x-1/2 z-[100] bg-gold text-ink text-sm font-semibold px-4 py-2 rounded-md shadow-pop">
           {notice}
         </div>
       )}

@@ -7,3 +7,4 @@ export { default as OptionGrid } from './OptionGrid';
 export { default as TabBar } from './TabBar';
 export { default as Dice } from './Dice';
 export { default as SeatButton } from './SeatButton';
+export { default as GearMenu } from './GearMenu';

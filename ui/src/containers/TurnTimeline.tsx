@@ -57,11 +57,11 @@ const TurnTimeline: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   return (
     <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 max-w-[calc(100vw-2rem)] rounded-xl bg-canvas-raised shadow-pop border border-ink-faint/40 px-4 pt-2 pb-3 text-ink">
       <div className="flex items-center mb-1">
-        <span className="text-[12px] font-semibold text-ink-faint">Turn order</span>
+        <span className="text-xs font-semibold text-ink-faint">Turn order</span>
         <Button
           variant="unstyled"
           onClick={onClose}
-          className="ml-auto w-8 h-8 md:w-6 md:h-6 rounded text-ink-faint hover:text-ink-soft"
+          className="ml-auto w-8 h-8 md:w-6 md:h-6 rounded-sm text-ink-faint hover:text-ink-soft"
           aria-label="Close turn timeline"
         >
           <X size={14} />
@@ -88,19 +88,19 @@ const TurnTimeline: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                   <span className="absolute top-[9px] left-1/2 w-full h-0.5 bg-ink-faint/50" aria-hidden="true" />
                 )}
                 <span
-                  className={`relative z-10 rounded-full border-2 border-white shadow ${
+                  className={`relative z-10 rounded-full border-2 border-white shadow-card ${
                     now ? 'w-5 h-5 ring-2 ring-ink' : 'w-4 h-4 mt-0.5'
                   }`}
                   style={{ background: colorOf(pos.player) ?? C['board.fallback'] }}
                   aria-hidden="true"
                 />
                 <span
-                  className={`mt-1 max-w-full truncate text-[12px] ${now ? 'font-bold text-ink' : 'text-ink-soft'}`}
+                  className={`mt-1 max-w-full truncate text-xs ${now ? 'font-bold text-ink' : 'text-ink-soft'}`}
                 >
                   {name}
                 </span>
                 <span
-                  className={`mt-0.5 px-1.5 rounded text-[10px] font-bold uppercase tracking-wide text-white ${phaseColor(pos.phase)}`}
+                  className={`mt-0.5 px-1.5 rounded-sm text-2xs font-bold uppercase tracking-wide text-white ${phaseColor(pos.phase)}`}
                 >
                   {pos.phase}
                 </span>

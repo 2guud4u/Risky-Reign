@@ -74,7 +74,7 @@ const CannonShotModal: React.FC = () => {
               <SideName key={name} name={name} color={colors[name] ?? C['board.fallback']} you={name === me} align="right" />
             ))}
           </h2>
-          <div className="text-[12px] font-semibold text-ink-soft">
+          <div className="text-xs font-semibold text-ink-soft">
             {duel.chained ? 'Chain shot' : 'Single shot'}
           </div>
         </div>
@@ -350,7 +350,7 @@ const RollingPanel: React.FC<{
   return (
     <>
       <div className="rounded-lg bg-canvas-sunken border border-ink-faint/40 px-3 py-2">
-        <div className="text-[12px] font-bold text-ink-soft mb-1">The dice</div>
+        <div className="text-xs font-bold text-ink-soft mb-1">The dice</div>
         <div className="flex flex-col gap-1.5">
           <DieRow
             label={`${shot.shooterName}'s cannon`}
@@ -371,10 +371,10 @@ const RollingPanel: React.FC<{
       </div>
       {cannonOwed || myVictims.length > 0 ? (
         <div className="rounded-lg bg-gold-pale border-2 border-gold px-3 py-2 text-gold-deep attention-ring">
-          <div className="text-[14px] font-bold">
+          <div className="text-md font-bold">
             <GameIcon name="dice" size={14} className="inline -mt-0.5" /> Your roll
           </div>
-          <div className="text-[12px]">
+          <div className="text-xs">
             {cannonOwed && myVictims.length > 0
               ? 'Click the cannon to fire, then click your soldiers to dodge.'
               : cannonOwed
@@ -383,11 +383,11 @@ const RollingPanel: React.FC<{
           </div>
         </div>
       ) : (
-        <div className="rounded-lg bg-canvas-sunken border border-ink-faint/40 px-3 py-2 text-[13px] text-ink-soft">
+        <div className="rounded-lg bg-canvas-sunken border border-ink-faint/40 px-3 py-2 text-sm text-ink-soft">
           Waiting for {[...new Set(waitingOn)].join(', ')} to roll…
         </div>
       )}
-      <p className="m-0 text-[12px] text-ink-faint">
+      <p className="m-0 text-xs text-ink-faint">
         The cannon wins ties; a margin of 2+ destroys.
       </p>
     </>
@@ -405,22 +405,22 @@ const ResolvedPanel: React.FC<{
   return (
     <>
       <div className="rounded-lg bg-canvas-sunken border border-ink-faint/40 px-3 py-2">
-        <div className="text-[12px] font-bold text-ink-soft mb-1">The dice</div>
+        <div className="text-xs font-bold text-ink-soft mb-1">The dice</div>
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[12px] text-ink-soft">{shot.shooterName}'s cannon</span>
-            <span className="text-[14px] font-bold text-ink">{shot.cannonRoll}</span>
+            <span className="text-xs text-ink-soft">{shot.shooterName}'s cannon</span>
+            <span className="text-md font-bold text-ink">{shot.cannonRoll}</span>
           </div>
           {shot.victims.map((v) => (
             <div key={v.soldierId} className="flex items-center justify-between gap-2">
-              <span className="text-[12px] text-ink-soft">
+              <span className="text-xs text-ink-soft">
                 {v.ownerName}'s {v.type === 'cannon' ? 'cannon' : 'soldier'}
               </span>
               <span className="flex items-center gap-2">
-                <span className="text-[14px] font-bold text-ink">{v.roll}</span>
+                <span className="text-md font-bold text-ink">{v.roll}</span>
                 {v.outcome && (
                   <span
-                    className={`text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded ${
+                    className={`text-2xs font-extrabold uppercase px-1.5 py-0.5 rounded-sm ${
                       v.outcome === 'kill'
                         ? 'bg-clay-pale text-clay'
                         : v.outcome === 'injure'
@@ -437,24 +437,25 @@ const ResolvedPanel: React.FC<{
         </div>
       </div>
       {banner && (
-        <div className={`text-center rounded-md py-1.5 font-extrabold text-[15px] ${banner.cls}`}>
+        <div className={`text-center rounded-md py-1.5 font-extrabold text-base ${banner.cls}`}>
           {banner.text}
         </div>
       )}
       {shot.shooterName === me ? (
         <Button
+          variant="confirm"
           onClick={onContinue}
-          className="w-full !bg-sky !text-white !font-semibold hover:!bg-sky-soft"
+          className="w-full"
         >
           Continue
         </Button>
       ) : (
-        <p className="m-0 text-[13px] text-ink-faint text-center italic">
+        <p className="m-0 text-sm text-ink-faint text-center italic">
           Waiting for {shot.shooterName} to continue…
         </p>
       )}
       {reduce && (
-        <p className="m-0 text-[12px] text-ink-faint text-center">
+        <p className="m-0 text-xs text-ink-faint text-center">
           Reduced motion: the replay is skipped — the dice above are the result.
         </p>
       )}
@@ -489,9 +490,9 @@ const DieRow: React.FC<{
   onRoll: () => void;
 }> = ({ label, roll, owed, onRoll }) => (
   <div className="flex items-center justify-between gap-2">
-    <span className="text-[12px] text-ink-soft">{label}</span>
+    <span className="text-xs text-ink-soft">{label}</span>
     {roll !== null ? (
-      <span className="text-[14px] font-bold text-ink">{roll}</span>
+      <span className="text-md font-bold text-ink">{roll}</span>
     ) : owed ? (
       <Button
         variant="unstyled"
@@ -541,16 +542,16 @@ const WallShotPanel: React.FC<{
         <div className="flex items-center justify-center gap-6 rounded-lg bg-canvas-sunken border border-ink-faint/40 px-4 py-3">
           <div className="flex flex-col items-center gap-1">
             <GameIcon name="cannon" size={48} className="text-ink-soft" />
-            <span className="text-[11px] font-semibold text-ink-soft">Cannon</span>
+            <span className="text-xs font-semibold text-ink-soft">Cannon</span>
           </div>
           <div className="flex flex-col items-center gap-1">
             <GameIcon name="wall" size={48} className={shot.breached ? 'text-clay-soft' : 'text-ink-faint'} />
-            <span className="text-[11px] font-semibold text-ink-soft">Wall</span>
+            <span className="text-xs font-semibold text-ink-soft">Wall</span>
           </div>
         </div>
         {!shot.explosive && (
           <div className="flex flex-col items-center gap-1">
-            <span className="text-[10px] uppercase tracking-wide text-ink-faint font-semibold">
+            <span className="text-2xs uppercase tracking-wide text-ink-faint font-semibold">
               Needs {shot.threshold}+
             </span>
             {shot.roll !== null ? (
@@ -565,30 +566,31 @@ const WallShotPanel: React.FC<{
           </div>
         )}
         {resolved && (
-          <div className={`text-center rounded-md py-1.5 font-extrabold text-[15px] ${banner.cls}`}>
+          <div className={`text-center rounded-md py-1.5 font-extrabold text-base ${banner.cls}`}>
             {banner.text}
           </div>
         )}
         {pending &&
           (isShooter ? (
-            <p className="m-0 text-[13px] text-ink-soft text-center">
+            <p className="m-0 text-sm text-ink-soft text-center">
               Roll {shot.threshold}+ to breach {shot.wallOwnerName}&rsquo;s wall.
             </p>
           ) : (
-            <p className="m-0 text-[13px] text-ink-faint text-center italic">
+            <p className="m-0 text-sm text-ink-faint text-center italic">
               Waiting for {shot.shooterName} to roll the breach die…
             </p>
           ))}
         {resolved && !dismissed && isShooter && (
           <Button
+            variant="confirm"
             onClick={onContinue}
-            className="w-full !bg-sky !text-white !font-semibold hover:!bg-sky-soft"
+            className="w-full"
           >
             Continue
           </Button>
         )}
         {resolved && !dismissed && !isShooter && (
-          <p className="m-0 text-[13px] text-ink-faint text-center italic">
+          <p className="m-0 text-sm text-ink-faint text-center italic">
             Waiting for {shot.shooterName} to continue…
           </p>
         )}

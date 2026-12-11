@@ -23,14 +23,14 @@ const Tally: React.FC<{ name: string; alive: number; inj: number; dead: number; 
   won,
 }) => (
   <div className={`rounded-lg border px-2.5 py-1.5 ${won ? 'border-gold bg-gold-pale' : 'border-ink-faint/40 bg-canvas-raised'}`}>
-    <div className="flex items-center gap-1 text-[13px] font-semibold truncate">
+    <div className="flex items-center gap-1 text-sm font-semibold truncate">
       {won && <GameIcon name="trophy" size={13} />}
       {name}
     </div>
-    <div className="flex gap-1.5 mt-1 text-[11px] font-semibold">
-      <span className="px-1.5 rounded bg-moss-pale text-moss">{alive} standing</span>
-      {inj > 0 && <span className="px-1.5 rounded bg-gold-pale text-gold-deep">{inj} injured</span>}
-      {dead > 0 && <span className="px-1.5 rounded bg-clay-pale text-clay">{dead} killed</span>}
+    <div className="flex gap-1.5 mt-1 text-xs font-semibold">
+      <span className="px-1.5 rounded-sm bg-moss-pale text-moss">{alive} standing</span>
+      {inj > 0 && <span className="px-1.5 rounded-sm bg-gold-pale text-gold-deep">{inj} injured</span>}
+      {dead > 0 && <span className="px-1.5 rounded-sm bg-clay-pale text-clay">{dead} killed</span>}
     </div>
   </div>
 );
@@ -69,7 +69,7 @@ export const BattleOutcomePanel: React.FC<BattleOutcomePanelProps> = ({
   return (
     <div className="flex flex-col gap-2.5">
       <div
-        className={`rounded-lg px-3 py-2 text-center text-[16px] font-extrabold ${
+        className={`rounded-lg px-3 py-2 text-center text-base font-extrabold ${
           iWon ? 'bg-gold-soft text-ink' : iLost ? 'bg-ink-soft text-white' : 'bg-canvas-sunken text-ink'
         }`}
       >
@@ -78,13 +78,13 @@ export const BattleOutcomePanel: React.FC<BattleOutcomePanelProps> = ({
       </div>
 
       {battle.forfeitedBy && (
-        <div className="text-[12px] text-center text-ink-faint">
+        <div className="text-xs text-center text-ink-faint">
           <GameIcon name="capture" size={12} className="inline -mt-0.5" /> {battle.forfeitedBy === me ? 'You' : battle.forfeitedBy} fled — the battle counts as a loss
         </div>
       )}
 
       {battle.robberFight ? (
-        <div className="text-[13px] text-center">
+        <div className="text-sm text-center">
           <GameIcon name="dice" size={13} className="inline -mt-0.5" /> {soldierRoll} vs robber {robberRoll} — {wonRoll ? 'robber bag taken!' : 'your soldier was killed'}
         </div>
       ) : (
@@ -109,7 +109,7 @@ export const BattleOutcomePanel: React.FC<BattleOutcomePanelProps> = ({
       {/* After defeating the robber, the winner may move it to an adjacent hex. */}
       {robberDefeatedBy && robberDefeatedBy.playerName === me && (
         <div className="flex flex-col gap-1">
-          <div className="text-[12px] font-semibold text-ink-soft">Move the robber to:</div>
+          <div className="text-xs font-semibold text-ink-soft">Move the robber to:</div>
           <div className="flex flex-wrap gap-1">
             {robberTargets(board, robberDefeatedBy.fromHexId).map((hexId) => {
               const hex = board.hexes[hexId];
@@ -129,9 +129,9 @@ export const BattleOutcomePanel: React.FC<BattleOutcomePanelProps> = ({
       )}
 
       <Button
-        variant="unstyled"
+        variant="secondary"
         onClick={onExit}
-        className="w-full rounded-lg py-2.5 text-[14px] font-bold bg-ink text-white hover:bg-ink-soft"
+        className="w-full rounded-lg"
       >
         Close
       </Button>

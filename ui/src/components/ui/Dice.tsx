@@ -57,7 +57,7 @@ const Dice: React.FC<DiceProps> = ({ value, size, canRoll, onRoll, circle }) => 
   <button
     type="button"
     onClick={canRoll ? onRoll : undefined}
-    className={`${circle ? 'rounded-full shadow-lg' : 'rounded-lg'} border-2 flex items-center justify-center font-bold text-ink ${
+    className={`${circle ? 'rounded-full shadow-pop' : 'rounded-lg'} border-2 flex items-center justify-center font-bold text-ink ${
       canRoll
         ? 'border-gold bg-gold-pale cursor-pointer hover:bg-gold-soft/40 active:scale-90 transition-transform motion-reduce:active:scale-100'
         : 'border-ink-faint/50 bg-canvas-raised'

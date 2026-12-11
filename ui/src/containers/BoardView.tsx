@@ -7,7 +7,7 @@ import { useOnEffect } from '../effects';
 import { SoldierBadges } from '../components/SoldierBadges';
 import { BoardSoldiers } from '../components/board/BoardSoldiers';
 import { playerColorMap } from '../utils/soldierPlacement';
-import { actableSoldierIds, knightSpawnTargets } from '../board/selectors';
+import { actableSoldierIds, knightSpawnTargets, sailSnapTarget } from '../board/selectors';
 import { HexLayer } from '../components/board/HexLayer';
 import { EdgeLayer, VertexLayer } from '../components/board/PieceLayers';
 import { StructureLayer } from '../components/board/StructureLayer';
@@ -26,10 +26,13 @@ import {
   BOARD_MIN_SCALE,
   BOARD_RENDER_MARGIN,
   BOARD_VIEWBOX_MARGIN,
+  BOARD_VERTEX_SIZE,
   PROJ_SIZE,
   SAIL_FIT_PADDING,
+  SAIL_SNAP_RADIUS,
   SELECT_FOCUS_ZOOM,
 } from '../constants';
+import { mouseToSvgPoint } from '../utils/boardInteraction';
 import { robberSpriteBox } from '../utils/hex';
 import type { BoardPendingActions } from './game/pendingPresentation';
 import type { DevArmed } from '../components/DevPanel';
@@ -138,23 +141,36 @@ const BoardView: React.FC<{
 
   const { focusOn, restoreView, fitView, zoomToFit, forgetView } = viewport;
 
-  // Sail pick-mode: the reachable water vertices (BFS within shipSteps) and
-  // their hop paths. A click emits one moveShip per hop along the path.
+  // Sail pick-mode: the reachable water vertices (within the ship's wind)
+  // and the snap destination under the pointer — the closest legal vertex to
+  // the cursor. One click commits the whole sail; there are no hop rings.
   const sailTargetPaths = useMemo(
     () => gameRoom && currentPlayer && sailingShipId && !currentPlayer.eliminated && isPlaying
       ? planShipSail(gameRoom, currentPlayer.name, sailingShipId).paths
       : null,
     [gameRoom, currentPlayer, sailingShipId, isPlaying],
   );
-  const [sailHoverId, setSailHoverId] = useState<string | null>(null);
-  const sailHoverPath = sailHoverId ? sailTargetPaths?.get(sailHoverId) : undefined;
+  const [sailPointer, setSailPointer] = useState<{ x: number; y: number } | null>(null);
+  const sailSnap = useMemo(
+    () => sailSnapTarget(gameRoom, currentPlayer?.name, sailingShipId, sailPointer, SAIL_SNAP_RADIUS),
+    [gameRoom, currentPlayer?.name, sailingShipId, sailPointer],
+  );
+  /** While a ship is in pick mode, the pointer's board coordinates drive the
+   *  snap: the closest legal destination within SAIL_SNAP_RADIUS. */
+  const handleSailPointerMove = useCallback(
+    (e: React.PointerEvent<SVGSVGElement>) => {
+      if (!sailingShipId) return;
+      setSailPointer(mouseToSvgPoint(e, svgRef.current));
+    },
+    [sailingShipId]
+  );
   // Entering pick mode zooms out to frame the ship with every reachable
   // vertex (once per ship — later room updates don't re-frame).
   const sailFittedRef = useRef<string | null>(null);
   useEffect(() => {
     if (!sailingShipId || !board) {
       sailFittedRef.current = null;
-      setSailHoverId(null);
+      setSailPointer(null);
       return;
     }
     if (!sailTargetPaths?.size) {
@@ -171,16 +187,17 @@ const BoardView: React.FC<{
     zoomToFit(points, SAIL_FIT_PADDING);
   }, [sailingShipId, board, sailTargetPaths, zoomToFit, setSelectedObject]);
 
-  /** Only a highlighted destination commits the plotted hops. */
+  /** Only the snapped destination commits the sail — one move, whole wind. */
   const commitSail = useCallback(
     (targetId: string) => {
-      const path = sailTargetPaths?.get(targetId);
-      if (!path || !sailingShipId) return;
-      for (const hop of path) moveShip(sailingShipId, hop);
-      forgetView(); // Keep the route framed after a sail, not after a cancel.
+      if (!sailSnap || sailSnap.vertexId !== targetId || !sailingShipId) return;
+      // The server validates the whole path in one move; the client only
+      // names the destination.
+      moveShip(sailingShipId, targetId);
+      forgetView(); // Keep the destination framed after a sail, not after a cancel.
       setSelectedObject(null);
     },
-    [sailingShipId, sailTargetPaths, moveShip, forgetView, setSelectedObject]
+    [sailingShipId, sailSnap, moveShip, forgetView, setSelectedObject]
   );
   const handleBoardContextMenu = useCallback(
     (e: React.MouseEvent) => {
@@ -381,161 +398,165 @@ const BoardView: React.FC<{
           style={{ touchAction: 'none', cursor: sailingShipId ? 'crosshair' : undefined }}
           onDragStart={(e) => e.preventDefault()}
           onPointerDown={onPointerDown}
+          onPointerMove={handleSailPointerMove}
           onPointerLeave={onPointerLeave}
           onClickCapture={onClickCapture}
           onContextMenu={handleBoardContextMenu}
           onDoubleClick={viewport.onDoubleClick}
         >
           <PieceOutlineProvider>
-          {/* Hex tiles layer (robber clickable; targets clickable while a
-              robber move is pending) */}
-          <HexLayer
-            hexes={hexes}
-            robberTargetIds={robberTargetIds}
-            rollTotal={rollTotal}
-            onRobberPointerDown={onRobberPress}
-            onRobberClick={onRobberClick}
-            onHexClick={selectRobberTarget}
-            onRobberHover={onRobberHover}
-          />
-
-          {/* Edges layer */}
-          <EdgeLayer edges={edges} onClick={handleEdgeClick} onHover={setHoveredEdgeId} />
-          {/* Trade ports (harbors): one icon per dock, with a little road
-              to each of the 1-2 vertices it serves. */}
-          <PortLayer portGroups={portGroups} />
-
-          {/* Vertices layer: hit areas and dots. */}
-          <VertexLayer vertices={vertices} onClick={handleVertexClick} onHover={setHoveredVertexId} />
-
-          {/* Walls, settlements and cities, depth-sorted together so the
-              piece standing nearer the viewer draws on top. */}
-          <StructureLayer
-            vertices={vertices}
-            edges={edges}
-            onVertexClick={handleVertexClick}
-            onVertexHover={setHoveredVertexId}
-          />
-
-          {/* Build animations: piece pops/grow/smoke replayed from board
-              diffs; cosmetic only, claims the real piece while playing. */}
-          <BuildAnimationLayer base={base} colorOf={colorOf} />
-
-          {/* Ships on their water vertices (above the vertex layer so a
-              click reaches the ship first). */}
-          <ShipLayer
-            board={board}
-            selectedShipId={selectedObject?.type === 'ship' ? selectedObject.id : null}
-            colorOf={colorOf}
-            playerColors={playerColors}
-            detailed={viewport.detailed}
-            pickableSoldierIds={pickableCrewIds}
-            pickedSoldierIds={pickedSoldierIds}
-            boltedSoldierIds={boltedSoldierIds}
-            onCrewClick={togglePickedSoldier}
-            onCrewDragStart={onCrewPress}
-            onClick={handleShipClick}
-          />
-
-          {/* Soldiers: count badges below DETAIL_ZOOM_IN; individual soldier
-              SVGs at or above that zoom. */}
-          {viewport.detailed ? (
-            <BoardSoldiers
-              board={board}
-              playerColors={playerColors}
-              onSelect={handleSoldierSelect}
-              selectedVertexId={selectedVertexId}
-              pickableSoldierIds={pickableSoldierIds}
-              boltedSoldierIds={boltedSoldierIds}
-              draggableSoldierIds={draggableSoldierIds}
-              pickedSoldierIds={pickedSoldierIds}
-              onSoldierClick={togglePickedSoldier}
-              onSoldierDragStart={onSoldierPress}
+            {/* Hex tiles layer (robber clickable; targets clickable while a
+                robber move is pending) */}
+            <HexLayer
+              hexes={hexes}
+              robberTargetIds={robberTargetIds}
+              rollTotal={rollTotal}
+              onRobberPointerDown={onRobberPress}
+              onRobberClick={onRobberClick}
+              onHexClick={selectRobberTarget}
+              onRobberHover={onRobberHover}
             />
-          ) : (
-            <SoldierBadges
-              soldierGroups={soldierGroups}
+
+            {/* Edges layer */}
+            <EdgeLayer edges={edges} onClick={handleEdgeClick} onHover={setHoveredEdgeId} />
+            {/* Trade ports (harbors): one icon per dock, with a little road
+                to each of the 1-2 vertices it serves. */}
+            <PortLayer portGroups={portGroups} />
+
+            {/* Vertices layer: hit areas and dots. */}
+            <VertexLayer vertices={vertices} onClick={handleVertexClick} onHover={setHoveredVertexId} />
+
+            {/* Walls, settlements and cities, depth-sorted together so the
+                piece standing nearer the viewer draws on top. */}
+            <StructureLayer
+              vertices={vertices}
+              edges={edges}
+              onVertexClick={handleVertexClick}
+              onVertexHover={setHoveredVertexId}
+            />
+
+            {/* Build animations: piece pops/grow/smoke replayed from board
+                diffs; cosmetic only, claims the real piece while playing. */}
+            <BuildAnimationLayer base={base} colorOf={colorOf} />
+
+            {/* Ships on their water vertices (above the vertex layer so a
+                click reaches the ship first). The hull covering its vertex is
+                how the vertex's own options reach the player: the ship's
+                bubble list carries them (see boardActions). */}
+            <ShipLayer
+              board={board}
+              selectedShipId={selectedObject?.type === 'ship' ? selectedObject.id : null}
+              colorOf={colorOf}
+              playerColors={playerColors}
+              detailed={viewport.detailed}
+              pickableSoldierIds={pickableCrewIds}
+              pickedSoldierIds={pickedSoldierIds}
+              boltedSoldierIds={boltedSoldierIds}
+              onCrewClick={togglePickedSoldier}
+              onCrewDragStart={onCrewPress}
+              onClick={handleShipClick}
+            />
+
+            {/* Soldiers: count badges below DETAIL_ZOOM_IN; individual soldier
+                SVGs at or above that zoom. */}
+            {viewport.detailed ? (
+              <BoardSoldiers
+                board={board}
+                playerColors={playerColors}
+                onSelect={handleSoldierSelect}
+                selectedVertexId={selectedVertexId}
+                pickableSoldierIds={pickableSoldierIds}
+                boltedSoldierIds={boltedSoldierIds}
+                draggableSoldierIds={draggableSoldierIds}
+                pickedSoldierIds={pickedSoldierIds}
+                onSoldierClick={togglePickedSoldier}
+                onSoldierDragStart={onSoldierPress}
+              />
+            ) : (
+              <SoldierBadges
+                soldierGroups={soldierGroups}
+                vertices={board.vertices}
+                colorOf={colorOf}
+                canDragSoldier={canDragBadge}
+                onDragStart={onSoldierPress}
+                onSelect={handleSoldierSelect}
+              />
+            )}
+
+            {/* Drag feedback: drop-target rings and the cursor-following ghost */}
+            <DragOverlays
+              {...dragFeedback}
               vertices={board.vertices}
               colorOf={colorOf}
-              canDragSoldier={canDragBadge}
-              onDragStart={onSoldierPress}
-              onSelect={handleSoldierSelect}
             />
-          )}
 
-          {/* Drag feedback: drop-target rings and the cursor-following ghost */}
-          <DragOverlays
-            {...dragFeedback}
-            vertices={board.vertices}
-            colorOf={colorOf}
-          />
+            {/* Knight spawn targets (pulsing rings), above the soldiers. */}
+            {!sailingShipId && spawnTargets.length > 0 && <SpawnTargetLayer targets={spawnTargets} onSelect={handleVertexClick} />}
 
-          {/* Knight spawn targets (pulsing rings), above the soldiers. */}
-          {!sailingShipId && spawnTargets.length > 0 && <SpawnTargetLayer targets={spawnTargets} onSelect={handleVertexClick} />}
-
-          {/* Sail rings sit above the troops and preview the chosen route. */}
-          {sailingShipId && !!sailTargetPaths?.size && (
-            <>
-              {sailHoverPath && board.ships[sailingShipId] && (
-                <polyline
-                  points={[board.ships[sailingShipId].vertexId, ...sailHoverPath]
-                    .map((id) => board.vertices[id].position)
-                    .map(({ x, y }) => `${x},${y}`)
-                    .join(' ')}
-                  fill="none"
-                  stroke={C['sky.soft']}
-                  strokeWidth={4}
-                  strokeDasharray="10 8"
-                  strokeLinecap="round"
-                  opacity={0.8}
+            {/* Sail pick-mode: a green tint on the vertex the pointer snaps
+                to (the closest legal destination); clicking it commits the
+                sail. No rings, no route preview — illegal spots never snap. */}
+            {sailingShipId && sailSnap && (
+              <>
+                <circle
+                  cx={board.vertices[sailSnap.vertexId].position.x}
+                  cy={board.vertices[sailSnap.vertexId].position.y}
+                  r={BOARD_VERTEX_SIZE * 3}
+                  fill={C['board.checkSoft']}
+                  fillOpacity={0.35}
+                  stroke={C['board.check']}
+                  strokeWidth={3}
                   pointerEvents="none"
                 />
-              )}
-              <SpawnTargetLayer
-                targets={[...sailTargetPaths].map(([id, path]) => ({
-                  id,
-                  position: board.vertices[id].position,
-                  badge: path.length,
-                }))}
-                onSelect={commitSail}
-                onHover={setSailHoverId}
-                label="Sail here"
-                tone="blue"
+                {/* Invisible click target over the snapped vertex — the ship's
+                    own sprite does not cover it, so the click lands here. */}
+                <circle
+                  cx={board.vertices[sailSnap.vertexId].position.x}
+                  cy={board.vertices[sailSnap.vertexId].position.y}
+                  r={BOARD_VERTEX_SIZE * 3}
+                  fill="transparent"
+                  role="button"
+                  aria-label="Sail here"
+                  style={{ cursor: 'pointer' }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    commitSail(sailSnap.vertexId);
+                  }}
+                />
+              </>
+            )}
+
+            {/* "Move me" hint: the finger's tip sits on the drawn robber sprite
+                (its box top), so the hint follows the robber wherever it stands
+                and mid-drag it hides. */}
+            {robberTargetIds && !dragFeedback.robberDrag && robberHex && (
+              <PointerFinger
+                at={{
+                  x: robberHex.position.x,
+                  y: robberSpriteBox(
+                    robberHex.position.x,
+                    robberHex.position.y,
+                    PROJ_SIZE
+                  ).y,
+                }}
               />
-            </>
-          )}
+            )}
 
-          {/* "Move me" hint: the finger's tip sits on the drawn robber sprite
-              (its box top), so the hint follows the robber wherever it stands
-              and mid-drag it hides. */}
-          {robberTargetIds && !dragFeedback.robberDrag && robberHex && (
-            <PointerFinger
-              at={{
-                x: robberHex.position.x,
-                y: robberSpriteBox(
-                  robberHex.position.x,
-                  robberHex.position.y,
-                  PROJ_SIZE
-                ).y,
-              }}
-            />
-          )}
+            {/* Setup coach: a clickable ring + finger on a suggested spot, until
+                its build bubble is open (the bubble then gets the finger). */}
+            {coach && !coach.bubbleOpen && (
+              <PointerFinger
+                at={coach.at}
+                label={coach.caption}
+                onTargetClick={() =>
+                  coach.key === 'settlement' ? handleVertexClick(coach.targetId) : handleEdgeClick(coach.targetId)
+                }
+              />
+            )}
 
-          {/* Setup coach: a clickable ring + finger on a suggested spot, until
-              its build bubble is open (the bubble then gets the finger). */}
-          {coach && !coach.bubbleOpen && (
-            <PointerFinger
-              at={coach.at}
-              label={coach.caption}
-              onTargetClick={() =>
-                coach.key === 'settlement' ? handleVertexClick(coach.targetId) : handleEdgeClick(coach.targetId)
-              }
-            />
-          )}
-
-          {/* Robber's bag: dialog popup over the hovered robber (top layer so
-              it isn't covered by the hexes). */}
-          <RobberBagPopup hex={hexes.find((h) => h.id === hoveredRobberHexId) ?? null} />
+            {/* Robber's bag: dialog popup over the hovered robber (top layer so
+                it isn't covered by the hexes). */}
+            <RobberBagPopup hex={hexes.find((h) => h.id === hoveredRobberHexId) ?? null} />
           </PieceOutlineProvider>
         </svg>
       </div>

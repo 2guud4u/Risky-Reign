@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { createPortal } from 'react-dom';
+import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { X } from 'lucide-react';
 import Button from './Button';
 
@@ -17,6 +18,11 @@ interface ModalProps {
   width?: string;
   /** Footer buttons — rendered in a bottom row. */
   footer?: React.ReactNode;
+  /** Render into <body>. For modals opened from inside the game shell — a
+   *  fixed, stacking-context layer — which otherwise can't rise above
+   *  body-level overlays like the dice tray, whatever their z-index. Prompts
+   *  stay in place: their layer wrapper (inert, z-order) must contain them. */
+  portal?: boolean;
   children: React.ReactNode;
 }
 
@@ -30,8 +36,15 @@ const Modal: React.FC<ModalProps> = ({
   'aria-label': ariaLabel,
   width = 'max-w-md',
   footer,
+  portal = false,
   children,
 }) => {
+  const reduceMotion = useReducedMotion();
+  // Reduced motion keeps the fade and drops the scale/slide.
+  const cardFrom = reduceMotion ? { opacity: 0 } : { scale: 0.92, opacity: 0, y: 12 };
+  const cardTo = reduceMotion ? { opacity: 1 } : { scale: 1, opacity: 1, y: 0 };
+  const cardExit = reduceMotion ? { opacity: 0 } : { scale: 0.95, opacity: 0, y: 8 };
+
   // Escape dismisses (same affordance as the backdrop click + header X).
   useEffect(() => {
     if (!open || !onClose) return;
@@ -42,7 +55,7 @@ const Modal: React.FC<ModalProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
-  return (
+  const modal = (
     <AnimatePresence>
       {open && (
         <motion.div
@@ -60,9 +73,9 @@ const Modal: React.FC<ModalProps> = ({
         >
           <motion.div
             className={`w-full ${width} stone-card rounded-xl p-5 flex flex-col gap-3 max-h-[90vh]`}
-            initial={{ scale: 0.92, opacity: 0, y: 12 }}
-            animate={{ scale: 1, opacity: 1, y: 0 }}
-            exit={{ scale: 0.95, opacity: 0, y: 8 }}
+            initial={cardFrom}
+            animate={cardTo}
+            exit={cardExit}
             transition={{ type: 'spring', stiffness: 420, damping: 30 }}
           >
             {title && (
@@ -70,9 +83,8 @@ const Modal: React.FC<ModalProps> = ({
                 <h2 className="m-0 text-lg font-bold text-ink">{title}</h2>
                 {onClose && (
                   <Button
-                    variant="ghost"
-                    size="sm"
-                    className="!p-1.5"
+                    variant="unstyled"
+                    className="p-1.5 rounded-md text-ink-soft hover:bg-canvas-sunken hover:text-ink transition-colors"
                     onClick={onClose}
                     aria-label="Close"
                   >
@@ -88,6 +100,7 @@ const Modal: React.FC<ModalProps> = ({
       )}
     </AnimatePresence>
   );
+  return portal ? createPortal(modal, document.body) : modal;
 };
 
 export default Modal;

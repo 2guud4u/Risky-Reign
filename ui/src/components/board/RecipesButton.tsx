@@ -67,6 +67,7 @@ const RecipesButton: React.FC = () => {
       />
 
       <Modal
+        portal
         open={open}
         onClose={() => setOpen(false)}
         title="Info"
@@ -74,7 +75,7 @@ const RecipesButton: React.FC = () => {
         width="max-w-[640px]"
       >
         <TabBar
-          className="flex-wrap mb-3"
+          className="mb-3"
           tabs={TABS.map((t) => ({ key: t.key, label: t.label }))}
           active={tab}
           onChange={setTab}

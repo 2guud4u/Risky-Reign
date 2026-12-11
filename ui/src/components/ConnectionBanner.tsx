@@ -14,13 +14,13 @@ const ConnectionBanner: React.FC<{ hidden: boolean; message?: string; onRetry?: 
 }) => {
   if (hidden) return null;
   return (
-    <div className="fixed top-[env(safe-area-inset-top)] left-1/2 -translate-x-1/2 z-[100] bg-gold text-white text-[13px] font-semibold px-4 py-1.5 rounded-b-md shadow-lg flex items-center gap-2">
+    <div className="fixed top-[env(safe-area-inset-top)] left-1/2 -translate-x-1/2 z-[100] bg-gold text-ink text-sm font-semibold px-4 py-1.5 rounded-b-md shadow-pop flex items-center gap-2">
       {message ?? 'Connection lost — reconnecting…'}
       {onRetry && (
         <Button
           variant="unstyled"
           onClick={onRetry}
-          className="bg-canvas-raised/20 hover:bg-canvas-raised/30 rounded px-2 py-0.5"
+          className="bg-ink/10 hover:bg-ink/20 rounded-sm px-2 py-0.5"
         >
           Retry now
         </Button>
