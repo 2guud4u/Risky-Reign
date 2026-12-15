@@ -142,7 +142,7 @@ const ResourceDisplay: React.FC = () => {
         {/* Dev cards: tap a playable card to reveal its Play chip. */}
         <div className="flex items-end gap-1.5">
           {me.developmentCards.length === 0 && (
-            <div className="w-[48px] h-[68px] flex items-center justify-center rounded-lg border-2 border-dashed border-white/40 text-xs text-white/70 text-center px-1">
+            <div className="w-14 h-[68px] flex items-center justify-center rounded-lg border-2 border-dashed border-white/40 text-xs text-white/70 text-center px-1">
               No dev cards
             </div>
           )}
@@ -165,7 +165,7 @@ const ResourceDisplay: React.FC = () => {
                   setChoice({ hand, item: i });
                 }}
                 title={`${meta.label}${lockedThisTurn ? ' — playable next turn' : playBlock ? ` — ${playBlock}` : playable ? ' — tap to select, tap again to play' : ''}`}
-                className={`relative flex flex-col items-center justify-center w-12 h-[68px] rounded-lg border-2 shadow-card transition-transform ${
+                className={`relative flex flex-col items-center justify-center w-14 h-[68px] rounded-lg border-2 shadow-card transition-transform ${
                   selected ? '-translate-y-2 ring-2 ring-gold' : ''
                 } ${lockedThisTurn ? 'opacity-50' : 'hover:-translate-y-1.5'} bg-gold-pale border-gold-soft`}
               >
@@ -193,8 +193,8 @@ const ResourceDisplay: React.FC = () => {
             aria-expanded={buyOpen}
             aria-label={buyOpen && buyCheck.allowed ? 'Confirm: Buy development card' : 'Buy development card'}
             title={buyOpen ? (buyCheck.allowed ? `Buy for ${priceLabel(DevelopmentCardPrice)} — tap again` : buyCheck.reason ?? "Can't buy") : `Buy a development card (${priceLabel(DevelopmentCardPrice)})`}
-            className={`flex flex-col items-center justify-center gap-0.5 rounded-lg border-2 text-xs font-bold transition-all ${
-              buyOpen ? 'w-auto px-2 h-[68px]' : 'w-12 h-[68px]'
+            className={`flex flex-col items-center justify-center gap-0.5 rounded-lg border-2 text-xs font-bold transition-[background-color,border-color,color] duration-fast ${
+              buyOpen ? 'w-auto px-2 h-[68px]' : 'w-14 h-[68px]'
             } ${
               buyOpen
                 ? buyCheck.allowed

@@ -70,7 +70,7 @@ const Counter: React.FC<{ value: number; max?: number; onChange: (v: number) => 
 
 /** A section heading with an optional count pill. */
 const SectionTitle: React.FC<{ children: React.ReactNode; count?: number; accent?: string }> = ({ children, count, accent }) => (
-  <h4 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-ink-soft m-0 mb-2">
+  <h4 className="flex items-center gap-2 text-sm font-semibold text-ink-soft m-0 mb-2">
     {children}
     {count !== undefined && (
       <span className={`px-1.5 rounded-full text-xs font-bold text-white ${accent ?? 'bg-ink-faint'}`}>{count}</span>
@@ -373,14 +373,7 @@ const TradeTab: React.FC<{
     <div className="flex flex-col gap-4">
       {/* Who can trade right now: only the turn owner makes trades; everyone
           else can only respond to the turn owner's offers. */}
-      {isTurnOwner ? (
-        <div className="flex items-center gap-2 text-sm rounded-lg px-3 py-2 bg-phase-build text-white shadow-card">
-          <GameIcon name="trade" size={14} />
-          <span>
-            <strong>Your turn</strong> — trade with the bank or any player.
-          </span>
-        </div>
-      ) : (
+      {!isTurnOwner && (
         <div className="flex items-center gap-2 text-sm rounded-lg px-3 py-2 border border-gold bg-gold-pale text-gold-deep">
           <Dot color={turnOwnerColor} size={12} />
           <span>

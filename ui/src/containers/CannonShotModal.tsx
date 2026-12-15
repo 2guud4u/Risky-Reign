@@ -497,7 +497,7 @@ const DieRow: React.FC<{
       <Button
         variant="unstyled"
         onClick={onRoll}
-        className="rounded-full border-2 border-sky grid place-items-center text-sky font-bold animate-pulse hover:bg-sky-pale"
+        className="rounded-full border-2 border-sky grid place-items-center text-sky font-bold animate-pulse motion-reduce:animate-none hover:bg-sky-pale"
         style={{ width: 28, height: 28, fontSize: 14 }}
         aria-label={`Roll ${label}'s die`}
       >

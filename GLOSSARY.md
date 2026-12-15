@@ -12,8 +12,8 @@
 | Players panel | The scrollable column of player chips opened by the 👤 button on the map's left edge. |
 | Player chip | One compact row per player: color dot, name, bonus glyphs (🛤️⚔️👑⛵), ⭐VP, 🃏cards. |
 | Hand tray | The wood-grain bar along the bottom edge: resource cards fanned left, dev cards right with a Buy tile; collapses to a pull tab on phones. |
-| Info modal | The tabbed dialog from the ⓘ button on the map's left edge: Pieces, Recipes, Achievements. Every tab shows only what the room's piece flags enable. |
-| Pieces tab | The Info modal's first tab: one card per piece (Soldier, Robber, Cannon, Wall, Ship) with cost and ability bullets; a sidebar (chips on narrow screens) anchor-jumps between cards. |
+| Info modal | The searchable rulebook dialog from the ⓘ button on the map's left edge: a search field over four tabs (Pieces, Turn & Battle, Economy, Scoring). Full-screen on phones. Every tab and every search result shows only what the room's piece flags enable. |
+| Pieces tab | The Info modal's first tab: one entry per piece (Soldier, Robber, Cannon, Wall, Ship) with cost chips, a bold one-line rule and ability bullets. |
 | Players-online badge | The top-right pill on the Lobby page: live total of connected clients (in rooms or not), pushed by the server on every connect/disconnect (`onlineCount` event). Hidden while disconnected. |
 
 ## Design language

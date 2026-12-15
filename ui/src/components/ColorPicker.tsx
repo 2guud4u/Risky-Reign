@@ -26,7 +26,7 @@ const same = (a: string, b: string) => normalizeColor(a) === normalizeColor(b);
 /** Your pieces tinted with `color` — the same art and tinting as the board. */
 const PiecePreview: React.FC<{ color: string; label: string }> = ({ color, label }) => (
   <div
-    className="flex items-center justify-center gap-2 px-2 sm:gap-4 h-24 rounded-lg bg-gradient-to-b from-sky-pale to-moss-pale border border-moss-soft [&>*]:min-w-0"
+    className="flex items-center justify-center gap-2 px-2 sm:gap-4 h-24 rounded-lg bg-canvas-raised/70 border border-paper-line/25 [&>*]:min-w-0"
   >
     <TintedImg art={SETTLEMENT_ART} color={color} width={42} height={43} />
     <TintedImg art={CITY_ART} color={color} width={47} height={56} />
@@ -76,7 +76,7 @@ const ColorPicker: React.FC<ColorPickerProps> = ({ value, others, onChange }) =>
 
   return (
     <div className="flex flex-col gap-2.5">
-      <PiecePreview color={draftError ? current : shown} label={`Your pieces in ${shown}`} />
+      <PiecePreview color={draftError ? current : shown} label="Preview of your pieces in the selected color" />
 
       <div className="flex flex-wrap gap-2">
         {PLAYER_COLORS.map((c) => {
@@ -149,16 +149,11 @@ const ColorPicker: React.FC<ColorPickerProps> = ({ value, others, onChange }) =>
         </label>
       </div>
 
-      <div className="text-xs min-h-[18px]">
-        {draftError ? (
-          <span className="text-clay font-medium">{draftError} — pick another.</span>
-        ) : (
-          <span className="text-paper-soft">
-            {customActive ? 'Custom color' : 'Preset color'} ·{' '}
-            <span className="font-mono uppercase">{shown}</span>
-          </span>
-        )}
-      </div>
+      {draftError && (
+        <p role="alert" className="m-0 text-xs text-clay-deep font-medium">
+          {draftError} — pick another.
+        </p>
+      )}
     </div>
   );
 };

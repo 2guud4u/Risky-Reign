@@ -52,7 +52,7 @@ function OptionGrid<K extends string | number>({
               type="button"
               disabled={o.disabled}
               onClick={() => onPick(o.key)}
-              className={`flex-1 py-4 rounded-md border-2 flex flex-col items-center gap-1 cursor-pointer transition-all active:scale-95 motion-reduce:active:scale-100 disabled:opacity-40 disabled:cursor-not-allowed ${
+              className={`flex-1 py-4 rounded-md border-2 flex flex-col items-center gap-1 cursor-pointer transition-[background-color,border-color,color,opacity,transform] duration-fast active:scale-95 motion-reduce:active:scale-100 disabled:opacity-40 disabled:cursor-not-allowed ${
                 active
                   ? 'border-sky bg-sky-pale'
                   : 'border-ink-faint/40 bg-canvas-raised hover:border-sky hover:bg-sky-pale'
@@ -71,7 +71,7 @@ function OptionGrid<K extends string | number>({
             disabled={o.disabled}
             aria-pressed={active}
             onClick={() => onPick(o.key)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border-2 text-md font-semibold cursor-pointer transition-all active:scale-95 motion-reduce:active:scale-100 disabled:opacity-40 disabled:cursor-not-allowed ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border-2 text-md font-semibold cursor-pointer transition-[background-color,border-color,color,opacity,box-shadow,transform] duration-fast active:scale-95 motion-reduce:active:scale-100 disabled:opacity-40 disabled:cursor-not-allowed ${
               active
                 ? 'border-sky bg-sky text-white shadow-card'
                 : 'border-ink-faint/40 bg-canvas-raised text-ink-soft hover:border-ink-soft'

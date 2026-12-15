@@ -192,47 +192,10 @@ body {
         opacity: 0.2;
     }
 }
-/* ── Driftwood card surface ────────────────────────────────────────────
-   Weathered-driftwood look for the lobby/modals: the plank PNG from
-   /textures, multiplied into a warm cream base so it sits in the game's
-   palette, with a lil green moss wash creeping in from the bottom edge
-   and corners. Large tile + soft light/shade keep it from reading like a
-   pasted-on texture. Applied to the shared Modal card; lobby panels pick
-   it up via `.stone-card` (name kept — it's the card surface token). */
+/* ── Card surface ──────────────────────────────────────────────────────
+   Flat raised cream for in-game modals and small floating cards. */
 .stone-card {
-    background-color: #ece5d6;
-    background-image:
-        /* moss: uneven patches hugging the bottom edge and corners */
-        radial-gradient(ellipse 34% 22% at 4% 100%, rgba(96, 124, 72, 0.45), transparent 65%),
-        radial-gradient(ellipse 20% 14% at 26% 100%, rgba(108, 138, 82, 0.34), transparent 68%),
-        radial-gradient(ellipse 14% 10% at 48% 100%, rgba(100, 128, 76, 0.24), transparent 70%),
-        radial-gradient(ellipse 22% 15% at 97% 100%, rgba(92, 122, 70, 0.38), transparent 66%),
-        radial-gradient(ellipse 24% 16% at 100% 3%, rgba(108, 138, 82, 0.20), transparent 70%),
-        /* soft top light / bottom shade so the card doesn't read flat */
-        linear-gradient(rgba(255, 251, 242, 0.22), rgba(58, 52, 44, 0.08)),
-        /* a cream wash that keeps the planks' seams from shouting */
-        linear-gradient(rgba(236, 229, 214, 0.55), rgba(236, 229, 214, 0.55)),
-        /* the driftwood itself, tinted warm by the cream base via multiply */
-        url('/textures/driftwood.png');
-    background-position:
-        0 0,
-        0 0,
-        0 0,
-        0 0,
-        0 0,
-        0 0,
-        0 0,
-        0 -40px;
-    background-size:
-        100% 100%,
-        100% 100%,
-        100% 100%,
-        100% 100%,
-        100% 100%,
-        100% 100%,
-        100% 100%,
-        720px 640px;
-    background-blend-mode: normal, normal, normal, normal, normal, normal, normal, multiply;
+    background-color: #f4eee0;
     border: 1px solid rgba(74, 66, 56, 0.35);
     box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, 0.30),
@@ -485,4 +448,28 @@ body {
 }
 .timeline-scroll::-webkit-scrollbar-thumb:hover {
     background: rgb(120 113 108 / 0.8);
+}
+/* ── Scrollbars (app-wide) ─────────────────────────────────────────────
+   Slim, rounded, warm-ink thumb on a transparent track. Standard
+   properties first; the WebKit block covers older Safari. */
+* {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(92 82 72 / 0.38) transparent;
+}
+*::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+*::-webkit-scrollbar-track {
+    background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+    background: rgb(92 82 72 / 0.38);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+    background: rgb(92 82 72 / 0.6);
+    background-clip: content-box;
 }

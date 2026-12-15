@@ -88,7 +88,7 @@ const ResourceTiles: React.FC<ResourceTilesProps> = ({
               type="button"
               onClick={() => onPick(r)}
               title={r}
-              className={`py-2 rounded-md border-2 flex flex-col items-center gap-1 cursor-pointer transition-all active:scale-95 motion-reduce:active:scale-100 ${
+              className={`py-2 rounded-md border-2 flex flex-col items-center gap-1 cursor-pointer transition-[background-color,border-color,color,transform] duration-fast active:scale-95 motion-reduce:active:scale-100 ${
                 active ? a.active : `border-ink-faint/40 bg-canvas-raised ${a.hover}`
               }`}
             >

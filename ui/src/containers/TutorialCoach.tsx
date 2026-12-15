@@ -80,7 +80,6 @@ const TutorialCoach: React.FC = () => {
     >
       {coach ? (
         <>
-          <div className="text-xs font-bold uppercase tracking-wide text-sky">Quick tutorial</div>
           <div className="text-base font-bold text-ink">
             <GameIcon name={coach.key === 'settlement' ? 'settlement' : 'road'} size={15} className="inline -mt-0.5" /> {coach.title}
           </div>
@@ -98,7 +97,7 @@ const TutorialCoach: React.FC = () => {
             const lines = affordableSummary(gameRoom.board, currentPlayer, phase);
             return lines.length > 0 ? (
               <div className="flex flex-col gap-1 border-t border-ink-faint/40 pt-2">
-                <div className="text-xs font-bold uppercase tracking-wide text-ink-faint">With your cards</div>
+                <div className="text-xs font-semibold text-ink-faint">With your cards</div>
                 <ul className="m-0 p-0 list-none flex flex-col gap-0.5">
                   {lines.map((l) => (
                     <li key={l.key} className="text-sm text-ink">

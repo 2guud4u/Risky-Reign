@@ -213,18 +213,11 @@ const WaitingRoom: React.FC<{ error: string | null; onCustomizeGame?: () => void
             ];
             if (gameRoom.turnTimerMs > 0) lines.push(`${Math.round(gameRoom.turnTimerMs / 1000)}s turn timer`);
             return (
-              <>
-                <ul className="text-paper-soft m-0 p-0 list-none text-sm text-center space-y-1">
-                  {lines.map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ul>
-                {onCustomizeGame && (
-                  <Button variant="ghost" size="sm" onClick={onCustomizeGame} className="mt-3 w-full">
-                    Change in Customize Game
-                  </Button>
-                )}
-              </>
+              <ul className="text-paper-soft m-0 p-0 list-none text-sm text-center space-y-1">
+                {lines.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
             );
           })()}
 

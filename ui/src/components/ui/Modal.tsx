@@ -23,8 +23,16 @@ interface ModalProps {
    *  body-level overlays like the dice tray, whatever their z-index. Prompts
    *  stay in place: their layer wrapper (inert, z-order) must contain them. */
   portal?: boolean;
+  /** Below the `sm` breakpoint the card fills the screen edge to edge instead
+   *  of floating with a gutter — for long reference content on phones. */
+  fullScreenOnMobile?: boolean;
   children: React.ReactNode;
 }
+
+/** Card classes for `fullScreenOnMobile`: fills the viewport below `sm`, with
+ * padding that clears the notch and home indicator. */
+const FULL_SCREEN_CARD =
+  'max-sm:h-full max-sm:max-h-none max-sm:rounded-none max-sm:pt-[max(0.75rem,env(safe-area-inset-top))] max-sm:pr-[max(0.75rem,env(safe-area-inset-right))] max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:pl-[max(0.75rem,env(safe-area-inset-left))]';
 
 /** Shared modal surface: backdrop, spring open/close, Escape + backdrop
  * dismiss (when `onClose` is supplied), consistent rounded/shadowed card.
@@ -37,6 +45,7 @@ const Modal: React.FC<ModalProps> = ({
   width = 'max-w-md',
   footer,
   portal = false,
+  fullScreenOnMobile = false,
   children,
 }) => {
   const reduceMotion = useReducedMotion();
@@ -62,7 +71,7 @@ const Modal: React.FC<ModalProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label={ariaLabel ?? (typeof title === 'string' ? title : undefined)}
-          className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/40"
+          className={`fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/40 ${fullScreenOnMobile ? 'max-sm:p-0' : ''}`}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -72,7 +81,7 @@ const Modal: React.FC<ModalProps> = ({
           }}
         >
           <motion.div
-            className={`w-full ${width} stone-card rounded-xl p-5 flex flex-col gap-3 max-h-[90vh]`}
+            className={`w-full ${width} stone-card rounded-xl p-5 flex flex-col gap-3 max-h-[90vh] ${fullScreenOnMobile ? FULL_SCREEN_CARD : ''}`}
             initial={cardFrom}
             animate={cardTo}
             exit={cardExit}
