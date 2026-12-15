@@ -99,10 +99,14 @@ export const BATTLE_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
 
   // Dismiss the battle window once the outcome has been seen. Open: any
   // socket may dismiss it — spectators watching the battle need the window
-  // to close too. A pending post-win robber move (robberDefeatedBy)
-  // survives the dismissal — it is resolved by `moveRobberAfterWin`, or
-  // expires when the Action phase advances. Only the battle state clears.
+  // to close too — including after the battle's own win ended the game, and
+  // for a defender the battle just knocked out (hence allowFinished, which
+  // skips both the game-over and the knocked-out gates). A pending post-win
+  // robber move (robberDefeatedBy) survives the dismissal — it is resolved
+  // by `moveRobberAfterWin`, or expires when the Action phase advances.
+  // Only the battle state clears.
   exitBattle: {
+    allowFinished: true,
     open: (room: GameRoom) => {
       if (!room.battleState || room.battleState.phase !== 'finished') {
         return { broadcast: false };

@@ -148,4 +148,10 @@ describe('board gestures', () => {
     expect(svg.getAttribute('viewBox')).not.toBe(zoomed);
     expect(width()).toBe(zoomedWidth);
   });
+
+  it('keeps filling its container once the game is finished, instead of shrinking to the lobby preview square', () => {
+    expect(svg.getAttribute('width')).toBe('100%');
+    show({ ...room, gameStatus: 'finished' } as PublicGameRoom);
+    expect(container.querySelector('svg[data-board-svg]')!.getAttribute('width')).toBe('100%');
+  });
 });

@@ -121,9 +121,10 @@ const BoardView: React.FC<{
   // The margin leaves room past the hex ring so the trade ports (which sit in
   // the water beyond the board edge) are not clipped by the viewBox.
   const baseSize = BOARD_VIEWBOX_MARGIN * PROJ_SIZE * span;
-  // In-game the map fills its container (no letterboxing); the waiting-room
-  // preview stays a fixed square.
-  const isPlaying = gameRoom?.gameStatus === 'playing';
+  // Once the game has started the map fills its container (no letterboxing) —
+  // including after it ends, so the victory modal sits over the same board the
+  // players were playing on. The waiting-room preview stays a fixed square.
+  const liveBoard = gameRoom?.gameStatus === 'playing' || gameRoom?.gameStatus === 'finished';
   const {
     viewport,
     onPointerDown,
@@ -137,7 +138,7 @@ const BoardView: React.FC<{
     robberTargetIds,
     selectRobberTarget,
     dragFeedback,
-  } = useBoardGestures(svgRef, baseSize, isPlaying ? containerSize : null, base, sailingShipId ? null : pending?.robberMove ?? null);
+  } = useBoardGestures(svgRef, baseSize, liveBoard ? containerSize : null, base, sailingShipId ? null : pending?.robberMove ?? null);
 
   const { focusOn, restoreView, fitView, zoomToFit, forgetView } = viewport;
 
@@ -145,10 +146,10 @@ const BoardView: React.FC<{
   // and the snap destination under the pointer — the closest legal vertex to
   // the cursor. One click commits the whole sail; there are no hop rings.
   const sailTargetPaths = useMemo(
-    () => gameRoom && currentPlayer && sailingShipId && !currentPlayer.eliminated && isPlaying
+    () => gameRoom && currentPlayer && sailingShipId && !currentPlayer.eliminated && liveBoard
       ? planShipSail(gameRoom, currentPlayer.name, sailingShipId).paths
       : null,
-    [gameRoom, currentPlayer, sailingShipId, isPlaying],
+    [gameRoom, currentPlayer, sailingShipId, liveBoard],
   );
   const [sailPointer, setSailPointer] = useState<{ x: number; y: number } | null>(null);
   const sailSnap = useMemo(
@@ -226,9 +227,9 @@ const BoardView: React.FC<{
       }
       setSelectedObject({ type: 'vertex', id: vertexId });
       const v = base?.vertices[vertexId];
-      if (v && isPlaying) focusOn(v.position, SELECT_FOCUS_ZOOM);
+      if (v && liveBoard) focusOn(v.position, SELECT_FOCUS_ZOOM);
     },
-    [setSelectedObject, base, isPlaying, focusOn, sailingShipId, devArmed, onDevTarget]
+    [setSelectedObject, base, liveBoard, focusOn, sailingShipId, devArmed, onDevTarget]
   );
 
   // Clicking a ship selects it (its bubbles offer Sail / Settle / Disembark).
@@ -238,9 +239,9 @@ const BoardView: React.FC<{
       setSelectedObject({ type: 'ship', id: shipId });
       const ship = board?.ships[shipId];
       const v = ship ? base?.vertices[ship.vertexId] : null;
-      if (v && isPlaying) focusOn(v.position, SELECT_FOCUS_ZOOM);
+      if (v && liveBoard) focusOn(v.position, SELECT_FOCUS_ZOOM);
     },
-    [setSelectedObject, board, base, isPlaying, focusOn, sailingShipId]
+    [setSelectedObject, board, base, liveBoard, focusOn, sailingShipId]
   );
 
   // Clicking a soldier badge or sprite behaves like clicking its vertex
@@ -316,11 +317,11 @@ const BoardView: React.FC<{
       }
       setSelectedObject({ type: 'edge', id: edgeId });
       const e = base?.edges[edgeId];
-      if (e && isPlaying) {
+      if (e && liveBoard) {
         focusOn({ x: (e.start.x + e.end.x) / 2, y: (e.start.y + e.end.y) / 2 }, SELECT_FOCUS_ZOOM);
       }
     },
-    [setSelectedObject, base, isPlaying, focusOn, sailingShipId, devArmed, onDevTarget]
+    [setSelectedObject, base, liveBoard, focusOn, sailingShipId, devArmed, onDevTarget]
   );
 
   const onRobberHover = useCallback(
@@ -367,7 +368,7 @@ const BoardView: React.FC<{
   // clipped top/bottom, and overlays sit directly on top of it.
   const naturalSize = BOARD_RENDER_MARGIN * hexSize * span;
   let renderSize = naturalSize;
-  if (!isPlaying && containerSize && containerSize.w > 0 && containerSize.h > 0) {
+  if (!liveBoard && containerSize && containerSize.w > 0 && containerSize.h > 0) {
     const scale = Math.min(containerSize.w / naturalSize, containerSize.h / naturalSize);
     const clampedScale = Math.max(BOARD_MIN_SCALE, Math.min(scale, BOARD_MAX_SCALE));
     renderSize = naturalSize * clampedScale;
@@ -392,8 +393,8 @@ const BoardView: React.FC<{
         <svg
           ref={svgRef}
           data-board-svg="true"
-          width={isPlaying ? '100%' : renderSize}
-          height={isPlaying ? '100%' : renderSize}
+          width={liveBoard ? '100%' : renderSize}
+          height={liveBoard ? '100%' : renderSize}
           viewBox={viewport.viewBox}
           style={{ touchAction: 'none', cursor: sailingShipId ? 'crosshair' : undefined }}
           onDragStart={(e) => e.preventDefault()}
