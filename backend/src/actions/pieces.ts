@@ -47,6 +47,7 @@ import {
   canUpgradeCannon,
   canUpgradeRoadToWall,
   canWallGuess,
+  cannonVertexId,
   GameRoom,
   Player,
   rollDie,
@@ -98,10 +99,10 @@ export const PIECE_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
       if (!check.allowed) return fail(check.reason ?? 'Cannot fire on that target');
       // Committed on fire: the duel opens pending — the shooter rolls the
       // cannon die and the victim's owner rolls theirs via rollCannonShot.
-      const target = room.board!.soldiers[targetSoldierId]!;
-      applyFireRangedShot(
-        room, player, soldierId, [targetSoldierId], target.vertexId, target.vertexId, false
-      );
+      const board = room.board!;
+      const from = cannonVertexId(board, board.soldiers[soldierId]!);
+      const target = board.soldiers[targetSoldierId]!;
+      applyFireRangedShot(room, player, soldierId, [targetSoldierId], from, target.vertexId, false);
     },
   },
   cannonSplash: {
@@ -113,10 +114,12 @@ export const PIECE_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
       const check = canCannonSplash(room, player, soldierId, vertexId);
       if (!check.allowed) return fail(check.reason ?? 'Cannot splash that vertex');
       // Every soldier on the vertex (the firing cannon excluded) owes a die.
-      const victimIds = Object.values(room.board!.soldiers)
+      const board = room.board!;
+      const victimIds = Object.values(board.soldiers)
         .filter((s) => s.vertexId === vertexId && s.id !== soldierId)
         .map((s) => s.id);
-      applyFireRangedShot(room, player, soldierId, victimIds, vertexId, vertexId, true);
+      const from = cannonVertexId(board, board.soldiers[soldierId]!);
+      applyFireRangedShot(room, player, soldierId, victimIds, from, vertexId, true);
     },
   },
   cannonAttackWall: {

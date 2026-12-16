@@ -74,6 +74,10 @@ const ResourceDisplay: React.FC = () => {
   );
   const [choice, setChoice] = useState<{ hand: string; item: 'buy' | number } | null>(null);
   const me = currentPlayer;
+  // A battle, cannon shot or wall gate draws its own bottom bar over the
+  // board; the hand tray steps aside so the two never stack.
+  const combatOpen = !!gameRoom && (gameRoom.battleState !== null || gameRoom.cannonShot !== null || gameRoom.wallGate !== null);
+  const hidden = collapsed || combatOpen;
   if (!gameRoom || !me) return null;
 
   const turn = gameRoom.turnState;
@@ -93,23 +97,27 @@ const ResourceDisplay: React.FC = () => {
   return (
     <div
       data-resource-section="true"
+      aria-hidden={hidden}
       className={`fixed left-1/2 -translate-x-1/2 bottom-0 z-20 transition-transform duration-200 ${
-        collapsed ? 'translate-y-full' : ''
+        hidden ? 'translate-y-full' : ''
       }`}
     >
-      {/* Pull tab: phones start collapsed so the board keeps the height. */}
-      <Button
-        variant="unstyled"
-        onClick={() => {
-          setCollapsed(!collapsed);
-          setChoice(null);
-        }}
-        aria-label={collapsed ? 'Show your hand' : 'Hide your hand'}
-        title={collapsed ? 'Show your hand' : 'Hide your hand'}
-        className="absolute bottom-full left-1/2 -translate-x-1/2 w-16 h-7 rounded-t-lg bg-canvas-raised border border-b-0 border-ink-faint/40 text-ink-faint shadow-card hover:text-ink"
-      >
-        {collapsed ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-      </Button>
+      {/* Pull tab: phones start collapsed so the board keeps the height.
+          Hidden while a combat bar owns the bottom of the screen. */}
+      {!combatOpen && (
+        <Button
+          variant="unstyled"
+          onClick={() => {
+            setCollapsed(!collapsed);
+            setChoice(null);
+          }}
+          aria-label={collapsed ? 'Show your hand' : 'Hide your hand'}
+          title={collapsed ? 'Show your hand' : 'Hide your hand'}
+          className="absolute bottom-full left-1/2 -translate-x-1/2 w-16 h-7 rounded-t-lg bg-canvas-raised border border-b-0 border-ink-faint/40 text-ink-faint shadow-card hover:text-ink"
+        >
+          {collapsed ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+        </Button>
+      )}
 
       {/* Wood tray: warm brown base + horizontal grain + knots. */}
       <div

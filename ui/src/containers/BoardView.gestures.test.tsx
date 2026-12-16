@@ -84,7 +84,8 @@ describe('board gestures', () => {
 
   const badge = (color: string) => svg.querySelector(`g > circle[fill="${color}"]`)!.parentElement!;
   const moves = () => socket.emit.mock.calls.filter(([event]) => event === 'moveSoldier').map(([, data]) => data);
-  const frame = () => act(() => vi.advanceTimersByTime(25));
+  // One frame, then the rest that commits a moved view to the viewBox.
+  const frame = () => act(() => vi.advanceTimersByTime(200));
 
   it('pans instead of moving an opponent’s soldier when pressed on its count badge', () => {
     const start = svg.getAttribute('viewBox');

@@ -6,12 +6,11 @@ import { CITY_ART, SETTLEMENT_ART, WALL_VIEWS } from '../../utils/tintedArt';
 import { TintedSprite } from '../TintedSprite';
 import { usePieceHidden } from './buildFx';
 import { C } from '../../theme';
-import { usePieceOutline } from './PieceOutline';
+import { PIECE_OUTLINE_R } from './PieceOutline';
 
 /** Each road direction has a painted view with its base on the road midpoint. */
 const Wall: React.FC<{ edge: BoardEdgeRender }> = ({ edge }) => {
   const hidden = usePieceHidden(edge.id);
-  const outline = usePieceOutline();
   if (hidden) return null;
   const { start, end } = edge;
   const dx = end.x - start.x;
@@ -27,7 +26,7 @@ const Wall: React.FC<{ edge: BoardEdgeRender }> = ({ edge }) => {
       y={(start.y + end.y) / 2 - footY * scale}
       width={width * scale}
       height={height * scale}
-      filter={outline}
+      outline={PIECE_OUTLINE_R}
       pointerEvents="none"
     />
   );
@@ -43,7 +42,6 @@ const Town: React.FC<{
   onHover: (vertexId: string | null) => void;
 }> = ({ vertex, onClick, onHover }) => {
   const hidden = usePieceHidden(vertex.id);
-  const outline = usePieceOutline();
   if (hidden) return null;
   const { id, position, isSelected, isSelectable } = vertex;
   const isCity = vertex.settlementLevel === 'city';
@@ -62,7 +60,7 @@ const Town: React.FC<{
         y={frame.y}
         width={frame.w}
         height={frame.h}
-        filter={outline}
+        outline={PIECE_OUTLINE_R}
       />
       {isSelected && (
         <circle

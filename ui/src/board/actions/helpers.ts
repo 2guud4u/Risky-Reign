@@ -41,22 +41,27 @@ export function choiceGroup(
 }
 
 /**
- * The per-defender attack menu shared by soldier and cannon groups: one
+ * The per-defender attack menu shared by every group that can attack: one
  * choice chip per enemy owner with troops on this vertex, committing only
  * the healthy picked attackers. `key` keeps the bubble unique when both
- * unit kinds can offer it on the same vertex.
+ * unit kinds can offer it on the same vertex; `ownerFilter` restricts the
+ * chips to the owners this group can actually fight (the cannon duel covers
+ * cannon rivals only).
  */
 export function attackMenu(
   input: BoardActionsInput,
   vertex: VertexNode,
   rules: BoardRules,
   group: string[],
-  key = 'attack'
+  key = 'attack',
+  ownerFilter?: (owner: string) => boolean,
 ): BubbleAction | null {
   const { room, board, me, emit } = input;
   const enemyOwners = new Set<string>();
   for (const soldier of Object.values(board.soldiers)) {
-    if (soldier.vertexId === vertex.id && soldier.owner !== me.name) enemyOwners.add(soldier.owner);
+    if (soldier.vertexId === vertex.id && soldier.owner !== me.name && (!ownerFilter || ownerFilter(soldier.owner))) {
+      enemyOwners.add(soldier.owner);
+    }
   }
   if (enemyOwners.size === 0) return null;
   const attackers = group.filter((id) => !board.soldiers[id].injured);
@@ -72,12 +77,16 @@ export function attackMenu(
       color: room.players.find((p) => p.name === defender)?.color,
     };
   });
+  const heldBack = group.length - attackers.length;
   return choiceGroup(
     {
       key,
       icon: 'attack',
       label: attackers.length > 0 ? `Attack with ${attackers.length}` : 'Attack',
-      costText: attackers.length < group.length ? 'Choose a rival (injured troops stay behind)' : 'Choose a rival',
+      costText:
+        heldBack > 0
+          ? `Choose a rival — ${heldBack} injured ${heldBack === 1 ? 'troop stays' : 'troops stay'} behind`
+          : 'Choose a rival',
       family: 'combat',
     },
     choices,

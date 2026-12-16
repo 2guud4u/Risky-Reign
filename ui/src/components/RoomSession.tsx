@@ -10,6 +10,7 @@ import PausedScreen from '../pages/PausedScreen';
 import CustomizeGamePage from '../editor/CustomizeGame';
 import { clearSavedSession, readSavedSession, saveSession, joinCodeFromUrl } from '../utils/session';
 import { TOAST_DURATION_MS } from '../constants';
+import { shareStructure } from '../utils/shareStructure';
 
 /**
  * Sync the current player from a room update. Returns true if this socket is
@@ -46,6 +47,8 @@ const RoomSession: React.FC = () => {
   const { toast } = useChrome();
   const { setGameRoom, setCurrentPlayer, showToast, clearRoomState } = useGameActions();
   const autoJoinedRef = useRef(false);
+  // The last room received, for structural sharing with the next update.
+  const roomRef = useRef<PublicGameRoom | null>(null);
   // A started game this browser holds no seat for: the rejoin picker's options.
   const [rejoin, setRejoin] = useState<{ roomId: string; seats: RejoinSeat[] } | null>(null);
   // A persisted (paused or resuming) game this browser opened a link to.
@@ -86,8 +89,17 @@ const RoomSession: React.FC = () => {
   useEffect(() => {
     if (!socket) return;
 
-    socket.on('roomUpdate', (room) => {
-      setGameRoom(room);
+    // Unchanged parts of the room keep their previous object identity, so
+    // an update that touched one die doesn't re-derive the whole board.
+    const accept = (room: PublicGameRoom) => {
+      const shared = shareStructure(roomRef.current, room);
+      roomRef.current = shared;
+      setGameRoom(shared);
+      return shared;
+    };
+
+    socket.on('roomUpdate', (update) => {
+      const room = accept(update);
       if (room.gameStatus !== 'resuming') setPaused(null);
       // Not in the room and not watching it: the saved session is stale.
       if (!syncCurrentPlayer(room, socket.id, setCurrentPlayer) && !readSavedSession()?.spectating) {
@@ -96,8 +108,8 @@ const RoomSession: React.FC = () => {
       setError(null);
     });
 
-    socket.on('gameUpdate', (room) => {
-      setGameRoom(room);
+    socket.on('gameUpdate', (update) => {
+      const room = accept(update);
       syncCurrentPlayer(room, socket.id, setCurrentPlayer);
       if (room.gameStatus !== 'resuming') setPaused(null);
       setError(null);

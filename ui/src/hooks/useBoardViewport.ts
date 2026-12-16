@@ -3,14 +3,15 @@ import { useReducedMotion } from 'motion/react';
 import {
   DETAIL_ZOOM_IN,
   FOCUS_DURATION_MS,
+  LIVE_MAX_SCALE,
   MAX_ZOOM,
-  BATTLE_MAX_ZOOM,
   MIN_ZOOM,
   PAN_THRESHOLD,
   PINCH_MIN_DIST,
+  VIEW_SETTLE_MS,
   ZOOM_STEP,
 } from '../constants';
-import { beginPan, beginPinch, panStep, pinchStep, type GestureTouch, type PanGesture, type PinchGesture } from '../utils/viewportGestures';
+import { beginPan, beginPinch, panStep, pinchStep, type GestureTouch, type PanGesture, type PinchGesture, type ViewportRect } from '../utils/viewportGestures';
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -18,11 +19,14 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
  * The board's camera, in SVG board coordinates. The gesture module owns
  * contacts; this module advances the camera for an already claimed gesture.
  *
- * Pan/zoom are driven imperatively (writing the `viewBox` attribute on the svg
- * element) rather than through React state: a per-frame `setState` would
- * re-render the whole SVG subtree on every wheel tick and mousemove. React only
- * re-renders when `isDirty` flips (to show/hide the reset button). Because the
- * `viewBox` prop passed to the `<svg>` never changes after mount, React's
+ * Pan/zoom are driven imperatively rather than through React state: a
+ * per-frame `setState` would re-render the whole SVG subtree on every wheel
+ * tick and mousemove. While the camera moves, each frame only sets a CSS
+ * `transform` on the svg (compositor work); the `viewBox` attribute — whose
+ * every change repaints the whole board — is written once the motion settles,
+ * and whenever the transform would stretch the last paint too far. React only
+ * re-renders when `isDirty` flips (to show/hide the reset button). Because
+ * the `viewBox` prop passed to the `<svg>` never changes after mount, React's
  * reconciler never overwrites the imperatively-set attribute.
  *
  * Wheel and double-click adjust zoom. `focusOn` and the fit/reset operations
@@ -81,8 +85,40 @@ export function useBoardViewport(
   const [detailed, setDetailed] = useState(false);
   const detailedRef = useRef(false);
 
-  /** Write the current zoom/center to the svg's viewBox attribute. */
+  // The view the viewBox attribute holds (what is painted), the transform
+  // that carries it to the live view while the camera moves, and the timer
+  // that commits the live view once it rests.
+  const shownRef = useRef({ zoom: 1, x: 0, y: 0 });
+  const liveRef = useRef<{ tx: number; ty: number; s: number } | null>(null);
+  const settleRef = useRef<number | null>(null);
+
+  const syncDetail = useCallback(() => {
+    const next = zoomRef.current >= DETAIL_ZOOM_IN;
+    if (next !== detailedRef.current) {
+      detailedRef.current = next;
+      setDetailed(next);
+    }
+  }, []);
+
+  /** The svg's on-screen box as laid out, with the live transform undone. */
+  const layoutRect = useCallback((): ViewportRect | null => {
+    const r = svgRef.current?.getBoundingClientRect();
+    const live = liveRef.current;
+    if (!r || !live) return r ?? null;
+    const width = r.width / live.s;
+    const height = r.height / live.s;
+    return {
+      left: r.left + r.width / 2 - live.tx - width / 2,
+      top: r.top + r.height / 2 - live.ty - height / 2,
+      width,
+      height,
+    };
+  }, [svgRef]);
+
+  /** Paint the current zoom/center: write the viewBox, drop the transform. */
   const applyViewBox = useCallback(() => {
+    if (settleRef.current !== null) window.clearTimeout(settleRef.current);
+    settleRef.current = null;
     const svg = svgRef.current;
     if (!svg) return;
     const zoom = zoomRef.current;
@@ -92,39 +128,82 @@ export function useBoardViewport(
       'viewBox',
       `${x - hw / zoom} ${y - hh / zoom} ${(2 * hw) / zoom} ${(2 * hh) / zoom}`
     );
-    const next = zoom >= DETAIL_ZOOM_IN;
-    if (next !== detailedRef.current) {
-      detailedRef.current = next;
-      setDetailed(next);
+    shownRef.current = { zoom, x, y };
+    if (liveRef.current) {
+      liveRef.current = null;
+      svg.style.transform = '';
+      svg.style.willChange = '';
+      svg.style.overflow = '';
     }
-  }, [svgRef]);
+    syncDetail();
+  }, [svgRef, syncDetail]);
+
+  /** Show the current zoom/center without repainting: transform the last
+   *  paint onto it. Falls back to a real paint when there is no layout to
+   *  measure, or the paint would be stretched past LIVE_MAX_SCALE. */
+  const applyLive = useCallback(() => {
+    if (settleRef.current !== null) window.clearTimeout(settleRef.current);
+    settleRef.current = null;
+    const svg = svgRef.current;
+    const rect = layoutRect();
+    const shown = shownRef.current;
+    const s = zoomRef.current / shown.zoom;
+    if (!svg || !rect || rect.width <= 0 || s > LIVE_MAX_SCALE || s < 1 / LIVE_MAX_SCALE) {
+      applyViewBox();
+      return;
+    }
+    // Screen pixels per board unit in the painted view.
+    const ppb = (rect.width * shown.zoom) / (2 * extentRef.current.halfW);
+    const tx = (shown.x - centerRef.current.x) * ppb * s;
+    const ty = (shown.y - centerRef.current.y) * ppb * s;
+    if (!liveRef.current) {
+      // Its own layer for the move, and the board past the old frame's edge
+      // stays drawn (the container clips it) so a pan reveals no blank strip.
+      svg.style.willChange = 'transform';
+      svg.style.overflow = 'visible';
+    }
+    svg.style.transform = `translate(${tx}px, ${ty}px) scale(${s})`;
+    liveRef.current = { tx, ty, s };
+    syncDetail();
+  }, [svgRef, layoutRect, applyViewBox, syncDetail]);
+
+  /** Commit the live view shortly after the camera stops moving. */
+  const settleSoon = useCallback(() => {
+    if (settleRef.current !== null) window.clearTimeout(settleRef.current);
+    settleRef.current = window.setTimeout(applyViewBox, VIEW_SETTLE_MS);
+  }, [applyViewBox]);
 
   // Re-fit the view when the area resizes (keeps the current zoom/center).
   useEffect(() => {
     if (hasBoard) applyViewBox();
   }, [applyViewBox, halfW, halfH, hasBoard]);
 
-  /** Coalesce viewBox writes to at most one per animation frame. */
+  /** Coalesce camera moves to at most one per animation frame. */
   const scheduleViewBox = useCallback(() => {
     if (frameRef.current !== null) return;
     frameRef.current = requestAnimationFrame(() => {
       frameRef.current = null;
-      applyViewBox();
+      applyLive();
+      settleSoon();
     });
-  }, [applyViewBox]);
+  }, [applyLive, settleSoon]);
 
   /** Screen pixels per board unit at the current zoom (reads layout — call once per gesture). */
   const pxPerBoard = useCallback(() => {
-    const rect = svgRef.current?.getBoundingClientRect();
+    const rect = layoutRect();
     return rect && rect.width > 0 ? rect.width / ((2 * extentRef.current.halfW) / zoomRef.current) : 1;
-  }, [svgRef]);
+  }, [layoutRect]);
 
   /** Stop an in-flight focus animation (any manual pan/zoom wins). */
   const cancelAnim = useCallback(() => {
-    if (animRef.current !== null) cancelAnimationFrame(animRef.current);
+    if (animRef.current !== null) {
+      cancelAnimationFrame(animRef.current);
+      // The glide stopped short of its own commit.
+      settleSoon();
+    }
     animRef.current = null;
     animTargetRef.current = null;
-  }, []);
+  }, [settleSoon]);
 
   const zoomBy = useCallback(
     (factor: number) => {
@@ -152,7 +231,7 @@ export function useBoardViewport(
     (point: { x: number; y: number }, zoom: number) => {
       cancelAnim();
       const fromZoom = zoomRef.current;
-      const toZoom = clamp(zoom, MIN_ZOOM, lockedRef.current ? BATTLE_MAX_ZOOM : MAX_ZOOM);
+      const toZoom = clamp(zoom, MIN_ZOOM, MAX_ZOOM);
       const from = { ...centerRef.current };
       animTargetRef.current = { zoom: toZoom, center: { ...point } };
       const start = performance.now();
@@ -165,20 +244,21 @@ export function useBoardViewport(
         // out a hair under it, e.g. 3.9999999999999996, and miss thresholds).
         zoomRef.current = t < 1 ? fromZoom * Math.pow(toZoom / fromZoom, k) : toZoom;
         centerRef.current = t < 1 ? { x: from.x + (point.x - from.x) * k, y: from.y + (point.y - from.y) * k } : { ...point };
-        applyViewBox();
+        if (t < 1) applyLive();
+        else applyViewBox();
         animRef.current = t < 1 ? requestAnimationFrame(step) : null;
         if (t >= 1) animTargetRef.current = null;
       };
       animRef.current = requestAnimationFrame(step);
     },
-    [applyViewBox, cancelAnim]
+    [applyLive, applyViewBox, cancelAnim]
   );
 
   /** Jump straight to `point` at `zoom` (reduced motion). */
   const snapTo = useCallback(
     (point: { x: number; y: number }, zoom: number) => {
       cancelAnim();
-      zoomRef.current = clamp(zoom, MIN_ZOOM, lockedRef.current ? BATTLE_MAX_ZOOM : MAX_ZOOM);
+      zoomRef.current = clamp(zoom, MIN_ZOOM, MAX_ZOOM);
       centerRef.current = { ...point };
       applyViewBox();
     },
@@ -206,15 +286,15 @@ export function useBoardViewport(
       }
       lockedRef.current = true;
       setLocked(true);
-      const toZoom = clamp(zoom, MIN_ZOOM, BATTLE_MAX_ZOOM);
-      const width = svgRef.current?.getBoundingClientRect().width ?? 0;
+      const toZoom = clamp(zoom, MIN_ZOOM, MAX_ZOOM);
+      const width = layoutRect()?.width ?? 0;
       // Screen pixels per board unit once at `toZoom`.
       const ppb = width > 0 ? (width * toZoom) / (2 * extentRef.current.halfW) : 0;
       const center = ppb > 0 && insetPx > 0 ? { x: point.x, y: point.y + insetPx / 2 / ppb } : point;
       if (reduceMotion) snapTo(center, toZoom);
       else animateTo(center, toZoom);
     },
-    [animateTo, snapTo, reduceMotion, svgRef]
+    [animateTo, snapTo, reduceMotion, layoutRect]
   );
 
   /** Lift the lock and return to the view from before it (no-op if unlocked). */
@@ -333,7 +413,7 @@ export function useBoardViewport(
 
   const pinchTo = useCallback((pinch: PinchGesture, a: GestureTouch, b: GestureTouch): PinchGesture => {
     if (lockedRef.current) return pinch;
-    const rect = svgRef.current?.getBoundingClientRect();
+    const rect = layoutRect();
     if (!rect || rect.width <= 0) return pinch;
     const next = pinchStep(pinch, a, b, rect, extentRef.current.halfW, PINCH_MIN_DIST, MIN_ZOOM, MAX_ZOOM);
     if (!next) return pinch;
@@ -342,7 +422,7 @@ export function useBoardViewport(
     scheduleViewBox();
     markDirty(true);
     return next.pinch;
-  }, [markDirty, scheduleViewBox, svgRef]);
+  }, [markDirty, scheduleViewBox, layoutRect]);
 
   useEffect(() => {
     if (!hasBoard) return;
@@ -358,6 +438,8 @@ export function useBoardViewport(
       cancelAnim();
       if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
       frameRef.current = null;
+      if (settleRef.current !== null) window.clearTimeout(settleRef.current);
+      settleRef.current = null;
     };
   }, [svgRef, zoomBy, cancelAnim, hasBoard]);
 

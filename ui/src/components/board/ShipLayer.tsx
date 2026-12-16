@@ -10,7 +10,7 @@ import {
 import { TintedSprite } from '../TintedSprite';
 import { SHIP_ART, SHIP_UNCLAIMED_ART } from '../../utils/tintedArt';
 import { C } from '../../theme';
-import { usePieceOutline } from './PieceOutline';
+import { PIECE_OUTLINE_R } from './PieceOutline';
 import { layoutCrewFormation, CrewSoldier } from '../../utils/crewFormation';
 import { layoutShipStack } from '../../utils/shipStackLayout';
 import SoldierGroup from '../SoldierGroup';
@@ -70,7 +70,6 @@ const ShipPiece: React.FC<{
   const w = BOARD_VERTEX_SIZE * SHIP_SCALE;
   const h = w * SHIP_ASPECT;
   const s = w / 2; // half-width, for badge placement
-  const outline = usePieceOutline();
   return (
     <g
       style={{ cursor: 'pointer' }}
@@ -101,7 +100,7 @@ const ShipPiece: React.FC<{
         y={at.y - h * SHIP_ANCHOR_Y}
         width={w}
         height={h}
-        filter={outline}
+        outline={PIECE_OUTLINE_R}
       />
       {/* Troop count badge: how many soldiers are aboard (below detail zoom). */}
       {!detailed && troops > 0 && (

@@ -88,7 +88,19 @@ export function useBoardGestures(
 
   const gesture = useRef<Gesture | null>(null);
   const consumedClick = useRef(false);
-  const [drag, setDrag] = useState<{ piece: Piece; at: PixelCoord } | null>(null);
+  const [drag, setDrag] = useState<{ piece: Piece } | null>(null);
+  // The dragged piece's ghost follows the pointer outside React: the gesture
+  // writes its position straight onto the element.
+  const ghostEl = useRef<SVGGElement | null>(null);
+  const dragAt = useRef<PixelCoord | null>(null);
+  const placeGhost = useCallback(() => {
+    const at = dragAt.current;
+    if (at) ghostEl.current?.setAttribute('transform', `translate(${at.x} ${at.y})`);
+  }, []);
+  const ghostRef = useCallback((el: SVGGElement | null) => {
+    ghostEl.current = el;
+    placeGhost();
+  }, [placeGhost]);
   const [settle, setSettle] = useState<DragSettle | null>(null);
   const soldierDrag = drag?.piece.kind === 'soldier' ? drag.piece.soldier : null;
   const crewDrag = drag?.piece.kind === 'crew' ? drag.piece.crew : null;
@@ -207,9 +219,15 @@ export function useBoardGestures(
         consumedClick.current = true;
       }
       if (active.kind !== 'piece' || (!active.moved && !consumedClick.current)) return;
-      active.moved = true;
       const at = mouseToSvgPoint(e, svgRef.current);
-      if (at) setDrag({ piece: active.piece, at });
+      if (!at) return;
+      dragAt.current = at;
+      if (active.moved) {
+        placeGhost();
+      } else {
+        active.moved = true;
+        setDrag({ piece: active.piece });
+      }
     };
 
     const release = (e: PointerEvent) => {
@@ -294,7 +312,7 @@ export function useBoardGestures(
       window.removeEventListener('blur', cancel);
       window.removeEventListener('keydown', escape);
     };
-  }, [base, board, cancel, currentPlayer, disembarkSoldier, gameRoom, movable, moveSoldier, panTo, pinchTo, playerName, robber, selectRobberTarget, setSelectedObject, showToast, startPan, svgRef]);
+  }, [base, board, cancel, currentPlayer, disembarkSoldier, gameRoom, movable, moveSoldier, panTo, pinchTo, placeGhost, playerName, robber, selectRobberTarget, setSelectedObject, showToast, startPan, svgRef]);
 
   return {
     viewport,
@@ -313,7 +331,7 @@ export function useBoardGestures(
       crewDrag,
       targets,
       robberDrag: drag?.piece.kind === 'robber',
-      mousePos: drag?.at ?? null,
+      ghostRef,
       settle,
       onSettleDone: clearSettle,
     },

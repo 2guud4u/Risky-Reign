@@ -17,7 +17,8 @@ import { BoardRules } from './rules';
 
 /**
  * Cannon bubbles for a vertex: upgrade picked infantry to cannons, station /
- * unstation, the shared fire menu (single / chain shot), wall shots, and
+ * unstation, the shared fire menu (single / chain shot), wall shots, the
+ * combined attack (picked cannons + picked infantry fight one battle), and
  * downgrade back. Only the picked cannons act — a shot spends its action, so
  * the first picked cannon allowed to do it fires. Land selections pick
  * individual sprites; a ship selection commands only its crew.
@@ -110,10 +111,12 @@ export const cannonActions = (
       });
     }
 
-    // Cannons duel other cannons — the shared per-defender menu, keyed so it
-    // never collides with the infantry attack bubble on the same vertex.
+    // Cannons join any attack at this vertex — a duel is still a battle like
+    // any other, and the picked infantry here fight alongside them. The menu
+    // covers every enemy owner on the vertex; its key keeps it distinct from
+    // the infantry-only attack bubble on the same vertex.
     if (onLand) {
-      const attack = attackMenu(input, vertex, rules, cannons, 'cannon-attack');
+      const attack = attackMenu(input, vertex, rules, [...cannons, ...infantry], 'attack');
       if (attack) actions.push(attack);
     }
 

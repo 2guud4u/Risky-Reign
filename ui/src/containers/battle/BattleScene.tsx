@@ -14,6 +14,7 @@ import { DiceRoll, dieLook, useDiceTray } from '../../dice3d/DiceTray';
 import { useGameState } from '../../contexts/GameContext';
 import { useSocket } from '../../contexts/SocketContext';
 import GameIcon from '../../components/ui/GameIcon';
+import Button from '../../components/ui/Button';
 import { playerColorMap } from '../../utils/soldierPlacement';
 import {
   clashLineSpread,
@@ -26,30 +27,31 @@ import {
 import { useCombatReducedMotion, useCombatReplay } from '../../utils/combatReplay';
 import type { TroopSlot } from '../../types/battleModal';
 import { BattleArmies } from '../../components/battle/BattleArmies';
-import { BattleOutcomePanel } from '../../components/battle/BattleOutcomePanel';
-import { BattleStepper } from '../../components/battle/BattleStepper';
-import { BetweenRoundsControls } from '../../components/battle/BetweenRoundsControls';
-import { DiceMatchupPanel } from '../../components/battle/DiceMatchupPanel';
+import { troopDieSpot } from '../../components/battle/TroopDie';
+import { BattleStatus } from '../../components/battle/BattleStatus';
 import { Fight, MapFightLayer } from '../../components/battle/FightStage';
-import { RollingPrompt } from '../../components/battle/RollingPrompt';
 import { TROOP_R } from '../../constants/battle';
+import { BOARD_SOLDIER_SCALE } from '../../constants/board';
+import { SOLDIER_ART_HEIGHT } from '../../constants/troops';
+import { SOLDIER_ICON_HEIGHT } from '../../components/battle/constants';
 import type { BoardFocusTarget } from '../focus/boardFocus';
 import { useFocusBarRef } from '../focus/FocusBar';
 
 /**
- * The battle layout (formations ±SIDE_OFFSET from the vertex, troops of
- * TROOP_R) is drawn at this scale on the main board, where a hex is
- * GAME_HEX_SIZE (100) units across.
+ * The battle layout (formations ±SIDE_OFFSET from the vertex, figures
+ * TROOP_R·SOLDIER_ICON_HEIGHT tall) is drawn at this scale on the main board,
+ * chosen so a battle soldier stands exactly as tall as a garrisoned board
+ * soldier (SOLDIER_ART_HEIGHT at BOARD_SOLDIER_SCALE).
  */
-export const BATTLE_BOARD_SCALE = 0.4;
+export const BATTLE_BOARD_SCALE = (BOARD_SOLDIER_SCALE * SOLDIER_ART_HEIGHT) / (TROOP_R * SOLDIER_ICON_HEIGHT);
 
 /** Smallest board span the battle camera shows: the vertex's neighbourhood stays readable. */
 const BATTLE_MIN_VIEW_SIZE = 70;
 
 /**
  * Board units the locked battle camera should span: the formations as laid
- * out now (troop sprites and their roll labels reach ~2 troop radii past a
- * slot), with margin. Null when no battle is shown.
+ * out now (troop sprites and their dice reach ~2 troop radii past a slot),
+ * with margin. Null when no battle is shown.
  */
 export function useBattleViewSize(): number | null {
   const scene = useContext(BattleSceneContext);
@@ -71,14 +73,18 @@ export function useBattleFocus(): BoardFocusTarget | null {
   const scene = useContext(BattleSceneContext);
   const viewSize = useBattleViewSize();
   const battle = scene?.hasVertex ? scene.battle : null;
+  const board = scene?.hasVertex ? scene.board : null;
   const center = scene?.hasVertex ? scene.center : null;
-  const hiddenSoldierIds = useMemo(
-    () =>
-      battle
-        ? new Set(Object.values(battle.states).flatMap((side) => side.soldiers.map((s) => s.soldier.id)))
-        : null,
-    [battle]
-  );
+  // Everyone standing on the battle vertex leaves the board until the fight
+  // is done: the fighters are drawn by the battle layer, bystanders not at all.
+  const hiddenSoldierIds = useMemo(() => {
+    if (!battle || !board) return null;
+    const ids = new Set(Object.values(battle.states).flatMap((side) => side.soldiers.map((s) => s.soldier.id)));
+    for (const s of Object.values(board.soldiers)) {
+      if (s.vertexId === battle.vertexId && s.aboardShipId === null) ids.add(s.id);
+    }
+    return ids;
+  }, [battle, board]);
   return useMemo(
     () => (center && viewSize !== null && hiddenSoldierIds ? { point: center, viewSize, hiddenSoldierIds } : null),
     [center, viewSize, hiddenSoldierIds]
@@ -109,6 +115,8 @@ interface BattleScene {
   rollingSoldierId: string | null;
   canRoll: (s: SoldierBattleState) => boolean;
   onRoll: (soldierId: string) => void;
+  /** Roll every die this player owes this round, one after another. */
+  onRollAll: () => void;
   /** The resolved round being shown; null while rolling or dice are in the air. */
   roundKey: number | null;
   replay: { input: RoundReplay; onDone: () => void } | null;
@@ -252,6 +260,14 @@ export const BattleSceneProvider: React.FC<{ children: React.ReactNode }> = ({ c
         // The 3D tray throws the troop's die (or emits directly when dice are flat).
         tray.throwNow(rollIdFor(live, soldierId));
       },
+      onRollAll: () => {
+        if (!currentPlayer || live.phase !== 'rolling') return;
+        for (const side of Object.values(live.states)) {
+          for (const s of side.soldiers) {
+            if (canRoll(s)) tray.throwNow(rollIdFor(live, s.soldier.id));
+          }
+        }
+      },
       roundKey,
       replay,
       trayBusy: tray.busy,
@@ -274,6 +290,9 @@ export const BattleSceneProvider: React.FC<{ children: React.ReactNode }> = ({ c
             rollBattleDie(s.soldier.id);
           }}
           label="Throw your troop's die"
+          // The die lands beside its troop and stays there as a flat die.
+          target={troopDieSpot(s.soldier.id)}
+          lingerMs={0}
         />
       ));
   }
@@ -338,27 +357,17 @@ const SideName: React.FC<{ name: string; color?: string; you: boolean; align?: '
 );
 
 /**
- * What to do right now in the battle: who fights whom and where the battle
- * stands, the rolling prompt, the round's dice matchup, then continue/end and
- * the outcome (exit, robber move after a win). After the fight, injured
- * survivors retreat right on the map.
+ * What to do right now in the battle: who fights whom, one status line, and
+ * the one decision the moment asks for. Dice and duels play on the board.
  */
 const BattleBarInner: React.FC<{ scene: BattleScene }> = ({ scene }) => {
   const isPresent = useIsPresent();
   const barRef = useFocusBarRef();
-  const { continueBattle, endBattle, exitBattle, moveRobberAfterWin } = useSocket();
-  const { battle, board, gameRoom, currentPlayer, colors, canRoll, reduce, trayBusy } = scene;
+  const { continueBattle, endBattle, exitBattle } = useSocket();
+  const { battle, currentPlayer, colors, canRoll, reduce, trayBusy } = scene;
   const me = currentPlayer?.name;
   const phase = battle.phase;
-  const attackerSoldiers = battle.states[battle.attacker]?.soldiers ?? [];
-  const defenderSoldiers = battle.states[battle.defender]?.soldiers ?? [];
-  const myRollPending = Object.values(battle.states).some((side) => side.soldiers.some(canRoll));
-  const canContinue = currentPlayer !== null && battle.attacker === me && phase === 'betweenRounds';
-  // A side is "still in the fight" only while it has a living, uninjured troop
-  // (injured troops are out of the fight, Rule 28).
-  const defenderAlive = defenderSoldiers.some((s) => !s.dead && !s.injured);
-  const attackerAlive = attackerSoldiers.some((s) => !s.dead && !s.injured);
-  const outcome = phase === 'finished' ? resolveBattleOutcome(battle) : null;
+  const verdictReady = isPresent && phase === 'finished' && !trayBusy && !scene.replay;
 
   return (
     <motion.div
@@ -372,60 +381,34 @@ const BattleBarInner: React.FC<{ scene: BattleScene }> = ({ scene }) => {
         ref={barRef}
         data-focus-bar
         aria-label="Battle"
-        className={`w-full max-w-3xl max-h-[45vh] overflow-y-auto bg-canvas-raised rounded-xl shadow-pop p-2.5 md:p-3 flex flex-col gap-2.5 ${
+        className={`w-full max-w-3xl max-h-[45vh] overflow-y-auto bg-canvas-raised rounded-xl shadow-pop px-3 py-2.5 md:px-4 md:py-3 flex flex-col gap-1.5 ${
           isPresent ? 'pointer-events-auto' : ''
         }`}
       >
-        {/* Header: attacker vs defender, plus where the battle stands. */}
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 shrink-0">
-          <h2 className="m-0 flex items-center gap-2 text-md font-bold min-w-0">
-            <SideName name={battle.attacker} color={colors[battle.attacker]} you={battle.attacker === me} />
-            <GameIcon name="attack" size={14} className="text-ink-faint" />
-            <SideName
-              name={battle.defender || 'Defender'}
-              color={colors[battle.defender]}
-              you={battle.defender === me}
-              align="right"
-            />
-          </h2>
-          {!battle.robberFight && <BattleStepper phase={phase} round={battle.round} />}
-        </div>
-        <div className="flex flex-col md:flex-row md:items-start gap-3 md:[&>*]:flex-1 md:[&>*]:min-w-0">
-          {phase === 'rolling' && (
-            <RollingPrompt
-              waitingLines={computeWaitingLines(battle, phase)}
-              rolling={scene.rollingSoldierId !== null}
-              myRollPending={myRollPending}
-            />
-          )}
-
-          {!trayBusy && (phase === 'betweenRounds' || (phase === 'finished' && !battle.robberFight)) && (
-            <DiceMatchupPanel matchup={presentBattleRound(battle)} attacker={battle.attacker} defender={battle.defender} />
-          )}
-
-          {/* Controls and verdicts wait for the dice to land. */}
-          {!trayBusy && (
-            <>
-              <BetweenRoundsControls
-                battle={battle}
-                canContinue={canContinue}
-                attackerAlive={attackerAlive}
-                defenderAlive={defenderAlive}
-                onContinue={() => currentPlayer && continueBattle()}
-                onEnd={() => currentPlayer && endBattle()}
-              />
-              <BattleOutcomePanel
-                battle={battle}
-                board={board}
-                outcome={outcome}
-                currentPlayer={currentPlayer}
-                robberDefeatedBy={gameRoom.robberDefeatedBy}
-                moveRobberAfterWin={moveRobberAfterWin}
-                onExit={() => exitBattle()}
-              />
-            </>
-          )}
-        </div>
+        <h2 className="m-0 flex items-center gap-2 text-sm font-semibold text-ink-soft min-w-0">
+          <SideName name={battle.attacker} color={colors[battle.attacker]} you={battle.attacker === me} />
+          <GameIcon name="attack" size={12} className="text-ink-faint shrink-0" />
+          <SideName name={battle.defender || 'Defender'} color={colors[battle.defender]} you={battle.defender === me} />
+          {!battle.robberFight && <span className="ml-auto shrink-0 font-normal text-ink-faint">Round {battle.round}</span>}
+        </h2>
+        <BattleStatus
+          battle={battle}
+          currentPlayer={currentPlayer}
+          trayBusy={trayBusy}
+          waitingLines={phase === 'rolling' ? computeWaitingLines(battle, phase) : []}
+          myRollPending={Object.values(battle.states).some((side) => side.soldiers.some(canRoll))}
+          rolling={scene.rollingSoldierId !== null}
+          outcomes={presentBattleRound(battle).map((m) => m.outcome)}
+          outcome={phase === 'finished' ? resolveBattleOutcome(battle) : null}
+          onContinue={() => currentPlayer && continueBattle()}
+          onEnd={() => currentPlayer && endBattle()}
+          onRollAll={scene.onRollAll}
+        />
+        {verdictReady && (
+          <Button variant="primary" onClick={exitBattle} className="mt-1 w-full md:w-auto md:self-end">
+            Back to the board
+          </Button>
+        )}
       </section>
     </motion.div>
   );

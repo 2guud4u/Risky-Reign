@@ -20,6 +20,7 @@ import { CANNON_STATIONED_ART, WALL_VIEWS } from '../../utils/tintedArt';
 import { FIGHT_GAP, ROW_H, TROOP_ART, TROOP_R } from '../../constants';
 import { playerColorMap } from '../../utils/soldierPlacement';
 import { BattleArmies } from '../../components/battle/BattleArmies';
+import { BattleTroop } from '../../components/battle/BattleTroop';
 import { Fight, MapFightLayer } from '../../components/battle/FightStage';
 import { RollingPrompt } from '../../components/battle/RollingPrompt';
 import type { TroopSlot } from '../../types/battleModal';
@@ -67,6 +68,7 @@ interface DuelScene {
   colorFor: (name: string) => string;
   /** The targets' vertex: the arena's center. */
   center: PixelCoord;
+  rangedOrigin: PixelCoord | null;
   /** Some die is owed or still in the air: no outcomes yet. */
   rolling: boolean;
   slots: { cannon: TroopSlot; victims: TroopSlot[] };
@@ -140,11 +142,12 @@ function focusFor(shot: CannonShotState | null, board: Board | null): BoardFocus
   }
   const center = board.vertices[targetOf(shot)]?.position;
   if (!center) return null;
+  const origin = cannonPosition(board, shot.cannonId) ?? board.vertices[shot.vertexId]?.position ?? center;
   const half = Math.max(FIGHT_GAP, ((shot.victims.length - 1) / 2) * ROW_H);
   const span = 2 * (half + 2 * TROOP_R) * BATTLE_BOARD_SCALE * 1.2;
   return {
-    point: center,
-    viewSize: Math.max(CANNON_MIN_VIEW_SIZE, Math.round(span)),
+    point: { x: (origin.x + center.x) / 2, y: (origin.y + center.y) / 2 },
+    viewSize: Math.max(CANNON_MIN_VIEW_SIZE, Math.ceil(span + 1.2 * Math.max(Math.abs(origin.x - center.x), Math.abs(origin.y - center.y)))),
     hiddenSoldierIds: new Set([shot.cannonId, ...shot.victims.map((v) => v.soldierId)]),
   };
 }
@@ -195,6 +198,7 @@ export const CannonSceneProvider: React.FC<{ children: React.ReactNode }> = ({ c
       colors,
       colorFor,
       center,
+      rangedOrigin: board && (cannonPosition(board, duel.cannonId) ?? board.vertices[duel.vertexId]?.position) || null,
       rolling,
       slots,
       shotKey,
@@ -284,6 +288,34 @@ export const CannonBoardLayer: React.FC = () => {
 
 const DuelBoardLayer: React.FC<{ scene: DuelScene }> = ({ scene }) => {
   const { shot, center, slots, rolling, me, replay, shotKey } = scene;
+  const origin = scene.rangedOrigin;
+  if (origin && (origin.x !== center.x || origin.y !== center.y)) {
+    const dx = center.x - origin.x;
+    const dy = center.y - origin.y;
+    const angle = Math.atan2(dy, dx) * 180 / Math.PI;
+    const troop = (slot: TroopSlot, cannon: boolean, y = 0) => (
+      <BattleTroop slot={{ ...slot, x: 0, y }} centerX={cannon ? 1 : 0}
+        mine={rolling && slot.s.rollNum === null && slot.s.soldier.owner === me}
+        rolling={scene.trayBusy && slot.s.rollNum !== null} colors={scene.colors}
+        onRoll={(id) => scene.throwDie(cannon ? null : id)} />
+    );
+    return <g>
+      <g transform={`translate(${origin.x} ${origin.y}) rotate(${angle}) scale(${BATTLE_BOARD_SCALE})`}>
+        {troop(slots.cannon, true)}
+      </g>
+      <g transform={`translate(${center.x} ${center.y}) scale(${BATTLE_BOARD_SCALE})`}>
+        {slots.victims.map(slot => <g key={slot.s.soldier.id}>{troop(slot, false, slot.y - center.y)}</g>)}
+      </g>
+      {replay && slots.victims.map((slot, i) => {
+        const fraction = replay.input.fights[i].outcome === 'miss' ? 0.85 : 1;
+        return <motion.circle key={`${shotKey}:${slot.s.soldier.id}`} r={1.4} fill={C['fight.ball']} pointerEvents="none"
+          initial={{ cx: origin.x, cy: origin.y, opacity: 0 }}
+          animate={{ cx: origin.x + dx * fraction, cy: origin.y + (dy + (slot.y - center.y) * BATTLE_BOARD_SCALE) * fraction, opacity: [0, 1, 1, 0] }}
+          transition={{ delay: i * 0.45, duration: 0.4, ease: 'linear' }}
+          onAnimationComplete={i === slots.victims.length - 1 ? replay.onDone : undefined} />;
+      })}
+    </g>;
+  }
   return (
     <g
       transform={`translate(${center.x} ${center.y}) scale(${BATTLE_BOARD_SCALE}) translate(${-center.x} ${-center.y})`}
@@ -398,7 +430,7 @@ const BarFrame: React.FC<{ label: string; reduce: boolean; children: React.React
 
 /** What to do now in the duel: who shoots whom, the dice, the verdict. */
 const DuelBar: React.FC<{ scene: DuelScene }> = ({ scene }) => {
-  const { continueCannonShot } = useSocket();
+  const { continueCannonShot, rollCannonShot } = useSocket();
   const { shot, me, rolling, colorFor } = scene;
   const owners = [...new Set(shot.victims.map((v) => v.ownerName))];
   const label = shot.chained ? 'Chain shot' : 'Single shot';
@@ -426,6 +458,13 @@ const DuelBar: React.FC<{ scene: DuelScene }> = ({ scene }) => {
               waitingLines={[...owedRollers(shot)]}
               rolling={false}
               myRollPending={!!me && owedDice(shot, me).length > 0}
+              onRollAll={
+                me && owedDice(shot, me).length > 0
+                  ? () => {
+                      for (const owed of owedDice(shot, me)) rollCannonShot(owed);
+                    }
+                  : undefined
+              }
             />
           ) : (
             <Verdict shot={shot} me={me} />
@@ -532,9 +571,14 @@ const Verdict: React.FC<{ shot: CannonDuelShot; me: string | undefined }> = ({ s
   let text: string;
   if (outcomes.length === 1) {
     const v = shot.victims[0];
-    text = `${pieceName(v, me)} ${v.outcome === 'kill' ? 'destroyed' : v.outcome === 'injure' ? 'injured' : 'dodged the shot'}`;
+    text =
+      v.outcome === 'kill'
+        ? `${pieceName(v, me)} was destroyed`
+        : v.outcome === 'injure'
+          ? `${pieceName(v, me)} was injured`
+          : `${pieceName(v, me)} dodged the shot`;
   } else if (dodged === outcomes.length) {
-    text = 'Every target dodged';
+    text = 'Every target dodged the shot';
   } else {
     text = [kills && `${kills} destroyed`, injured && `${injured} injured`, dodged && `${dodged} dodged`]
       .filter(Boolean)

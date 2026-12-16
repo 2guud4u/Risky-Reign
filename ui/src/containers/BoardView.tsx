@@ -7,7 +7,7 @@ import { useOnEffect } from '../effects';
 import { SoldierBadges } from '../components/SoldierBadges';
 import { BoardSoldiers } from '../components/board/BoardSoldiers';
 import { playerColorMap } from '../utils/soldierPlacement';
-import { actableSoldierIds, knightSpawnTargets, sailSnapTarget } from '../board/selectors';
+import { actableSoldierIds, knightSpawnTargets, sailSnapTarget, type SailSnap } from '../board/selectors';
 import { HexLayer } from '../components/board/HexLayer';
 import { EdgeLayer, VertexLayer } from '../components/board/PieceLayers';
 import { StructureLayer } from '../components/board/StructureLayer';
@@ -35,10 +35,12 @@ import {
   SAIL_FIT_PADDING,
   SAIL_SNAP_RADIUS,
   SELECT_FOCUS_ZOOM,
+  DETAIL_ZOOM_IN,
 } from '../constants';
 import { mouseToSvgPoint } from '../utils/boardInteraction';
 import { robberSpriteBox } from '../utils/hex';
 import type { BoardPendingActions } from './game/pendingPresentation';
+import type { BoardRenderState } from '../types/board';
 import type { DevArmed } from '../components/DevPanel';
 import {
   countSoldiersByVertexAndOwner,
@@ -193,7 +195,12 @@ const BoardView: React.FC<{
   const screenH = containerSize?.h ?? 0;
   const screenMin = Math.min(screenW, screenH);
   const fitPx = screenMin > 0 ? Math.max(1, Math.min(screenW, screenH - barInset)) : 1;
-  const battleZoom = (baseSize / (focus?.viewSize ?? baseSize)) * (screenMin > 0 ? fitPx / screenMin : 1);
+  // Never below the detail zoom: the board must draw its soldiers as
+  // figures, at the same size as the focus layer's troops, not as badges.
+  const battleZoom = Math.max(
+    DETAIL_ZOOM_IN,
+    (baseSize / (focus?.viewSize ?? baseSize)) * (screenMin > 0 ? fitPx / screenMin : 1)
+  );
   useEffect(() => {
     if (battleX === undefined || battleY === undefined) {
       unlock();
@@ -215,19 +222,19 @@ const BoardView: React.FC<{
       : null,
     [gameRoom, currentPlayer, sailingShipId, liveBoard],
   );
-  const [sailPointer, setSailPointer] = useState<{ x: number; y: number } | null>(null);
-  const sailSnap = useMemo(
-    () => sailSnapTarget(gameRoom, currentPlayer?.name, sailingShipId, sailPointer, SAIL_SNAP_RADIUS),
-    [gameRoom, currentPlayer?.name, sailingShipId, sailPointer],
-  );
+  const [snapped, setSnapped] = useState<SailSnap | null>(null);
+  // A room update can outdate the snap before the pointer moves again.
+  const sailSnap = snapped && sailTargetPaths?.has(snapped.vertexId) ? snapped : null;
   /** While a ship is in pick mode, the pointer's board coordinates drive the
-   *  snap: the closest legal destination within SAIL_SNAP_RADIUS. */
+   *  snap: the closest legal destination within SAIL_SNAP_RADIUS. State only
+   *  changes when the snapped vertex does, not on every pointer move. */
   const handleSailPointerMove = useCallback(
     (e: React.PointerEvent<SVGSVGElement>) => {
       if (!sailingShipId) return;
-      setSailPointer(mouseToSvgPoint(e, svgRef.current));
+      const next = sailSnapTarget(gameRoom, currentPlayer?.name, sailingShipId, mouseToSvgPoint(e, svgRef.current), SAIL_SNAP_RADIUS);
+      setSnapped((cur) => (cur?.vertexId === next?.vertexId ? cur : next));
     },
-    [sailingShipId]
+    [sailingShipId, gameRoom, currentPlayer?.name]
   );
   // Entering pick mode zooms out to frame the ship with every reachable
   // vertex (once per ship — later room updates don't re-frame).
@@ -235,7 +242,7 @@ const BoardView: React.FC<{
   useEffect(() => {
     if (!sailingShipId || !board) {
       sailFittedRef.current = null;
-      setSailPointer(null);
+      setSnapped(null);
       return;
     }
     if (!sailTargetPaths?.size) {
@@ -366,15 +373,16 @@ const BoardView: React.FC<{
   );
 
   // Layer ephemeral interaction state (hover/select) and owner colors onto
-  // the presentation. Memoized: without it every render produced fresh
-  // hex/edge/vertex arrays, defeating the memoized layer components.
-  const layered = useMemo(
-    () =>
+  // the presentation. Memoized, and unchanged nodes keep their identity
+  // across runs, so a hover doesn't hand every memoized layer fresh arrays.
+  const layeredRef = useRef<BoardRenderState | null>(null);
+  const layered = useMemo(() => {
+    layeredRef.current =
       base && board
-        ? layerBoardInteraction(base, board, selectedObject, hoveredVertexId, hoveredEdgeId, colorOf)
-        : null,
-    [base, board, selectedObject, hoveredVertexId, hoveredEdgeId, colorOf]
-  );
+        ? layerBoardInteraction(base, board, selectedObject, hoveredVertexId, hoveredEdgeId, colorOf, layeredRef.current ?? undefined)
+        : null;
+    return layeredRef.current;
+  }, [base, board, selectedObject, hoveredVertexId, hoveredEdgeId, colorOf]);
 
   const handleEdgeClick = useCallback(
     (edgeId: string) => {

@@ -18,24 +18,20 @@ export const SOLDIER_ICON_LIFT = 1.15;
 export const SOLDIER_ICON_HEIGHT = 2.3;
 
 /**
- * Bobbing finger beside the next troop to roll (👉 left of an attacker, 👈
- * right of a defender — the open side, so it never covers a stacked troop's
- * number): glyph size and gap from the figure's edge (SVG px).
+ * Bobbing finger beside the next troop to roll (pointing in from its open
+ * side): glyph size and gap from the figure's edge (SVG px).
  */
 export const ROLL_FINGER_SIZE = 30;
 export const ROLL_FINGER_GAP = 2;
 
-/** Default label size for an unrolled troop marker. */
+/** Size of the × on a dead troop. */
 export const TROOP_LABEL_SIZE = 10;
 
-/** Label size once the troop's die value is shown. */
-export const TROOP_ROLL_LABEL_SIZE = 13;
+/** Edge of a troop's rolled die, lying beside it. */
+export const TROOP_DIE_SIZE = 18;
+/** Die center's distance from its troop, away from the clash line. */
+export const TROOP_DIE_OFFSET = 32;
 
-/** Dark disc behind a rolled die value so it reads on any owner color. */
-export const TROOP_ROLL_BADGE_FILL = 'rgba(17, 24, 39, 0.75)';
-/** Badge radius, as a multiple of TROOP_ROLL_LABEL_SIZE. */
-export const TROOP_ROLL_BADGE_R = 0.8;
-
-/** Dark outline around every troop label (drawn under the white fill). */
+/** Dark outline around a troop's × (drawn under the white fill). */
 export const TROOP_LABEL_OUTLINE = 'rgba(17, 24, 39, 0.9)';
 export const TROOP_LABEL_OUTLINE_WIDTH = 3;

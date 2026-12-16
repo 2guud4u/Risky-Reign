@@ -13,7 +13,6 @@
  */
 import type { Board, EdgeId, VertexId } from '../types/Board';
 import type { BuildCheck } from '../types/Logic';
-import type { PixelCoord } from '../types/Coordinates';
 import type { SoldierObj } from '../types/Pieces';
 import type { Player } from '../types/Player';
 import type { GameRoom } from '../types/Room';
@@ -326,22 +325,6 @@ export function applyRollCannonShot(
     if (victim.outcome === 'kill') delete board.soldiers[victim.soldierId];
     else if (victim.outcome === 'injure') soldier.injured = true;
   }
-}
-
-/**
- * Where the shot is drawn: the arena centers on the victims' vertex, and the
- * firing cannon stands at the vertex it fired from (its ship's vertex when
- * embarked). Both are the real board positions, so the shot panel can render
- * over the map like a regular fight.
- */
-export function cannonShotPositions(
-  room: Pick<GameRoom, 'board' | 'cannonShot'>
-): { center: PixelCoord; cannon: PixelCoord } | null {
-  const shot = room.cannonShot;
-  if (!shot || shot.kind !== 'duel' || !room.board) return null;
-  const center = room.board.vertices[shot.targetVertexId]?.position;
-  const cannon = room.board.vertices[shot.vertexId]?.position;
-  return center && cannon ? { center, cannon } : null;
 }
 
 /**

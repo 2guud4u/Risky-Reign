@@ -122,35 +122,43 @@ body {
     background-attachment: fixed;
 }
 
-/* Glimmer stars twinkle: a fixed overlay of brighter stars pulses opacity on
-   its own rhythm. The staggered negative animation-delay list makes the 14
-   stars fade in and out at different phases, so the sky shimmers instead of
-   blinking in unison. */
+/* Glimmer stars twinkle: two fixed overlays of brighter stars pulse opacity
+   half a cycle apart, so the sky shimmers instead of blinking in unison.
+   (One layer cannot stagger its own stars: a delay list applies per
+   animation, not per background image.) */
+.bg-starry-night::before,
 .bg-starry-night::after {
     content: '';
     position: fixed;
     inset: 0;
     pointer-events: none;
     z-index: -1;
-    background-image:
-        radial-gradient(2px 2px at 9% 17%, #fff 99%, transparent 100%),
-        radial-gradient(2.2px 2.2px at 22% 41%, #fff 99%, transparent 100%),
-        radial-gradient(1.8px 1.8px at 36% 23%, #fff 99%, transparent 100%),
-        radial-gradient(2.4px 2.4px at 51% 11%, #fff 99%, transparent 100%),
-        radial-gradient(2px 2px at 63% 33%, #fff 99%, transparent 100%),
-        radial-gradient(1.9px 1.9px at 78% 21%, #fff 99%, transparent 100%),
-        radial-gradient(2.1px 2.1px at 88% 47%, #fff 99%, transparent 100%),
-        radial-gradient(2px 2px at 13% 69%, #fff 99%, transparent 100%),
-        radial-gradient(2.3px 2.3px at 28% 87%, #fff 99%, transparent 100%),
-        radial-gradient(1.8px 1.8px at 43% 61%, #fff 99%, transparent 100%),
-        radial-gradient(2.2px 2.2px at 58% 83%, #fff 99%, transparent 100%),
-        radial-gradient(2px 2px at 72% 57%, #fff 99%, transparent 100%),
-        radial-gradient(2.1px 2.1px at 86% 79%, #fff 99%, transparent 100%),
-        radial-gradient(1.9px 1.9px at 37% 95%, #fff 99%, transparent 100%);
     background-repeat: no-repeat;
     background-size: 100% 100%;
     animation: star-twinkle 4.2s ease-in-out infinite;
-    animation-delay: -.7s, -1.9s, -2.6s, -.3s, -1.4s, -3.1s, -.9s, -2.2s, -1.1s, -2.8s, -.5s, -1.6s, -2.4s, -1.2s;
+}
+
+.bg-starry-night::before {
+    background-image:
+        radial-gradient(2px 2px at 9% 17%, #fff 99%, transparent 100%),
+        radial-gradient(1.8px 1.8px at 36% 23%, #fff 99%, transparent 100%),
+        radial-gradient(2px 2px at 63% 33%, #fff 99%, transparent 100%),
+        radial-gradient(2.1px 2.1px at 88% 47%, #fff 99%, transparent 100%),
+        radial-gradient(2.3px 2.3px at 28% 87%, #fff 99%, transparent 100%),
+        radial-gradient(2.2px 2.2px at 58% 83%, #fff 99%, transparent 100%),
+        radial-gradient(2.1px 2.1px at 86% 79%, #fff 99%, transparent 100%);
+}
+
+.bg-starry-night::after {
+    background-image:
+        radial-gradient(2.2px 2.2px at 22% 41%, #fff 99%, transparent 100%),
+        radial-gradient(2.4px 2.4px at 51% 11%, #fff 99%, transparent 100%),
+        radial-gradient(1.9px 1.9px at 78% 21%, #fff 99%, transparent 100%),
+        radial-gradient(2px 2px at 13% 69%, #fff 99%, transparent 100%),
+        radial-gradient(1.8px 1.8px at 43% 61%, #fff 99%, transparent 100%),
+        radial-gradient(2px 2px at 72% 57%, #fff 99%, transparent 100%),
+        radial-gradient(1.9px 1.9px at 37% 95%, #fff 99%, transparent 100%);
+    animation-delay: -2.1s;
 }
 
 /* A night-sky panel nested inside a card (the waiting-room board preview):
@@ -158,6 +166,7 @@ body {
    the whole viewport and — being painted from a subtree above the card's
    background — shimmers over the card it sits in. Absolute + the panel's
    overflow-hidden clips it to the panel box. */
+.starry-night-clipped::before,
 .starry-night-clipped::after {
     position: absolute;
 }
@@ -168,6 +177,7 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+    .bg-starry-night::before,
     .bg-starry-night::after {
         animation: none;
         opacity: .7;

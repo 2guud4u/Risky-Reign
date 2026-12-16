@@ -6,8 +6,11 @@
 /** Zoom limits relative to the board's natural (zoom-1) size. */
 export const MIN_ZOOM = 0.5;
 export const MAX_ZOOM = 6;
-/** The battle camera may close in further than the player can zoom: a small fight fills the view. */
-export const BATTLE_MAX_ZOOM = 14;
+/** While the camera moves, the last paint is carried by a CSS transform; past
+ *  this stretch (either way) it is repainted instead of scaled further. */
+export const LIVE_MAX_SCALE = 1.6;
+/** How long the camera must rest before the moved view is repainted, in ms. */
+export const VIEW_SETTLE_MS = 120;
 /** Zoom step per wheel tick / button press. */
 export const ZOOM_STEP = 1.15;
 /** Minimum pointer movement (px) before a press counts as a pan. */

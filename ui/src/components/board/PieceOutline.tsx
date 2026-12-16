@@ -2,14 +2,14 @@ import React, { createContext, useContext, useId } from 'react';
 import { C } from '../../theme';
 
 /**
- * Board-piece outline: one shared SVG filter — a dilated silhouette flood-
- * filled in the marker-edge color, merged under the source graphic — that
- * gives tall pieces (walls, towns, roads, ships) the same dark border.
- *
- * `PieceOutlineProvider` registers the `<filter>` def once per board svg and
- * hands the `url(#id)` reference to its subtree; layers apply it by wrapping
- * their sprite in `<g filter={usePieceOutline()}>`.
+ * Board-piece outline. Tinted pieces (walls, towns, roads, ships) bake the
+ * dark border into their image (`TintedSprite outline`), `PIECE_OUTLINE_R`
+ * thick. The one untinted piece, the robber, still uses the shared SVG
+ * filter — a dilated silhouette flood-filled in the same color — which
+ * `PieceOutlineProvider` registers once per board svg.
  */
+export const PIECE_OUTLINE_R = 2;
+
 const PieceOutlineContext = createContext<string>('');
 
 export function PieceOutlineProvider({ children }: { children: React.ReactNode }) {

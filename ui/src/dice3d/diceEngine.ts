@@ -13,6 +13,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import RAPIER from '@dimforge/rapier3d-compat';
+import { PIPS } from './pips';
 
 export interface DieLook {
   body: string;
@@ -24,6 +25,14 @@ export interface DiceEngineCallbacks {
   onCommit: (id: string) => void;
   /** The roll's dice came to rest showing their server values. */
   onSettled: (id: string) => void;
+}
+
+/** Per-roll presentation choices (see DiceRollSpec). */
+export interface RollOptions {
+  /** Screen point (px) the dice should come to rest at, read when thrown. */
+  target?: () => { x: number; y: number } | null;
+  /** How long the settled dice stay before leaving; default: the engine's. */
+  lingerMs?: number;
 }
 
 const STEP = 1 / 60;
@@ -41,6 +50,11 @@ const SHAKE_MIN_MS = 350;
 const SHAKE_MAX_MS = 2000;
 const LEAVE_MS = 250;
 const TILT = (62 * Math.PI) / 180;
+/** Die size, in screen pixels per die edge. Bigger → bigger dice. The tray
+ *  walls and camera scale off the same unit, so raising/lowering this resizes
+ *  the dice everywhere; the clamps bound it per viewport (phones → large
+ *  monitors). */
+export const DIE_PX = { min: 40, base: 10, max: 68 };
 
 // BoxGeometry material order: +x, -x, +y, -y, +z, -z. Opposite faces sum to 7.
 const FACE_VALUES = [3, 4, 1, 6, 2, 5];
@@ -52,14 +66,6 @@ const NORMALS = [
   [0, 0, 1],
   [0, 0, -1],
 ].map(([x, y, z]) => new THREE.Vector3(x, y, z));
-const PIPS: Record<number, [number, number][]> = {
-  1: [[0.5, 0.5]],
-  2: [[0.27, 0.27], [0.73, 0.73]],
-  3: [[0.27, 0.27], [0.5, 0.5], [0.73, 0.73]],
-  4: [[0.27, 0.27], [0.73, 0.27], [0.27, 0.73], [0.73, 0.73]],
-  5: [[0.27, 0.27], [0.73, 0.27], [0.5, 0.5], [0.27, 0.73], [0.73, 0.73]],
-  6: [[0.27, 0.25], [0.73, 0.25], [0.27, 0.5], [0.73, 0.5], [0.27, 0.75], [0.73, 0.75]],
-};
 
 type Phase = 'resting' | 'holding' | 'shaking' | 'playing' | 'settled' | 'leaving';
 
@@ -103,6 +109,7 @@ interface Group {
   settledAt: number;
   leaveAt: number;
   lingerMs: number;
+  target: RollOptions['target'];
   hit: HTMLButtonElement | null;
   pointerId: number | null;
 }
@@ -126,6 +133,13 @@ export class DiceEngine {
   private acc = 0;
   private ray = new THREE.Raycaster();
   private holdPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -HOLD_Y);
+  /** Where a resting die's center sits. */
+  private restPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -HALF);
+  /** Throws waiting for their frame: each one simulates a whole flight, so
+   *  at most one runs per frame. */
+  private pending: (() => void)[] = [];
+  private threw = false;
+  private timers = new Set<number>();
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -148,6 +162,7 @@ export class DiceEngine {
 
   destroy(): void {
     cancelAnimationFrame(this.raf);
+    for (const t of this.timers) window.clearTimeout(t);
     window.removeEventListener('resize', this.layout);
     for (const id of [...this.groups.keys()]) this.dispose(id);
     this.geom.dispose();
@@ -161,10 +176,10 @@ export class DiceEngine {
   }
 
   /** Offer dice to the local player: they rest in the tray, grabbable. */
-  offer(id: string, looks: DieLook[], label: string): void {
+  offer(id: string, looks: DieLook[], label: string, opts: RollOptions = {}): void {
     this.dropLeaving(id);
     if (this.groups.has(id)) return;
-    const g = this.createGroup(id, looks);
+    const g = this.createGroup(id, looks, opts);
     // The new group already counts as resting; later offers sit to its right.
     const offset = (this.countPhase('resting') - 1) * 2.6;
     looks.forEach((_, k) => {
@@ -178,35 +193,40 @@ export class DiceEngine {
   }
 
   /** Someone else's (or the server's) roll: throw it in from an edge. */
-  throwIn(id: string, looks: DieLook[], values: number[]): void {
+  throwIn(id: string, looks: DieLook[], values: number[], opts: RollOptions = {}): void {
     this.dropLeaving(id);
     let g = this.groups.get(id);
     if (g && g.phase !== 'resting') {
       this.setValues(id, values);
       return;
     }
-    if (!g) g = this.createGroup(id, looks);
+    if (!g) g = this.createGroup(id, looks, opts);
     this.removeHitTarget(g);
     g.values = values;
     const side = Math.random() < 0.5 ? -1 : 1;
     const z = rand() * this.tray.hz;
+    const sx = side * (this.tray.hx - 1.2);
+    // Held at the edge until its throw gets a frame.
     g.dice.forEach((d, k) => {
-      d.rb.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
-      d.rb.setTranslation({ x: side * (this.tray.hx - 1.2), y: HOLD_Y, z: z + (k - (g.dice.length - 1) / 2) * 1.3 }, true);
+      d.rb.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
+      d.rb.setTranslation({ x: sx, y: HOLD_Y, z: z + (k - (g.dice.length - 1) / 2) * 1.3 }, true);
       d.rb.setRotation(new THREE.Quaternion().random(), true);
     });
-    const tx = rand() * this.tray.hx, tz = rand() * this.tray.hz;
-    const sx = side * (this.tray.hx - 1.2);
-    const len = Math.hypot(tx - sx, tz - z) || 1;
-    const speed = 16 + Math.random() * 6;
-    this.throwGroup(g, ((tx - sx) / len) * speed, ((tz - z) / len) * speed);
+    const thrown = g;
+    this.pending.push(() => {
+      if (this.groups.get(id) !== thrown || thrown.phase !== 'resting') return;
+      const tx = rand() * this.tray.hx, tz = rand() * this.tray.hz;
+      const len = Math.hypot(tx - sx, tz - z) || 1;
+      const speed = 16 + Math.random() * 6;
+      this.throwGroup(thrown, ((tx - sx) / len) * speed, ((tz - z) / len) * speed);
+    });
     this.kick();
   }
 
   /** Tap path for an offered roll (keyboard / button / quick tap). */
   tap(id: string): void {
     const g = this.groups.get(id);
-    if (!g || g.phase !== 'resting') return;
+    if (!g || g.phase !== 'resting' || g.values) return;
     this.commit(g);
     this.startShake(g);
   }
@@ -223,8 +243,8 @@ export class DiceEngine {
     if (g.phase === 'playing') this.planSwaps(g, this.currentFrame(g));
     else if (g.phase === 'settled') {
       this.planSwaps(g, Infinity);
-      this.applyAllSwaps(g);
-      this.cb.onSettled(g.id);
+      this.settle(g);
+      this.kick();
     }
   }
 
@@ -248,7 +268,7 @@ export class DiceEngine {
     return n;
   }
 
-  private createGroup(id: string, looks: DieLook[]): Group {
+  private createGroup(id: string, looks: DieLook[], opts: RollOptions): Group {
     const world = new RAPIER.World({ x: 0, y: -GRAVITY, z: 0 });
     world.timestep = STEP;
     const dice = looks.map((look) => {
@@ -285,8 +305,8 @@ export class DiceEngine {
       hand: new THREE.Vector3(), holdSpin: new THREE.Vector3(), samples: [],
       pressAt: 0, pressX: 0, pressY: 0, moved: false,
       shakeStart: 0, shakeBase: new THREE.Vector3(),
-      frameCount: 0, playStart: 0, settledAt: 0, leaveAt: 0, lingerMs: this.lingerMs,
-      hit: null, pointerId: null,
+      frameCount: 0, playStart: 0, settledAt: 0, leaveAt: 0, lingerMs: opts.lingerMs ?? this.lingerMs,
+      target: opts.target, hit: null, pointerId: null,
     };
     this.buildWalls(g);
     this.groups.set(id, g);
@@ -334,8 +354,8 @@ export class DiceEngine {
   private layout = (): void => {
     const w = window.innerWidth, h = window.innerHeight;
     this.renderer.setSize(w, h, false);
-    // One world unit = one die edge, sized to the viewport.
-    const diePx = THREE.MathUtils.clamp(Math.min(w, h) / 10, 40, 68);
+    // One world unit = one die edge, sized to the viewport (see DIE_PX).
+    const diePx = THREE.MathUtils.clamp(Math.min(w, h) / DIE_PX.base, DIE_PX.min, DIE_PX.max);
     const halfH = h / 2 / diePx, halfW = w / 2 / diePx;
     Object.assign(this.camera, { left: -halfW, right: halfW, top: halfH, bottom: -halfH, near: 0.1, far: 200 });
     this.camera.position.set(0, 50 * Math.sin(TILT), 50 * Math.cos(TILT));
@@ -487,6 +507,7 @@ export class DiceEngine {
   // ------------------------------------------------------------ throw
 
   private throwGroup(g: Group, vx: number, vz: number): void {
+    this.threw = true;
     let speed = Math.hypot(vx, vz);
     if (speed > MAX_THROW) {
       vx *= MAX_THROW / speed;
@@ -528,10 +549,56 @@ export class DiceEngine {
       });
       d.landed = NORMALS[best];
     }
+    // An aimed roll comes to rest on its target: the recorded flight is bent
+    // toward it, a little more each step, so the tumble stays physical.
+    const aim = g.target?.();
+    const to = aim ? this.restPoint(aim.x, aim.y) : null;
+    if (to && steps > 1) {
+      g.dice.forEach((d, i) => {
+        const end = (steps - 1) * 7;
+        const dx = to.x + (i - (g.dice.length - 1) / 2) * 1.2 - d.frames[end];
+        const dz = to.z - d.frames[end + 2];
+        for (let k = 0; k < steps; k++) {
+          const t = k / (steps - 1);
+          const w = t * t * (3 - 2 * t);
+          d.frames[k * 7] += dx * w;
+          d.frames[k * 7 + 2] += dz * w;
+        }
+      });
+    }
     g.phase = 'playing';
     g.playStart = performance.now();
     if (g.values) this.planSwaps(g, 0);
     this.kick();
+  }
+
+  /** The point on the table whose resting die shows at screen (x, y). */
+  private restPoint(x: number, y: number): THREE.Vector3 | null {
+    const ndc = new THREE.Vector2((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1);
+    this.ray.setFromCamera(ndc, this.camera);
+    return this.ray.ray.intersectPlane(this.restPlane, new THREE.Vector3());
+  }
+
+  /** The dice landed on their server values: report it, then leave after the linger. */
+  private settle(g: Group): void {
+    this.applyAllSwaps(g);
+    this.cb.onSettled(g.id);
+    const t = window.setTimeout(() => {
+      this.timers.delete(t);
+      if (this.groups.get(g.id) === g && g.phase === 'settled') this.leave(g);
+    }, g.lingerMs);
+    this.timers.add(t);
+  }
+
+  /** Something is still moving. Dice asleep in the tray, or lingering on
+   *  their result, need no frames: input and timers restart the loop. */
+  private needsFrame(): boolean {
+    if (this.pending.length > 0) return true;
+    for (const g of this.groups.values()) {
+      if (g.phase === 'settled') continue;
+      if (g.phase !== 'resting' || g.dice.some((d) => !d.rb.isSleeping())) return true;
+    }
+    return false;
   }
 
   private currentFrame(g: Group): number {
@@ -589,10 +656,12 @@ export class DiceEngine {
     let steps = 0;
     while (this.acc >= STEP) { this.acc -= STEP; steps++; }
 
+    this.threw = false;
+    this.pending.shift()?.();
     for (const g of [...this.groups.values()]) this.advance(g, steps, now);
 
     this.renderer.render(this.scene, this.camera);
-    if (this.groups.size > 0) this.kick();
+    if (this.needsFrame()) this.kick();
   };
 
   private advance(g: Group, steps: number, now: number): void {
@@ -604,7 +673,7 @@ export class DiceEngine {
           if (g.phase === 'shaking') {
             const age = now - g.shakeStart;
             g.hand.copy(g.shakeBase).add(tmpV.set(Math.sin(age / 25) * 0.35, 0, Math.cos(age / 31) * 0.2));
-            if ((g.values && age >= SHAKE_MIN_MS) || age >= SHAKE_MAX_MS) {
+            if (!this.threw && ((g.values && age >= SHAKE_MIN_MS) || age >= SHAKE_MAX_MS)) {
               const tx = rand() * this.tray.hx * 1.4, tz = rand() * this.tray.hz * 1.4;
               const len = Math.hypot(tx - g.hand.x, tz - g.hand.z) || 1;
               const speed = 16 + Math.random() * 6;
@@ -650,15 +719,11 @@ export class DiceEngine {
         if (f >= g.frameCount - 1) {
           g.phase = 'settled';
           g.settledAt = now;
-          if (g.values) {
-            this.applyAllSwaps(g);
-            this.cb.onSettled(g.id);
-          }
+          if (g.values) this.settle(g);
         }
         break;
       }
       case 'settled':
-        if (g.values && now - g.settledAt >= g.lingerMs) this.leave(g);
         break;
       case 'leaving': {
         const t = Math.min((now - g.leaveAt) / LEAVE_MS, 1);
@@ -712,6 +777,14 @@ function makeShadowTexture(): THREE.Texture {
   return new THREE.CanvasTexture(c);
 }
 
+/**
+ * RAPIER.init() re-instantiates the wasm module on every call; a second call
+ * racing the first (StrictMode re-running the provider effect) swaps the
+ * module under worlds already created, and their bodies trap ("index out of
+ * bounds"). Initialize once per page.
+ */
+let rapierReady: Promise<void> | null = null;
+
 /** Load Rapier's wasm and build the engine; throws when WebGL is unavailable. */
 export async function createDiceEngine(
   canvas: HTMLCanvasElement,
@@ -719,6 +792,6 @@ export async function createDiceEngine(
   cb: DiceEngineCallbacks,
   lingerMs: number
 ): Promise<DiceEngine> {
-  await RAPIER.init();
+  await (rapierReady ??= RAPIER.init());
   return new DiceEngine(canvas, hitLayer, cb, lingerMs);
 }

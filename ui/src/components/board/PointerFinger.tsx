@@ -52,10 +52,10 @@ export const PointerFinger: React.FC<{ at: PixelCoord; label?: string; onTargetC
             same element, which would detach the finger from `at` (it would
             render at the board origin instead of on the robber). */}
         <g transform={`translate(${at.x} ${tipY - size / 2}) scale(1 -1)`}>
-          <g
-            className="pointer-finger"
-            style={{ filter: 'drop-shadow(0 -4px 6px rgba(0,0,0,0.45))' }}
-          >
+          <g className="pointer-finger">
+            {/* A dark offset copy stands in for a drop shadow: a filter on a
+                looping element is re-run every frame. */}
+            <PointerIcon x={-size / 2} y={-size / 2 - 3} width={size} height={size} color="rgba(0,0,0,0.45)" />
             <PointerIcon x={-size / 2} y={-size / 2} width={size} height={size} color={C['white']} />
           </g>
         </g>

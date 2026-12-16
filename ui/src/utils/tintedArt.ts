@@ -81,9 +81,31 @@ export const TROOP_SPRITES: Record<keyof typeof TROOP_ART, TintArt> = {
 };
 
 const images = new Map<string, Promise<HTMLImageElement>>();
-const baked = new Map<string, Promise<string>>();
+const baked = new Map<string, Promise<BakedArt>>();
 /** Settled bake results, readable synchronously so remounts don't flash. */
-const ready = new Map<string, string>();
+const ready = new Map<string, BakedArt>();
+
+/** A baked image. An outline pads the canvas: `padX`/`padY` are that
+ *  padding as fractions of the art's own width/height. */
+export interface BakedArt {
+  url: string;
+  padX: number;
+  padY: number;
+}
+
+/** A dark border baked around the art's silhouette. */
+export interface ArtOutline {
+  /** Border thickness, in the units of the box the art is fitted into. */
+  radius: number;
+  width: number;
+  height: number;
+  color: string;
+  /** Bake the border's filled silhouette alone, without the art over it. */
+  silhouette?: boolean;
+}
+
+/** Offsets the silhouette is stamped at to dilate it (a ring of this many). */
+const OUTLINE_STAMPS = 16;
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   let p = images.get(src);
@@ -98,59 +120,94 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   return p;
 }
 
-async function bake(art: TintArt, color: string): Promise<string> {
-  if (!art.maskHref) return art.href;
-  const [base, mask] = await Promise.all([loadImage(art.href), loadImage(art.maskHref)]);
-  const canvas = document.createElement('canvas');
-  canvas.width = base.naturalWidth;
-  canvas.height = base.naturalHeight;
-  const ctx = canvas.getContext('2d')!;
-  // Color the mask's white area, then lay the shaded art over it.
-  ctx.drawImage(mask, 0, 0, canvas.width, canvas.height);
-  ctx.globalCompositeOperation = 'source-in';
-  ctx.fillStyle = color;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.globalCompositeOperation = 'source-over';
+async function bake(art: TintArt, color: string, outline?: ArtOutline): Promise<BakedArt> {
+  if (!art.maskHref && !outline) return { url: art.href, padX: 0, padY: 0 };
+  const [base, mask] = await Promise.all([
+    loadImage(art.href),
+    art.maskHref ? loadImage(art.maskHref) : null,
+  ]);
+  const w = base.naturalWidth;
+  const h = base.naturalHeight;
+  let canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  let ctx = canvas.getContext('2d')!;
+  if (mask) {
+    // Color the mask's white area, then lay the shaded art over it.
+    ctx.drawImage(mask, 0, 0, w, h);
+    ctx.globalCompositeOperation = 'source-in';
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'source-over';
+  }
   ctx.drawImage(base, 0, 0);
+  let pad = 0;
+  if (outline) {
+    // Dilate the silhouette by stamping it around a ring, flood it with the
+    // border color, then lay the art back over the middle.
+    const art0 = canvas;
+    pad = Math.max(1, Math.round(outline.radius / Math.min(outline.width / w, outline.height / h)));
+    canvas = document.createElement('canvas');
+    canvas.width = w + 2 * pad;
+    canvas.height = h + 2 * pad;
+    ctx = canvas.getContext('2d')!;
+    ctx.drawImage(art0, pad, pad);
+    for (let i = 0; i < OUTLINE_STAMPS; i++) {
+      const a = (2 * Math.PI * i) / OUTLINE_STAMPS;
+      ctx.drawImage(art0, pad + Math.cos(a) * pad, pad + Math.sin(a) * pad);
+    }
+    ctx.globalCompositeOperation = 'source-in';
+    ctx.fillStyle = outline.color;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.globalCompositeOperation = 'source-over';
+    if (!outline.silhouette) ctx.drawImage(art0, pad, pad);
+  }
   const { promise, resolve } = Promise.withResolvers<Blob | null>();
   canvas.toBlob(resolve);
   const blob = await promise;
   if (!blob) throw new Error(`Failed to tint ${art.href}`);
-  return URL.createObjectURL(blob);
+  return { url: URL.createObjectURL(blob), padX: pad / w, padY: pad / h };
 }
 
 /**
- * URL of `art` tinted with `color`, or null on the first render while the
- * bake runs (callers draw nothing for that frame). Every caller with the
- * same art + color shares one bake and one image URL.
+ * `art` tinted with `color` (and outlined, when asked), or null on the first
+ * render while the bake runs (callers draw nothing for that frame). Every
+ * caller with the same art, color and outline shares one bake and one URL.
  */
-export function useTintedArt(art: TintArt, color: string): string | null {
-  const key = `${art.href}|${color}`;
-  const [url, setUrl] = useState<string | null>(() => ready.get(key) ?? null);
+export function useBakedArt(art: TintArt, color: string, outline?: ArtOutline): BakedArt | null {
+  const key = outline
+    ? `${art.href}|${color}|${outline.color}|${(outline.radius / outline.width).toFixed(4)}|${(outline.radius / outline.height).toFixed(4)}|${outline.silhouette ? 's' : 'o'}`
+    : `${art.href}|${color}`;
+  const [result, setResult] = useState<BakedArt | null>(() => ready.get(key) ?? null);
   useEffect(() => {
     const cached = ready.get(key);
     if (cached) {
-      setUrl(cached);
+      setResult(cached);
       return;
     }
-    setUrl(null);
+    setResult(null);
     let p = baked.get(key);
     if (!p) {
-      p = bake(art, color).then((u) => {
-        ready.set(key, u);
-        return u;
+      p = bake(art, color, outline).then((b) => {
+        ready.set(key, b);
+        return b;
       });
       // A failed bake must not stay cached forever.
       p.catch(() => baked.delete(key));
       baked.set(key, p);
     }
     let live = true;
-    p.then((u) => live && setUrl(u)).catch(() => {});
+    p.then((b) => live && setResult(b)).catch(() => {});
     return () => {
       live = false;
     };
-    // `key` covers art.href + color; maskHref is fixed per art.
+    // `key` covers art.href, color and the outline; maskHref is fixed per art.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  return url;
+  return result;
+}
+
+/** URL of `art` tinted with `color`, or null while the bake runs. */
+export function useTintedArt(art: TintArt, color: string): string | null {
+  return useBakedArt(art, color)?.url ?? null;
 }

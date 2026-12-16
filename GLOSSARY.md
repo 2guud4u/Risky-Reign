@@ -10,7 +10,7 @@
 | Action bubbles | The contextual buttons docked as a vertical column on the right edge when a vertex/edge/robber is selected on the board. |
 | Combat replay | A replay of the actual matchups and outcomes from a resolved battle round or ranged Cannon shot, shown from the troops’ pre-impact poses. With reduced motion, the dice and results remain visible without the replay. |
 | Battle focus | The camera lock during a battle (ADR 0003): every player's board view zooms to the battle vertex and can't pan or zoom until the battle ends, then returns to its prior view. Snaps instead of animating with reduced motion. |
-| Battle bar | The slim bottom control strip shown over the board during a battle: sides and round stepper, rolling prompt, dice matchup, between-rounds continue/end, and the outcome/robber-move/exit controls. |
+| Battle bar | The bottom strip shows whose roll it is and lets the attacker fight on or stop between rounds. When the fight ends, it names the winner briefly, then closes automatically. |
 | Players panel | The scrollable column of player chips opened by the 👤 button on the map's left edge. |
 | Player chip | One compact row per player: color dot, name, bonus glyphs (🛤️⚔️👑⛵), ⭐VP, 🃏cards. |
 | Hand tray | The wood-grain bar along the bottom edge: resource cards fanned left, dev cards right with a Buy tile; collapses to a pull tab on phones. |

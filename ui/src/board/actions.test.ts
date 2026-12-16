@@ -401,3 +401,51 @@ it('can breach a wall without ore while the paid shot explains why it is blocked
   target?.run?.();
   expect(fired).toEqual([['gun', 'SC', false]]);
 });
+
+it('combines a picked cannon and picked infantry into one attack bubble', () => {
+  const rival = { ...me, name: 'rival' };
+  const battlefield: Board = {
+    ...board,
+    soldiers: {
+      gun: troop('gun', { aboardShipId: null, type: 'cannon' }),
+      mate: troop('mate', { aboardShipId: null }),
+      enemyA: troop('enemyA', { aboardShipId: null, owner: rival.name }),
+      enemyB: troop('enemyB', { aboardShipId: null, owner: rival.name }),
+    },
+  };
+  const sent: string[][] = [];
+  const actions = boardActions({
+    board: battlefield, room: { ...room, board: battlefield, players: [me, rival] }, me,
+    selection: { type: 'vertex', id: 'S' }, selectedSoldierIds: ['gun', 'mate'], coachKey: null,
+    emit: { ...emit, startAttack: (ids, at, defender) => sent.push([...ids, at, defender!]) },
+  });
+  // The combined bubble: one menu, both kinds of attacker, one chip per rival.
+  const attack = actions.find((a) => a.key === 'attack');
+  expect(attack?.label).toBe('Attack with 2');
+  expect(attack?.check.allowed).toBe(true);
+  const chip = attack?.choices?.[0];
+  expect(chip?.check.allowed).toBe(true);
+  chip?.run?.();
+  expect(sent).toEqual([['gun', 'mate', 'S', 'rival']]);
+  // The infantry-only menu is suppressed while the cannon can join.
+  expect(actions.filter((a) => a.key === 'attack')).toHaveLength(1);
+});
+
+it('leaves the infantry attack bubble alone when no cannon is picked', () => {
+  const rival = { ...me, name: 'rival' };
+  const battlefield: Board = {
+    ...board,
+    soldiers: {
+      gun: troop('gun', { aboardShipId: null, type: 'cannon' }),
+      mate: troop('mate', { aboardShipId: null }),
+      enemyA: troop('enemyA', { aboardShipId: null, owner: rival.name }),
+    },
+  };
+  const actions = boardActions({
+    board: battlefield, room: { ...room, board: battlefield, players: [me, rival] }, me,
+    selection: { type: 'vertex', id: 'S' }, selectedSoldierIds: ['mate'], coachKey: null,
+    emit,
+  });
+  expect(actions.filter((a) => a.key === 'attack')).toHaveLength(1);
+  expect(actions.find((a) => a.key === 'attack')?.label).toBe('Attack with 1');
+});

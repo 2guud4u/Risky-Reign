@@ -25,9 +25,10 @@ board, once in the arena.
    replay draw inside the board `<svg>` in world coordinates, scaled
    about the battle vertex (`BATTLE_BOARD_SCALE`) so the arena layout
    fits between 100-unit hexes.
-4. **Battle bar.** The controls (rolling prompt, dice matchup,
-   between-rounds continue/end, outcome, robber move, exit) live in a
-   slim bottom bar over the board.
+4. **Battle bar.** A slim bottom bar over the board carries one status
+   line and the between-rounds choice to fight on or stop. Dice and
+   duels stay on the board. The verdict clears automatically; any
+   post-win robber move is available on the board.
 5. **Dice unchanged.** The 3D dice tray keeps working as before and
    lands over the zoomed board.
 

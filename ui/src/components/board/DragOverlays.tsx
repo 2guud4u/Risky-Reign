@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { PixelCoord, VertexNode } from 'common';
+import { VertexNode } from 'common';
 import {
   BOARD_SOLDIER_SCALE,
   DROP_TARGET_RING_R,
@@ -93,8 +93,9 @@ export const DragOverlays: React.FC<{
   targets: readonly SoldierMoveTarget[];
   /** True while the robber is being dragged. */
   robberDrag: boolean;
-  /** Cursor position in SVG world coordinates. */
-  mousePos: PixelCoord | null;
+  /** Receives the cursor-following ghost: the gesture moves it directly,
+   *  outside React, so a drag doesn't re-render the board per pointer event. */
+  ghostRef: (el: SVGGElement | null) => void;
   /** Post-drop settle ghost (landing / snap-back), if any. */
   settle: DragSettle | null;
   /** Called when the settle spring finishes (or, under reduced motion, immediately). */
@@ -103,12 +104,13 @@ export const DragOverlays: React.FC<{
   vertices: Record<string, VertexNode>;
   /** Owner name -> chosen color (tints the soldier ghost). */
   colorOf: (ownerName: string) => string | undefined;
-}> = ({ drag, crewDrag, targets, robberDrag, mousePos, settle, onSettleDone, vertices, colorOf }) => {
+}> = ({ drag, crewDrag, targets, robberDrag, ghostRef, settle, onSettleDone, vertices, colorOf }) => {
   const reduce = useReducedMotion();
-  // The cursor-following robber ghost: the figure's center follows the cursor, at the
-  // standing robber's drawn size — so the ghost sits exactly under the finger that
+  // The robber ghost: the figure's center follows the cursor, at the standing
+  // robber's drawn size — so the ghost sits exactly under the finger that
   // grabbed it instead of floating above it.
-  const ghostImage = mousePos ? robberFigureImage(mousePos.x, mousePos.y, PROJ_SIZE) : null;
+  const ghostImage = robberFigureImage(0, 0, PROJ_SIZE);
+  const troop = drag ?? crewDrag;
   // Reduced motion: skip the settle entirely — the drop resolves instantly.
   useEffect(() => {
     if (reduce && settle) onSettleDone();
@@ -142,52 +144,39 @@ export const DragOverlays: React.FC<{
         );
       })}
 
-      {/* Drag ghost following the cursor: the dragged troop's own sprite. */}
-      {drag && mousePos && (() => {
-        const { w, h } = ghostSize(drag.art);
-        return (
-          <g transform={`translate(${mousePos.x} ${mousePos.y})`} pointerEvents="none" opacity={DRAG_GHOST_OPACITY}>
-            <TintedSprite
-              art={TROOP_SPRITES[drag.art]}
-              color={colorOf(drag.ownerName) ?? C['board.fallback']}
-              x={-w / 2}
-              y={-h / 2}
-              width={w}
-              height={h}
+      {/* Drag ghost following the cursor: the dragged troop's own sprite, or
+          the robber. Its position is written by the gesture, not by React. */}
+      {(troop || robberDrag) && (
+        <g ref={ghostRef} pointerEvents="none">
+          {troop && (() => {
+            const { w, h } = ghostSize(troop.art);
+            return (
+              <g opacity={DRAG_GHOST_OPACITY}>
+                <TintedSprite
+                  art={TROOP_SPRITES[troop.art]}
+                  color={colorOf(troop.ownerName) ?? C['board.fallback']}
+                  x={-w / 2}
+                  y={-h / 2}
+                  width={w}
+                  height={h}
+                  pointerEvents="none"
+                />
+              </g>
+            );
+          })()}
+          {robberDrag && (
+            <image
+              href="/art/robber.png"
+              x={ghostImage.x}
+              y={ghostImage.y}
+              width={ghostImage.width}
+              height={ghostImage.height}
+              preserveAspectRatio="xMidYMid meet"
+              opacity={ROBBER_GHOST_OPACITY}
               pointerEvents="none"
             />
-          </g>
-        );
-      })()}
-      {/* Crew drag ghost following the cursor (same sprite as the crew member). */}
-      {crewDrag && mousePos && (() => {
-        const { w, h } = ghostSize(crewDrag.art);
-        return (
-          <g transform={`translate(${mousePos.x} ${mousePos.y})`} pointerEvents="none" opacity={DRAG_GHOST_OPACITY}>
-            <TintedSprite
-              art={TROOP_SPRITES[crewDrag.art]}
-              color={colorOf(crewDrag.ownerName) ?? C['board.fallback']}
-              x={-w / 2}
-              y={-h / 2}
-              width={w}
-              height={h}
-              pointerEvents="none"
-            />
-          </g>
-        );
-      })()}
-      {/* Robber drag ghost following the cursor (figure-centered) */}
-      {robberDrag && ghostImage && (
-        <image
-          href="/art/robber.png"
-          x={ghostImage.x}
-          y={ghostImage.y}
-          width={ghostImage.width}
-          height={ghostImage.height}
-          preserveAspectRatio="xMidYMid meet"
-          opacity={ROBBER_GHOST_OPACITY}
-          pointerEvents="none"
-        />
+          )}
+        </g>
       )}
       {/* Post-drop settle: springs to the landing or snaps back home. */}
       {settle && !reduce && <SettleGhost settle={settle} onDone={onSettleDone} />}

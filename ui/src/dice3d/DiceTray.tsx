@@ -18,6 +18,10 @@ export interface DiceRollSpec {
   onThrow: () => void;
   /** Accessible name of the grab target. */
   label: string;
+  /** Screen point (px) the dice should come to rest at, read when thrown. */
+  target?: () => { x: number; y: number } | null;
+  /** How long the settled dice stay before leaving; default DICE_RESULT_LINGER_MS. */
+  lingerMs?: number;
 }
 
 /** Longest shake (2 s) + longest recorded flight (10 s), with slack. */
@@ -156,7 +160,7 @@ class DiceStore {
 
   private drive(e: Entry): void {
     if (!e.live) return;
-    const { id, values, looks, canThrow, label } = e.spec;
+    const { id, values, looks, canThrow, label, target, lingerMs } = e.spec;
     const known = allKnown(values) ? (values as number[]) : null;
     if (known && e.deadline === null) {
       e.deadline = window.setTimeout(() => this.onSettled(id), SETTLE_DEADLINE_MS);
@@ -171,10 +175,10 @@ class DiceStore {
         e.inEngine = false;
       }
     } else if (known) {
-      engine.throwIn(id, looks, known);
+      engine.throwIn(id, looks, known, { target, lingerMs });
       e.inEngine = true;
     } else if (canThrow && !e.committed) {
-      engine.offer(id, looks, label);
+      engine.offer(id, looks, label, { target, lingerMs });
       e.inEngine = true;
     }
   }

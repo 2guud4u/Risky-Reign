@@ -12,6 +12,7 @@ import {
   canRollBattleDie,
   rollBattleDie,
   resolveBattleRoundIfComplete,
+  battleSideDown,
   applyRobberFightOutcome,
   canDriveBattle,
   applyContinueBattle,
@@ -91,6 +92,8 @@ export const BATTLE_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
         if (resolved.robberFight) {
           effects = applyRobberFightOutcome(room, resolved);
           resolved.phase = 'finished';
+        } else if (battleSideDown(resolved)) {
+          applyContinueBattle(room);
         }
       }
       return effects ? { effects } : undefined;

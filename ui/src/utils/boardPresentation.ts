@@ -92,10 +92,27 @@ export function countSoldiersByVertexAndOwner(
   return map;
 }
 
+/** `next`, with every item that shallow-equals its `prev` namesake swapped
+ *  for that object — and `prev` itself when nothing changed at all. */
+function reuseItems<T extends { id: string }>(next: T[], prev: T[] | undefined): T[] {
+  if (!prev) return next;
+  const byId = new Map(prev.map((item) => [item.id, item]));
+  let same = next.length === prev.length;
+  const out = next.map((item, i) => {
+    const old = byId.get(item.id);
+    const keep =
+      old && (Object.keys(item) as (keyof T)[]).every((k) => old[k] === item[k]) ? old : item;
+    if (keep !== prev[i]) same = false;
+    return keep;
+  });
+  return same ? prev : out;
+}
+
 /**
  * Layer ephemeral interaction state (hover/select) and owner colors onto the
  * projected presentation state, producing the lists the layer components map
- * over.
+ * over. Given the previous result, unchanged items and lists keep their
+ * identity, so a hover re-renders the two nodes it touched, not every layer.
  */
 export function layerBoardInteraction(
   base: BoardUIState,
@@ -103,7 +120,8 @@ export function layerBoardInteraction(
   selectedObject: SelectableObject | null,
   hoveredVertexId: string | null,
   hoveredEdgeId: string | null,
-  colorOf: (ownerId: string | null) => string | undefined
+  colorOf: (ownerId: string | null) => string | undefined,
+  prev?: BoardRenderState
 ): BoardRenderState {
   const vertices = Object.values(base.vertices).map((v) => ({
     ...v,
@@ -118,7 +136,10 @@ export function layerBoardInteraction(
     ownerColor: colorOf(e.roadOwnerId),
     isWall: !!(board.edges[e.id]?.roadId && board.roads[board.edges[e.id].roadId!]?.isWall),
   }));
-  const hexes = Object.values(base.hexes);
-  return { vertices, edges, hexes };
+  return {
+    vertices: reuseItems(vertices, prev?.vertices),
+    edges: reuseItems(edges, prev?.edges),
+    hexes: reuseItems(Object.values(base.hexes), prev?.hexes),
+  };
 }
 

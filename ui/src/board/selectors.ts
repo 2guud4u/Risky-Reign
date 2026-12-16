@@ -176,6 +176,12 @@ export function knightSpawnTargets(board: Board, playerName: string): VertexId[]
   );
 }
 
+/** A sail destination and the hops that reach it. */
+export interface SailSnap {
+  vertexId: VertexId;
+  path: VertexId[];
+}
+
 /**
  * The sail destination the cursor snaps to while a ship is in pick mode: the
  * closest *legal* destination (within the ship's wind) to the pointer, or
@@ -188,7 +194,7 @@ export function sailSnapTarget(
   shipId: string | null,
   pointer: PixelCoord | null,
   maxDist: number
-): { vertexId: VertexId; path: VertexId[] } | null {
+): SailSnap | null {
   if (!room || !playerName || !shipId || !pointer) return null;
   const { paths } = planShipSail(room, playerName, shipId);
   let best: { vertexId: VertexId; path: VertexId[]; d: number } | null = null;

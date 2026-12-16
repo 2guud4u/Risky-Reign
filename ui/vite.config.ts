@@ -57,6 +57,9 @@ export default defineConfig(({ command }) => ({
   },
   server: {
     port: 3000,
+    // A taken port must fail loudly: falling through to 3001 lands on the
+    // backend, which serves a stale ui/build.
+    strictPort: true,
   },
   build: {
     outDir: 'build',

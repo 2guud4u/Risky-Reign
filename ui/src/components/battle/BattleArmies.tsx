@@ -4,6 +4,8 @@ import { TroopSlot } from '../../types/battleModal';
 import { TROOP_ART, TROOP_R } from '../../constants';
 import { troopArtKind } from '../../utils/garrisonFormation';
 import { BattleTroop } from './BattleTroop';
+import { TroopDie, troopDieCenter } from './TroopDie';
+import { FALLBACK_OWNER_COLOR } from '../../utils/battleModal';
 import { ROLL_FINGER_GAP, ROLL_FINGER_SIZE, SOLDIER_ICON_HEIGHT } from './constants';
 import { C } from '../../theme';
 
@@ -96,6 +98,14 @@ export const BattleArmies: React.FC<BattleArmiesProps> = ({
           onRoll={onRoll}
         />
       ))}
+      {/* Troops away in the fight replay keep their dice on the ground. */}
+      {hiddenIds &&
+        [...attackerSlots, ...defenderSlots].map((slot) => {
+          const { soldier, rollNum } = slot.s;
+          if (!hiddenIds.has(soldier.id) || rollNum === null || pending(slot.s)) return null;
+          const at = troopDieCenter(slot, center.x);
+          return <TroopDie key={soldier.id} x={at.x} y={at.y} value={rollNum} color={colors[soldier.owner] ?? FALLBACK_OWNER_COLOR} />;
+        })}
       {/* "Click here to roll": drawn last so it sits over every troop. Keyed
           by soldier so the bob restarts on each hop; ignores the mouse so the
           click still lands on the troop beside it. */}
@@ -109,7 +119,13 @@ export const BattleArmies: React.FC<BattleArmiesProps> = ({
           fontSize={ROLL_FINGER_SIZE}
           pointerEvents="none"
           className={`pointer-finger-side select-none ${fromLeft ? '' : 'pointer-finger-side-left'}`}
-          style={{ filter: 'drop-shadow(0 3px 4px rgba(0,0,0,0.45))' }}
+          // An outline instead of a drop shadow: a filter on a looping
+          // element is re-run every frame.
+          fill={C['white']}
+          stroke={C['fight.outline']}
+          strokeWidth={3}
+          strokeLinejoin="round"
+          paintOrder="stroke"
         >
           {fromLeft ? '▶' : '◀'}
         </text>
