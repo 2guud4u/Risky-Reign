@@ -40,8 +40,6 @@ const RoomSession: React.FC = () => {
   // visible in-game too, and also passed to the pages that can show them inline.
   const [error, setError] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const noticeTimerRef = useRef<number | null>(null);
   const [view, setView] = useState<'lobby' | 'game' | 'customizeGame'>('lobby');
   const { socket, isConnected, joinRoom: onJoinRoom, spectateRoom } = useSocket();
   const { gameRoom } = useGameState();
@@ -145,17 +143,6 @@ const RoomSession: React.FC = () => {
       showToast(errorData.message);
     });
 
-    socket.on(
-      'robberFightResult',
-      (r: { playerName: string; soldierRoll: number; robberRoll: number; won: boolean }) => {
-        setNotice(
-          r.won
-            ? `${r.playerName}'s soldier rolled ${r.soldierRoll} vs the robber's ${r.robberRoll} — took the robber bag!`
-            : `${r.playerName}'s soldier rolled ${r.soldierRoll} vs the robber's ${r.robberRoll} — the soldier was killed!`
-        );
-      }
-    );
-
     return () => {
       socket.off('roomUpdate');
       socket.off('gameUpdate');
@@ -163,7 +150,6 @@ const RoomSession: React.FC = () => {
       socket.off('gameExpired');
       socket.off('rejoinOptions');
       socket.off('error');
-      socket.off('robberFightResult');
     };
   }, [socket, setGameRoom, setCurrentPlayer, showToast, clearRoomState]);
 
@@ -177,16 +163,6 @@ const RoomSession: React.FC = () => {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     };
   }, [toast, showToast]);
-
-  // Auto-dismiss the fight-result notice after a few seconds.
-  useEffect(() => {
-    if (!notice) return;
-    if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
-    noticeTimerRef.current = window.setTimeout(() => setNotice(null), TOAST_DURATION_MS);
-    return () => {
-      if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
-    };
-  }, [notice]);
 
   // The starry-night backdrop covers everything except Customize Game — the live
   // board tiles the same texture anyway, and every pre-game screen (lobby,
@@ -202,11 +178,6 @@ const RoomSession: React.FC = () => {
       {toast && (
         <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-[100] bg-clay-deep text-white text-sm font-semibold px-4 py-2 rounded-md shadow-pop">
           {toast}
-        </div>
-      )}
-      {notice && (
-        <div className="fixed bottom-[max(3.5rem,calc(1rem+env(safe-area-inset-bottom)))] left-1/2 -translate-x-1/2 z-[100] bg-gold text-ink text-sm font-semibold px-4 py-2 rounded-md shadow-pop">
-          {notice}
         </div>
       )}
       {view === 'customizeGame' ? (

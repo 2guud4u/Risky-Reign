@@ -21,6 +21,10 @@ interface BattleArmiesProps {
   onRoll: (soldierId: string) => void;
   /** Troops mid-replay in the map fight layer — hidden here so they don't double-draw. */
   hiddenIds?: ReadonlySet<string>;
+  /** Dice still in the air: show every rolled troop as pending, not its value. */
+  rollsHidden?: boolean;
+  /** Troops whose die is in the air: pending, not their value. */
+  rollsHiddenIds?: ReadonlySet<string>;
 }
 
 /**
@@ -39,6 +43,8 @@ export const BattleArmies: React.FC<BattleArmiesProps> = ({
   colors,
   onRoll,
   hiddenIds,
+  rollsHidden = false,
+  rollsHiddenIds,
 }) => {
   const atkVisible = hiddenIds ? attackerSlots.filter((s) => !hiddenIds.has(s.s.soldier.id)) : attackerSlots;
   const defVisible = hiddenIds ? defenderSlots.filter((s) => !hiddenIds.has(s.s.soldier.id)) : defenderSlots;
@@ -52,6 +58,8 @@ export const BattleArmies: React.FC<BattleArmiesProps> = ({
   const halfFigW = next
     ? (TROOP_ART[troopArtKind(next.s.soldier)].w * (TROOP_R * SOLDIER_ICON_HEIGHT)) / TROOP_ART.soldier.h / 2
     : 0;
+  const pending = (s: SoldierBattleState) =>
+    s.soldier.id === rollingSoldierId || !!rollsHiddenIds?.has(s.soldier.id) || (rollsHidden && s.rollNum !== null);
   return (
     <>
       {/* Center clash line. */}
@@ -72,7 +80,7 @@ export const BattleArmies: React.FC<BattleArmiesProps> = ({
           slot={slot}
           centerX={center.x}
           mine={canRoll(slot.s)}
-          rolling={slot.s.soldier.id === rollingSoldierId}
+          rolling={pending(slot.s)}
           colors={colors}
           onRoll={onRoll}
         />
@@ -83,7 +91,7 @@ export const BattleArmies: React.FC<BattleArmiesProps> = ({
           slot={slot}
           centerX={center.x}
           mine={canRoll(slot.s)}
-          rolling={slot.s.soldier.id === rollingSoldierId}
+          rolling={pending(slot.s)}
           colors={colors}
           onRoll={onRoll}
         />

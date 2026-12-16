@@ -65,7 +65,9 @@ const TutorialCoach: React.FC = () => {
   useEffect(() => setShowTip(false), [phase, turn?.player]);
 
   const tip = phase ? PHASE_TIPS[phase] : undefined;
-  const helpCard = idleWatch && idle && !dismissed && tip;
+  // A battle, cannon shot or wall gate owns the board and its bottom bar.
+  const focusUp = !!(gameRoom?.battleState || gameRoom?.cannonShot || gameRoom?.wallGate);
+  const helpCard = idleWatch && idle && !dismissed && !focusUp && tip;
   if (!coach && !helpCard) return null;
 
   return (

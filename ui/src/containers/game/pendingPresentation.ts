@@ -1,5 +1,5 @@
 import { knightSpawnPending, pendingActions, pendingBlock } from 'common';
-import type { PublicGameRoom, PublicPlayer } from 'common';
+import type { PublicGameRoom, PublicPlayer, WallGateState } from 'common';
 import { nothingBuildable } from '../../board/actions';
 import { soldierCanAct } from '../../board/selectors';
 export interface BoardPendingActions {
@@ -35,28 +35,86 @@ export interface PendingPresentation {
   };
 }
 
-export function presentPendingActions(room: PublicGameRoom, player: PublicPlayer | null): PendingPresentation {
+/** The seat-only prompts this player owes, which outrank table reveals. */
+interface SeatPrompts {
+  owed: number | null;
+  steal: string[] | null;
+  development: PendingPresentation['development'];
+  knightSpawn: boolean;
+}
+
+function seatPrompts(room: PublicGameRoom, player: PublicPlayer | null): SeatPrompts {
   const me = player?.name;
   const owed = player ? room.discards[player.name] ?? null : null;
   const steal = room.steal && room.steal.thief === me ? room.steal.victims : null;
   const choice = room.devCardChoice;
   const knightSpawn = !!player && knightSpawnPending(room, player.name);
   const development = choice && choice.player === me && !knightSpawn ? choice.card : null;
+  return { owed, steal, development, knightSpawn };
+}
+
+/** The room's wall gate, or else `held` (a resolved gate the client keeps on
+ *  screen after the server clears it) — always a spectated result. */
+function wallGateOf(room: PublicGameRoom, me: string | undefined, held: WallGateState | null): PendingPresentation['wallGate'] {
+  const gate = room.wallGate ?? held;
+  if (!gate) return null;
+  const action = gate === room.wallGate ? pendingActions(room).find((a) => a.kind === 'wallGate') : undefined;
+  return {
+    gate,
+    step: action ? (gate.guess === null ? 'guess' : 'roll') : 'result',
+    mine: !!action && action.player === me,
+  };
+}
+
+// A required seat prompt outranks a table reveal or the turn dice. Give the
+// timed gate input priority over untimed choices; 7 discards go first.
+function foregroundOf(
+  room: PublicGameRoom,
+  { owed, steal, development }: SeatPrompts,
+  wallGate: PendingPresentation['wallGate']
+): Foreground | null {
+  const requiredModal = owed !== null ? 'discard'
+    : wallGate?.mine ? 'wall-gate'
+    : steal ? 'steal'
+    : development ? 'development'
+    : null;
+  return requiredModal
+    ?? (wallGate?.step === 'guess' || wallGate?.step === 'roll' ? 'wall-gate'
+      : room.battleState ? 'battle'
+      : room.cannonShot ? 'cannon'
+      : wallGate ? 'wall-gate' : null);
+}
+
+/**
+ * The wall-gate bar this client shows: the room's gate, or `held` once the
+ * server has cleared it. Null when there is none or another surface holds
+ * the foreground — the same rule `presentPendingActions` applies.
+ */
+export function presentWallGate(
+  room: PublicGameRoom,
+  player: PublicPlayer | null,
+  held: WallGateState | null = null
+): PendingPresentation['wallGate'] {
+  const wallGate = wallGateOf(room, player?.name, held);
+  return wallGate && foregroundOf(room, seatPrompts(room, player), wallGate) === 'wall-gate' ? wallGate : null;
+}
+
+export function presentPendingActions(room: PublicGameRoom, player: PublicPlayer | null): PendingPresentation {
+  const me = player?.name;
+  const prompts = seatPrompts(room, player);
+  const { owed, steal, development, knightSpawn } = prompts;
+  const choice = room.devCardChoice;
   const robber = room.robberMove;
   const winner = room.robberDefeatedBy?.playerName;
   const canPlaceRobber = !!player && robber?.player === me && !pendingBlock(room, player.name, 'moveRobber');
+  // While the battle is on screen its bar owns the after-win robber move
+  // (its own buttons), so the board shows no pick mode or finger for it.
   const board: BoardPendingActions = {
     knightSpawn,
-    robberMove: player && winner === me ? 'afterWin' : canPlaceRobber ? 'place' : null,
+    robberMove: room.battleState ? null : player && winner === me ? 'afterWin' : canPlaceRobber ? 'place' : null,
   };
 
-  const gate = room.wallGate;
-  const gateAction = gate && pendingActions(room).find((action) => action.kind === 'wallGate');
-  const wallGate: PendingPresentation['wallGate'] = gate ? {
-    gate,
-    step: gateAction ? (gate.guess === null ? 'guess' : 'roll') : 'result',
-    mine: !!gateAction && gateAction.player === me,
-  } : null;
+  const wallGate = wallGateOf(room, me, null);
 
   const notices: PendingNotice[] = [];
   if (player && room.gameStatus !== 'finished') {
@@ -90,7 +148,8 @@ export function presentPendingActions(room: PublicGameRoom, player: PublicPlayer
               : 'You rolled a 7 — select a highlighted hex or drag the robber there.';
       notices.push({ key: 'robber', mine, text });
     }
-    if (winner) {
+    // My own win is announced by the battle bar while the battle is shown.
+    if (winner && !(winner === me && room.battleState)) {
       const mine = winner === me;
       notices.push({
         key: 'robber-win', mine,
@@ -130,18 +189,7 @@ export function presentPendingActions(room: PublicGameRoom, player: PublicPlayer
     }
   }
 
-  // A required seat prompt outranks a table reveal or the turn dice. Give the
-  // timed gate input priority over untimed choices; 7 discards go first.
-  const requiredModal = owed !== null ? 'discard'
-    : wallGate?.mine ? 'wall-gate'
-    : steal ? 'steal'
-    : development ? 'development'
-    : null;
-  const foreground = requiredModal
-    ?? (wallGate?.step === 'guess' || wallGate?.step === 'roll' ? 'wall-gate'
-      : room.battleState ? 'battle'
-      : room.cannonShot ? 'cannon'
-      : wallGate ? 'wall-gate' : null);
+  const foreground = foregroundOf(room, prompts, wallGate);
   const roll = room.roll;
   const roller = room.turnState.player;
   let diceMode: PendingPresentation['dice']['mode'] = 'hidden';

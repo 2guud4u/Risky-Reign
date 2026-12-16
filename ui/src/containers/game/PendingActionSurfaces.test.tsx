@@ -58,7 +58,7 @@ describe('pending action surfaces', () => {
   }
 
   function activeDialog(label: string) {
-    const dialog = host.querySelector(`[role="dialog"][aria-label="${label}"]`);
+    const dialog = host.querySelector(`[role="dialog"][aria-label="${label}"], [data-focus-bar][aria-label="${label}"]`);
     return dialog?.closest('[inert]') ? null : dialog;
   }
 

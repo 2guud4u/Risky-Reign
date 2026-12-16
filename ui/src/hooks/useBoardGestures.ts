@@ -97,8 +97,15 @@ export function useBoardGestures(
     : [], [gameRoom, playerName, soldierDrag]);
   const clearSettle = useCallback(() => setSettle(null), []);
 
+  const { locked } = viewport;
   const begin = useCallback((e: ReactPointerEvent, piece?: Piece) => {
     if (e.button !== 0) return;
+    if (locked) {
+      // The camera is pinned (a battle): no pan, pinch or piece drag, and a
+      // stale consumed flag must not swallow the click on battle troops.
+      consumedClick.current = false;
+      return;
+    }
     const previous = gesture.current;
     if (previous) {
       // A second touch can promote a pan, but never take over a piece.
@@ -121,7 +128,7 @@ export function useBoardGestures(
       const tapOnly = e.pointerType !== 'touch' && e.target instanceof Element && e.target.closest('[role="button"]');
       gesture.current = { kind: 'board', contact, pan: tapOnly ? null : startPan(e) };
     }
-  }, [startPan, startPinch]);
+  }, [locked, startPan, startPinch]);
 
   const onPointerDown = useCallback((e: ReactPointerEvent) => begin(e), [begin]);
   const canDragBadge = useCallback((ownerName: string, vertexId: string) => (
@@ -159,6 +166,10 @@ export function useBoardGestures(
     consumedClick.current = true;
     setDrag(null);
   }, []);
+  // A lock landing mid-gesture ends that gesture.
+  useEffect(() => {
+    if (locked) cancel();
+  }, [locked, cancel]);
 
   const onPointerLeave = useCallback((e: ReactPointerEvent) => {
     const active = gesture.current;

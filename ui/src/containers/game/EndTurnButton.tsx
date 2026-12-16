@@ -39,6 +39,8 @@ const EndTurnButton: React.FC<{ variant?: 'panel' | 'snackbar' }> = ({ variant =
   if (!gameRoom || !gameRoom.turnState || !currentPlayer) return null;
   const phase = gameRoom.turnState.phase;
   if (phase === 'SetUp' || phase === 'Dice') return null;
+  // The server rejects ending the phase while a battle is open.
+  if (gameRoom.battleState) return null;
 
   const buttonClass =
     snack

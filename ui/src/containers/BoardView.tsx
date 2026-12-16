@@ -20,6 +20,10 @@ import { DragOverlays } from '../components/board/DragOverlays';
 import { SpawnTargetLayer } from '../components/board/SpawnTargetLayer';
 import { PointerFinger } from '../components/board/PointerFinger';
 import { useSetupCoach } from '../hooks/useSetupCoach';
+import { BattleBoardLayer, useBattleFocus } from './battle/BattleScene';
+import { CannonBoardLayer, useCannonFocus } from './battle/CannonScene';
+import { useWallGateFocus } from './WallGatePrompt';
+import { useFocusBarInset } from './focus/FocusBar';
 import { useBoardGestures } from '../hooks/useBoardGestures';
 import {
   BOARD_MAX_SCALE,
@@ -77,22 +81,20 @@ const BoardView: React.FC<{
 
   // Responsive sizing: track the available container size so the board can
   // scale with panel resizes (clamped to BOARD_MIN/MAX_SCALE).
-  const containerRef = useRef<HTMLDivElement>(null);
+  const [containerEl, setContainerEl] = useState<HTMLDivElement | null>(null);
   const [containerSize, setContainerSize] = useState<{ w: number; h: number } | null>(null);
   const board = gameRoom?.board ?? null;
-  const hasBoard = board !== null;
 
   useEffect(() => {
-    const el = hasBoard ? containerRef.current : null;
-    if (!el || typeof ResizeObserver === 'undefined') return;
+    if (!containerEl || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) {
         setContainerSize({ w: entry.contentRect.width, h: entry.contentRect.height });
       }
     });
-    observer.observe(el);
+    observer.observe(containerEl);
     return () => observer.disconnect();
-  }, [hasBoard]);
+  }, [containerEl]);
 
   // The current roll total (both dice rolled) — used to light up the hexes
   // whose token matches, so players can see which tiles produced.
@@ -113,8 +115,38 @@ const BoardView: React.FC<{
   // Trade ports grouped into docks of 1-2 adjacent coastal vertices.
   const portGroups = useMemo(() => groupPortVertices(base), [base]);
 
-  // Soldiers grouped by vertex, then by owner (for count badges).
-  const soldierGroups = useMemo(() => countSoldiersByVertexAndOwner(board), [board]);
+  // Battle focus: a battle, cannon shot or wall gate takes the camera. The
+  // focus layer draws its own troops; the board's garrison layers skip just
+  // those (bystanders at the vertex stay drawn).
+  const battleFocus = useBattleFocus();
+  const cannonFocus = useCannonFocus();
+  const wallGateFocus = useWallGateFocus();
+  const focusOnBoard = gameRoom?.gameStatus === 'playing' || gameRoom?.gameStatus === 'finished';
+  const focus = focusOnBoard ? battleFocus ?? cannonFocus ?? wallGateFocus : null;
+  const focusHidden = focus?.hiddenSoldierIds;
+  const hiddenKey = useMemo(() => (focusHidden?.size ? [...focusHidden].sort().join(',') : ''), [focusHidden]);
+  const hiddenSoldierIds = useMemo(
+    () => (hiddenKey ? new Set(hiddenKey.split(',')) : null),
+    [hiddenKey]
+  );
+
+  // Soldiers grouped by vertex, then by owner (for count badges), minus the
+  // battle's troops.
+  const soldierGroups = useMemo(() => {
+    const groups = countSoldiersByVertexAndOwner(board);
+    if (!board || !hiddenSoldierIds) return groups;
+    for (const id of hiddenSoldierIds) {
+      const s = board.soldiers[id];
+      if (!s || s.aboardShipId !== null) continue;
+      const byOwner = groups.get(s.vertexId);
+      const count = byOwner?.get(s.owner) ?? 0;
+      if (!byOwner || count === 0) continue;
+      if (count > 1) byOwner.set(s.owner, count - 1);
+      else byOwner.delete(s.owner);
+      if (byOwner.size === 0) groups.delete(s.vertexId);
+    }
+    return groups;
+  }, [board, hiddenSoldierIds]);
 
   // Pan/zoom over the board's coordinate space (viewBox-based).
   const span = (BOARD_RADIUS * 2 + 1) * Math.sqrt(3);
@@ -140,7 +172,39 @@ const BoardView: React.FC<{
     dragFeedback,
   } = useBoardGestures(svgRef, baseSize, liveBoard ? containerSize : null, base, sailingShipId ? null : pending?.robberMove ?? null);
 
-  const { focusOn, restoreView, fitView, zoomToFit, forgetView } = viewport;
+  const { focusOn, restoreView, fitView, zoomToFit, forgetView, lockOn, unlock, locked } = viewport;
+
+  // The focus bar covers the bottom of the board: frame the focus in the area
+  // above it. Only changes past a few pixels re-frame the camera (or the bar
+  // going away), so small bar resizes don't jitter the lock.
+  const measuredInset = useFocusBarInset(containerEl);
+  const [barInset, setBarInset] = useState(0);
+  if (measuredInset !== barInset && (measuredInset === 0 || Math.abs(measuredInset - barInset) > 8)) {
+    setBarInset(measuredInset);
+  }
+
+  // A focus pins every player's camera on its point, framing it above the
+  // bar, until it ends; then the prior view returns.
+  const battleX = focus?.point.x;
+  const battleY = focus?.point.y;
+  // At zoom 1 the container's shorter side spans `baseSize`; zoom so the
+  // focus's view size spans the shorter side of the area above the bar.
+  const screenW = containerSize?.w ?? 0;
+  const screenH = containerSize?.h ?? 0;
+  const screenMin = Math.min(screenW, screenH);
+  const fitPx = screenMin > 0 ? Math.max(1, Math.min(screenW, screenH - barInset)) : 1;
+  const battleZoom = (baseSize / (focus?.viewSize ?? baseSize)) * (screenMin > 0 ? fitPx / screenMin : 1);
+  useEffect(() => {
+    if (battleX === undefined || battleY === undefined) {
+      unlock();
+      return;
+    }
+    lockOn({ x: battleX, y: battleY }, battleZoom, barInset);
+    // A selection's bubbles would sit over the battle; lockOn already took
+    // the pre-focus view as the one to return to, and restoreView is a
+    // no-op while locked.
+    setSelectedObject(null);
+  }, [battleX, battleY, battleZoom, barInset, lockOn, unlock, setSelectedObject]);
 
   // Sail pick-mode: the reachable water vertices (within the ship's wind)
   // and the snap destination under the pointer — the closest legal vertex to
@@ -178,7 +242,8 @@ const BoardView: React.FC<{
       setSelectedObject(null);
       return;
     }
-    if (sailFittedRef.current === sailingShipId) return;
+    // A locked camera can't frame the sail; fit once the lock lifts.
+    if (sailFittedRef.current === sailingShipId || locked) return;
     sailFittedRef.current = sailingShipId;
     const ship = board.ships[sailingShipId];
     const points = [...sailTargetPaths.keys()]
@@ -186,7 +251,7 @@ const BoardView: React.FC<{
       .filter((p): p is { x: number; y: number } => !!p);
     if (ship) points.unshift(board.vertices[ship.vertexId]?.position ?? { x: 0, y: 0 });
     zoomToFit(points, SAIL_FIT_PADDING);
-  }, [sailingShipId, board, sailTargetPaths, zoomToFit, setSelectedObject]);
+  }, [sailingShipId, board, sailTargetPaths, zoomToFit, setSelectedObject, locked]);
 
   /** Only the snapped destination commits the sail — one move, whole wind. */
   const commitSail = useCallback(
@@ -217,7 +282,9 @@ const BoardView: React.FC<{
   // out to the fit view so every highlighted target hex is on screen.
   useOnEffect('boardFit', fitView);
 
-  // Inspect the spot unless the board is asking for a sail destination.
+  // Inspect the spot unless the board is asking for a sail destination. While
+  // a battle locks the camera the board selects nothing (its troops still
+  // take their own clicks).
   const handleVertexClick = useCallback(
     (vertexId: string) => {
       if (sailingShipId) return;
@@ -225,23 +292,24 @@ const BoardView: React.FC<{
         onDevTarget({ vertexId });
         return;
       }
+      if (locked) return;
       setSelectedObject({ type: 'vertex', id: vertexId });
       const v = base?.vertices[vertexId];
       if (v && liveBoard) focusOn(v.position, SELECT_FOCUS_ZOOM);
     },
-    [setSelectedObject, base, liveBoard, focusOn, sailingShipId, devArmed, onDevTarget]
+    [setSelectedObject, base, liveBoard, focusOn, sailingShipId, devArmed, onDevTarget, locked]
   );
 
   // Clicking a ship selects it (its bubbles offer Sail / Settle / Disembark).
   const handleShipClick = useCallback(
     (shipId: string) => {
-      if (sailingShipId) return;
+      if (sailingShipId || locked) return;
       setSelectedObject({ type: 'ship', id: shipId });
       const ship = board?.ships[shipId];
       const v = ship ? base?.vertices[ship.vertexId] : null;
       if (v && liveBoard) focusOn(v.position, SELECT_FOCUS_ZOOM);
     },
-    [setSelectedObject, board, base, liveBoard, focusOn, sailingShipId]
+    [setSelectedObject, board, base, liveBoard, focusOn, sailingShipId, locked]
   );
 
   // Clicking a soldier badge or sprite behaves like clicking its vertex
@@ -315,13 +383,14 @@ const BoardView: React.FC<{
         onDevTarget({ edgeId });
         return;
       }
+      if (locked) return;
       setSelectedObject({ type: 'edge', id: edgeId });
       const e = base?.edges[edgeId];
       if (e && liveBoard) {
         focusOn({ x: (e.start.x + e.end.x) / 2, y: (e.start.y + e.end.y) / 2 }, SELECT_FOCUS_ZOOM);
       }
     },
-    [setSelectedObject, base, liveBoard, focusOn, sailingShipId, devArmed, onDevTarget]
+    [setSelectedObject, base, liveBoard, focusOn, sailingShipId, devArmed, onDevTarget, locked]
   );
 
   const onRobberHover = useCallback(
@@ -330,10 +399,10 @@ const BoardView: React.FC<{
   );
   // Clicking the robber selects it: its Attack / Move bubbles open.
   const onRobberClick = useCallback(() => {
-    if (sailingShipId) return;
+    if (sailingShipId || locked) return;
     const robberHex = board && Object.values(board.hexes).find((h) => h.robber);
     if (robberHex) setSelectedObject({ type: 'robber', id: robberHex.id });
-  }, [board, setSelectedObject, sailingShipId]);
+  }, [board, setSelectedObject, sailingShipId, locked]);
   // Presentation assigns the Knight handoff to the board; selectors own
   // which vertices are legal targets.
   const spawnPending = !!pending?.knightSpawn;
@@ -377,7 +446,7 @@ const BoardView: React.FC<{
   return (
     <div className="w-full h-full flex flex-col">
       <div
-        ref={containerRef}
+        ref={setContainerEl}
         className="relative flex-1 min-h-0 flex items-center justify-center overflow-hidden bg-starry-night starry-night-clipped"
       >
         {viewport.isDirty && (
@@ -466,6 +535,7 @@ const BoardView: React.FC<{
                 playerColors={playerColors}
                 onSelect={handleSoldierSelect}
                 selectedVertexId={selectedVertexId}
+                hiddenSoldierIds={hiddenSoldierIds}
                 pickableSoldierIds={pickableSoldierIds}
                 boltedSoldierIds={boltedSoldierIds}
                 draggableSoldierIds={draggableSoldierIds}
@@ -490,6 +560,11 @@ const BoardView: React.FC<{
               vertices={board.vertices}
               colorOf={colorOf}
             />
+
+            {/* A battle on the board: its troops, clash line and round replay
+                at the battle vertex (the camera is locked on it). */}
+            <BattleBoardLayer />
+            <CannonBoardLayer />
 
             {/* Knight spawn targets (pulsing rings), above the soldiers. */}
             {!sailingShipId && spawnTargets.length > 0 && <SpawnTargetLayer targets={spawnTargets} onSelect={handleVertexClick} />}

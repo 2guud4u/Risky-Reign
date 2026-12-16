@@ -4,6 +4,7 @@ import { cubeToPixel, ResourceKey, RESOURCES } from 'common';
 import { BOARD_CENTER, GAIN_DURATION, GAIN_STAGGER, PROJ_SIZE } from '../constants';
 import { FlyIcon } from '../types/flyIcon';
 import { nextIconId, toScreen, FlyIconView, resolveResourceAnchor } from './FlyIcon';
+import { useDiceTray } from '../dice3d/DiceTray';
 
 
 /**
@@ -26,6 +27,14 @@ const ResourceGainLayer: React.FC = () => {
       ? gameRoom.roll.die1 + gameRoom.roll.die2
       : null;
 
+  const { busy: diceBusy } = useDiceTray();
+  const deferred = useRef<(() => void)[]>([]);
+  useEffect(() => {
+    if (diceBusy) return;
+    const queued = deferred.current;
+    deferred.current = [];
+    queued.forEach((spawn) => spawn());
+  }, [diceBusy]);
   const removeIcon = useCallback(
     (id: number) => setIcons((prev) => prev.filter((i) => i.id !== id)),
     []
@@ -134,14 +143,17 @@ const ResourceGainLayer: React.FC = () => {
       };
 
       // The icons fly to the resource anchor: each resource lands on its own
-      // fanned card in the hand tray.
-      spawnIcons();
+      // fanned card in the hand tray. While dice are still in the air the
+      // flight would spoil the roll, so it waits for them to settle.
+      if (diceBusy) deferred.current.push(spawnIcons);
+      else spawnIcons();
     }
 
     prevResources.current = { ...res };
     prevRollTotal.current = rollTotal;
     prevSteal.current = gameRoom.steal;
-  }, [gameRoom, currentPlayer, rollTotal]);
+    // diceBusy only decides defer vs spawn; a rerun finds no new gains.
+  }, [gameRoom, currentPlayer, rollTotal, diceBusy]);
 
   if (icons.length === 0) return null;
 

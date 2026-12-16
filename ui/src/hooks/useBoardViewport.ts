@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useReducedMotion } from 'motion/react';
 import {
   DETAIL_ZOOM_IN,
   FOCUS_DURATION_MS,
   MAX_ZOOM,
+  BATTLE_MAX_ZOOM,
   MIN_ZOOM,
   PAN_THRESHOLD,
   PINCH_MIN_DIST,
@@ -25,6 +27,10 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
  *
  * Wheel and double-click adjust zoom. `focusOn` and the fit/reset operations
  * are also used by board selections, without starting a gesture.
+ *
+ * `lockOn` pins the camera (a battle on the board): every user and selection
+ * driven move is ignored until `unlock`, which returns to the view from
+ * before the lock.
  */
 export function useBoardViewport(
   svgRef: React.RefObject<SVGSVGElement>,
@@ -53,6 +59,14 @@ export function useBoardViewport(
   }, []);
   // The view before a click-to-focus, so closing the selection can return to it.
   const savedViewRef = useRef<{ zoom: number; center: { x: number; y: number }; dirty: boolean } | null>(null);
+  // Camera lock: while set, only lockOn/unlock may move the view.
+  const [locked, setLocked] = useState(false);
+  const lockedRef = useRef(false);
+  // The view to return to when the lock lifts.
+  const lockSavedRef = useRef<{ zoom: number; center: { x: number; y: number }; dirty: boolean } | null>(null);
+  // Where the in-flight animateTo is heading (the lock saves it, not a mid-glide frame).
+  const animTargetRef = useRef<{ zoom: number; center: { x: number; y: number } } | null>(null);
+  const reduceMotion = useReducedMotion();
 
   // Half-extents of the view in board units at zoom 1. The shorter screen
   // side spans `baseSize`; the longer side spans proportionally more.
@@ -109,10 +123,12 @@ export function useBoardViewport(
   const cancelAnim = useCallback(() => {
     if (animRef.current !== null) cancelAnimationFrame(animRef.current);
     animRef.current = null;
+    animTargetRef.current = null;
   }, []);
 
   const zoomBy = useCallback(
     (factor: number) => {
+      if (lockedRef.current) return;
       cancelAnim();
       zoomRef.current = clamp(zoomRef.current * factor, MIN_ZOOM, MAX_ZOOM);
       scheduleViewBox();
@@ -122,6 +138,7 @@ export function useBoardViewport(
   );
 
   const reset = useCallback(() => {
+    if (lockedRef.current) return;
     cancelAnim();
     zoomRef.current = 1;
     centerRef.current = { x: 0, y: 0 };
@@ -135,8 +152,9 @@ export function useBoardViewport(
     (point: { x: number; y: number }, zoom: number) => {
       cancelAnim();
       const fromZoom = zoomRef.current;
-      const toZoom = clamp(zoom, MIN_ZOOM, MAX_ZOOM);
+      const toZoom = clamp(zoom, MIN_ZOOM, lockedRef.current ? BATTLE_MAX_ZOOM : MAX_ZOOM);
       const from = { ...centerRef.current };
+      animTargetRef.current = { zoom: toZoom, center: { ...point } };
       const start = performance.now();
       const ease = (t: number) => 1 - Math.pow(1 - t, 3); // easeOutCubic
       const step = (now: number) => {
@@ -149,11 +167,68 @@ export function useBoardViewport(
         centerRef.current = t < 1 ? { x: from.x + (point.x - from.x) * k, y: from.y + (point.y - from.y) * k } : { ...point };
         applyViewBox();
         animRef.current = t < 1 ? requestAnimationFrame(step) : null;
+        if (t >= 1) animTargetRef.current = null;
       };
       animRef.current = requestAnimationFrame(step);
     },
     [applyViewBox, cancelAnim]
   );
+
+  /** Jump straight to `point` at `zoom` (reduced motion). */
+  const snapTo = useCallback(
+    (point: { x: number; y: number }, zoom: number) => {
+      cancelAnim();
+      zoomRef.current = clamp(zoom, MIN_ZOOM, lockedRef.current ? BATTLE_MAX_ZOOM : MAX_ZOOM);
+      centerRef.current = { ...point };
+      applyViewBox();
+    },
+    [applyViewBox, cancelAnim]
+  );
+
+  /**
+   * Pin the camera on `point` at exactly `zoom` (eased, or snapped under
+   * reduced motion). `insetPx` screen pixels at the bottom are covered (the
+   * battle bar): the view is shifted so `point` sits in the middle of the
+   * area above them. The first lock remembers the view to return to — the
+   * pre-focus view if a selection had zoomed in, else the current target.
+   * Locking again while locked only moves the camera.
+   */
+  const lockOn = useCallback(
+    (point: { x: number; y: number }, zoom: number, insetPx = 0) => {
+      if (!lockSavedRef.current) {
+        const target = animTargetRef.current;
+        lockSavedRef.current = savedViewRef.current ?? {
+          zoom: target?.zoom ?? zoomRef.current,
+          center: { ...(target?.center ?? centerRef.current) },
+          dirty: dirtyRef.current,
+        };
+        savedViewRef.current = null;
+      }
+      lockedRef.current = true;
+      setLocked(true);
+      const toZoom = clamp(zoom, MIN_ZOOM, BATTLE_MAX_ZOOM);
+      const width = svgRef.current?.getBoundingClientRect().width ?? 0;
+      // Screen pixels per board unit once at `toZoom`.
+      const ppb = width > 0 ? (width * toZoom) / (2 * extentRef.current.halfW) : 0;
+      const center = ppb > 0 && insetPx > 0 ? { x: point.x, y: point.y + insetPx / 2 / ppb } : point;
+      if (reduceMotion) snapTo(center, toZoom);
+      else animateTo(center, toZoom);
+    },
+    [animateTo, snapTo, reduceMotion, svgRef]
+  );
+
+  /** Lift the lock and return to the view from before it (no-op if unlocked). */
+  const unlock = useCallback(() => {
+    if (!lockedRef.current) return;
+    lockedRef.current = false;
+    setLocked(false);
+    const saved = lockSavedRef.current;
+    lockSavedRef.current = null;
+    if (!saved) return;
+    if (reduceMotion) snapTo(saved.center, saved.zoom);
+    else animateTo(saved.center, saved.zoom);
+    markDirty(saved.dirty);
+  }, [animateTo, snapTo, markDirty, reduceMotion]);
 
   /**
    * Smoothly move the view to center `point` (board coordinates) at `zoom`
@@ -163,6 +238,7 @@ export function useBoardViewport(
    */
   const focusOn = useCallback(
     (point: { x: number; y: number }, zoom: number) => {
+      if (lockedRef.current) return;
       if (!savedViewRef.current) {
         savedViewRef.current = { zoom: zoomRef.current, center: { ...centerRef.current }, dirty: dirtyRef.current };
       }
@@ -174,6 +250,7 @@ export function useBoardViewport(
 
   /** Glide back to the view from before the first `focusOn` (no-op if none). */
   const restoreView = useCallback(() => {
+    if (lockedRef.current) return;
     const saved = savedViewRef.current;
     if (!saved) return;
     savedViewRef.current = null;
@@ -184,6 +261,7 @@ export function useBoardViewport(
   /** Glide to the full-board view (zoom 1, centered) — e.g. picking a hex
       while moving the robber needs every target on screen at once. */
   const fitView = useCallback(() => {
+    if (lockedRef.current) return;
     animateTo({ x: 0, y: 0 }, 1);
     markDirty(false);
   }, [animateTo, markDirty]);
@@ -196,7 +274,7 @@ export function useBoardViewport(
    */
   const zoomToFit = useCallback(
     (points: { x: number; y: number }[], pad = 0) => {
-      if (points.length === 0) return;
+      if (points.length === 0 || lockedRef.current) return;
       const xs = points.map((p) => p.x);
       const ys = points.map((p) => p.y);
       const { halfW: hw, halfH: hh } = extentRef.current;
@@ -226,6 +304,7 @@ export function useBoardViewport(
 
   const onDoubleClick = useCallback(
     (e: React.MouseEvent) => {
+      if (lockedRef.current) return;
       if (e.shiftKey) reset();
       else zoomBy(ZOOM_STEP);
     },
@@ -237,6 +316,7 @@ export function useBoardViewport(
   }, []);
 
   const panTo = useCallback((pan: PanGesture, at: GestureTouch): PanGesture => {
+    if (lockedRef.current) return pan;
     const next = panStep(pan, at, PAN_THRESHOLD, centerRef.current, pxPerBoard);
     if (!next) return pan;
     if (!pan.active) cancelAnim();
@@ -247,11 +327,12 @@ export function useBoardViewport(
   }, [cancelAnim, markDirty, pxPerBoard, scheduleViewBox]);
 
   const startPinch = useCallback((a: GestureTouch, b: GestureTouch) => {
-    cancelAnim();
+    if (!lockedRef.current) cancelAnim();
     return beginPinch(a, b, centerRef.current, zoomRef.current);
   }, [cancelAnim]);
 
   const pinchTo = useCallback((pinch: PinchGesture, a: GestureTouch, b: GestureTouch): PinchGesture => {
+    if (lockedRef.current) return pinch;
     const rect = svgRef.current?.getBoundingClientRect();
     if (!rect || rect.width <= 0) return pinch;
     const next = pinchStep(pinch, a, b, rect, extentRef.current.halfW, PINCH_MIN_DIST, MIN_ZOOM, MAX_ZOOM);
@@ -282,7 +363,12 @@ export function useBoardViewport(
 
   return {
     reset,
-    isDirty,
+    /** Locked views have no reset: the battle owns the camera. */
+    isDirty: isDirty && !locked,
+    /** True while `lockOn` pins the camera. */
+    locked,
+    lockOn,
+    unlock,
     /** True at or above DETAIL_ZOOM_IN; otherwise render count badges. */
     detailed,
     // Starting viewBox; after mount the attribute is driven imperatively and

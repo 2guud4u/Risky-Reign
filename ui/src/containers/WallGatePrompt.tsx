@@ -1,19 +1,114 @@
-import React from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion, useIsPresent } from 'motion/react';
+import type { WallGateState } from 'common';
 import { useGameState, usePlayers } from '../contexts/GameContext';
 import { useSocket } from '../contexts/SocketContext';
-import Modal from '../components/ui/Modal';
 import Button from '../components/ui/Button';
 import Dice from '../components/ui/Dice';
+import { DiceRoll, dieLook, useDiceTray } from '../dice3d/DiceTray';
 import GameIcon from '../components/ui/GameIcon';
-import { TintedImg } from '../components/TintedSprite';
-import { CANNON_UNSTATIONED_ART, INJURED_SOLDIER_ART, SOLDIER_ART, WALL_VIEWS } from '../utils/tintedArt';
+import { DICE_RESULT_LINGER_MS } from '../constants';
+import { useCombatReducedMotion } from '../utils/combatReplay';
 import { C } from '../theme';
+import type { BoardFocusTarget } from './focus/boardFocus';
+import { useFocusBarRef } from './focus/FocusBar';
+import { presentWallGate } from './game/pendingPresentation';
 import type { PendingPresentation } from './game/pendingPresentation';
+
+/** Garrison stack height at board soldier scale: the held soldier and the
+ *  wall owner's garrison can stand above or below either vertex. */
+const GARRISON_STACK_H = 46;
+/** Smallest board span the locked wall-gate camera shows. */
+const WALL_GATE_MIN_VIEW_SIZE = 120;
+
+const wallGateRollId = (gate: WallGateState) => `wall-gate:${gate.soldierId}`;
+
+const sameGate = (a: WallGateState, b: WallGateState) =>
+  a.soldierId === b.soldierId && a.edgeId === b.edgeId && a.guess === b.guess && a.roll === b.roll;
+
+/** The last resolved gate; `expired` once its die has landed and the result
+ *  has been readable for DICE_RESULT_LINGER_MS. */
+interface ResolvedGate {
+  gate: WallGateState;
+  expired: boolean;
+}
+
+/** The wall-gate bar this client shows, held result included. Undefined
+ *  without a provider: the bar and camera follow the room's gate alone. */
+const WallGateHoldContext = createContext<PendingPresentation['wallGate'] | undefined>(undefined);
+
+/**
+ * Keeps a resolved wall gate on screen after the server clears it, while its
+ * die is still in the air and for DICE_RESULT_LINGER_MS after it lands, so
+ * the roller and spectators read CROSSED/HELD. One instance feeds both the
+ * bar and `useWallGateFocus`, so the camera and the bar always agree.
+ */
+export const WallGateHoldProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { gameRoom, currentPlayer } = useGameState();
+  const { inFlight } = useDiceTray();
+  const live = gameRoom?.wallGate ?? null;
+  const [resolved, setResolved] = useState<ResolvedGate | null>(null);
+  // Track the room's gate once rolled; a new (unrolled) gate drops the old one.
+  if (live && (live.roll === null ? resolved !== null : !resolved || !sameGate(resolved.gate, live))) {
+    setResolved(live.roll === null ? null : { gate: live, expired: false });
+  }
+
+  const resolvedGate = resolved?.gate ?? null;
+  const expired = resolved?.expired ?? false;
+  const landed = resolvedGate !== null && !inFlight.has(wallGateRollId(resolvedGate));
+  useEffect(() => {
+    if (!resolvedGate || expired || !landed) return;
+    const timer = window.setTimeout(
+      () => setResolved((r) => (r && r.gate === resolvedGate ? { ...r, expired: true } : r)),
+      DICE_RESULT_LINGER_MS
+    );
+    return () => window.clearTimeout(timer);
+  }, [resolvedGate, expired, landed]);
+
+  const held = !live && !expired ? resolvedGate : null;
+  const value = useMemo(
+    () => (gameRoom ? presentWallGate(gameRoom, currentPlayer, held) : null),
+    [gameRoom, currentPlayer, held]
+  );
+  return <WallGateHoldContext.Provider value={value}>{children}</WallGateHoldContext.Provider>;
+};
+
+/** True while this client shows the wall-gate bar, held result included. */
+export function useWallGateShown(): boolean {
+  return !!useContext(WallGateHoldContext);
+}
+
+/**
+ * Camera target while this client shows the wall-gate bar (including its
+ * lingering result): the midpoint of the walled edge, spanning both vertices
+ * and the garrisons stacked at them. Null whenever the bar is not shown.
+ */
+export function useWallGateFocus(): BoardFocusTarget | null {
+  const shownByHold = useContext(WallGateHoldContext);
+  const { gameRoom, currentPlayer } = useGameState();
+  const shown = shownByHold !== undefined ? shownByHold : gameRoom ? presentWallGate(gameRoom, currentPlayer) : null;
+  const board = gameRoom?.board;
+  const edge = shown ? board?.edges[shown.gate.edgeId] : undefined;
+  const a = edge ? board?.vertices[edge.vertexAId]?.position : undefined;
+  const b = edge ? board?.vertices[edge.vertexBId]?.position : undefined;
+  const x = a && b ? (a.x + b.x) / 2 : null;
+  const y = a && b ? (a.y + b.y) / 2 : null;
+  const viewSize = a && b
+    ? Math.max(
+      WALL_GATE_MIN_VIEW_SIZE,
+      Math.round((Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) + 2 * GARRISON_STACK_H) * 1.2)
+    )
+    : WALL_GATE_MIN_VIEW_SIZE;
+  return useMemo(
+    () => (x === null || y === null ? null : { point: { x, y }, viewSize }),
+    [x, y, viewSize]
+  );
+}
 
 function NameChip({ name, color, mine }: { name: string; color: string | undefined; mine: boolean }) {
   return (
     <span
-      className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold text-white"
+      className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold text-white min-w-0 truncate"
       style={{ backgroundColor: color ?? C['board.fallback'] }}
     >
       {name}{mine ? ' (you)' : ''}
@@ -21,156 +116,175 @@ function NameChip({ name, color, mine }: { name: string; color: string | undefin
   );
 }
 
+/** An empty die slot: the value isn't known (or isn't revealed) yet. */
+const DieSlot: React.FC = () => (
+  <div className="w-9 h-9 rounded-full border-2 border-dashed border-ink-faint/50 grid place-items-center text-ink-faint text-md font-bold">
+    ?
+  </div>
+);
+
+interface WallGateBarProps {
+  gate: WallGateState;
+  step: 'guess' | 'roll' | 'result';
+  mine: boolean;
+  gateRollId: string;
+}
+
+const WallGateBarInner: React.FC<WallGateBarProps> = ({ gate, step, mine, gateRollId }) => {
+  const barRef = useFocusBarRef();
+  const isPresent = useIsPresent();
+  const reduce = useCombatReducedMotion();
+  const { gameRoom, currentPlayer } = useGameState();
+  const { wallGuess } = useSocket();
+  const { colorOf } = usePlayers();
+  const tray = useDiceTray();
+  // The gate die stays hidden while it is still in the air.
+  const revealed = gate.roll !== null && !tray.busy;
+  const me = currentPlayer?.name;
+  const soldier = gameRoom?.board?.soldiers[gate.soldierId];
+  const crossed = gate.guess === gate.roll;
+
+  return (
+    <motion.div
+      className="fixed inset-x-0 bottom-0 z-50 flex justify-center pl-[4.5rem] pr-2 lg:pl-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pointer-events-none"
+      initial={reduce ? { opacity: 0 } : { opacity: 0, y: 40 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={reduce ? { opacity: 0 } : { opacity: 0, y: 40 }}
+      transition={reduce ? { duration: 0.12 } : { type: 'spring', stiffness: 420, damping: 34 }}
+    >
+      <section
+        ref={barRef}
+        data-focus-bar
+        aria-label="Wall gate"
+        className={`w-full max-w-3xl max-h-[45vh] overflow-y-auto bg-canvas-raised rounded-xl shadow-pop p-2.5 md:p-3 flex flex-col gap-2.5 ${
+          isPresent ? 'pointer-events-auto' : ''
+        }`}
+      >
+        {/* Header: crosser vs wall owner, then the dice line (guess vs roll). */}
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+          <h2 className="m-0 flex flex-col gap-1 min-w-0">
+            <span className="flex items-center gap-2 min-w-0">
+              <NameChip name={gate.crosserName} color={colorOf(gate.crosserName)} mine={gate.crosserName === me} />
+              <GameIcon name="wall" size={16} className="text-ink-faint shrink-0" />
+              <NameChip name={gate.wallOwnerName} color={colorOf(gate.wallOwnerName)} mine={gate.wallOwnerName === me} />
+            </span>
+            <span className="text-2xs uppercase tracking-wide text-ink-faint font-semibold">
+              Wall gate · {soldier?.type === 'cannon' ? 'Cannon' : 'Soldier'} crossing
+            </span>
+          </h2>
+          <div className="flex items-center gap-3">
+            <div className="flex flex-col items-center gap-0.5">
+              <span className="text-2xs uppercase tracking-wide text-ink-faint font-semibold">Guess</span>
+              {gate.guess !== null ? <Dice value={gate.guess} size={36} circle /> : <DieSlot />}
+            </div>
+            <span className="text-ink-faint text-md font-bold">vs</span>
+            <div className="flex flex-col items-center gap-0.5">
+              <span className="text-2xs uppercase tracking-wide text-ink-faint font-semibold">Roll</span>
+              {revealed ? <Dice value={gate.roll} size={36} circle /> : <DieSlot />}
+            </div>
+          </div>
+        </div>
+
+        {/* Outcome banner once the roll lands. */}
+        {step === 'result' && revealed && (
+          <div
+            className={`text-center rounded-md py-1.5 font-extrabold text-base ${
+              crossed ? 'bg-moss-pale text-moss' : 'bg-clay-pale text-clay'
+            }`}
+          >
+            {crossed ? 'CROSSED — the soldier slips through' : 'HELD — the wall stands'}
+          </div>
+        )}
+
+        {/* Controls — only the side that owes the next input sees them. */}
+        {step === 'guess' && (
+          mine ? (
+            <div className="flex flex-col md:flex-row md:items-center gap-2">
+              <p className="m-0 text-sm text-ink-soft md:flex-1">
+                Guess {gate.wallOwnerName}&rsquo;s roll — match and your soldier crosses;
+                miss and its action is spent anyway.
+              </p>
+              <div className="flex gap-1.5 flex-wrap justify-center">
+                {[1, 2, 3, 4, 5, 6].map((n) => (
+                  <Button key={n} variant="unstyled" onClick={() => wallGuess(n)} title={`Guess ${n}`}>
+                    <Dice value={n} size={40} circle />
+                  </Button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <p className="m-0 text-sm text-ink-faint italic">
+              Waiting for {gate.crosserName} to guess the roll…
+            </p>
+          )
+        )}
+        {step === 'roll' && (
+          mine ? (
+            <div className="flex flex-col md:flex-row md:items-center gap-2">
+              <p className="m-0 text-sm text-ink-soft md:flex-1">
+                {gate.crosserName} guessed — roll the gate die to see if your wall holds.
+              </p>
+              <Button variant="primary" onClick={() => tray.throwNow(gateRollId)} className="md:w-auto w-full">
+                Roll the gate die
+              </Button>
+            </div>
+          ) : (
+            <p className="m-0 text-sm text-ink-faint italic">
+              Waiting for {gate.wallOwnerName} to roll the gate die…
+            </p>
+          )
+        )}
+      </section>
+    </motion.div>
+  );
+};
+
 /**
- * Wall-gate prompt: while `room.wallGate` is pending, a soldier crossing an
- * enemy wall is held at it. The crosser guesses 1-6 (`wallGuess`), then the
- * wall owner resolves the gate with a d6 (`rollWallGate`) — a match lets the
+ * Wall-gate bar: while `room.wallGate` is pending, a soldier crossing an
+ * enemy wall is held at it and the board camera locks on the walled edge
+ * (`useWallGateFocus`). The crosser guesses 1-6 (`wallGuess`), then the wall
+ * owner resolves the gate with a d6 (`rollWallGate`) — a match lets the
  * soldier through, a miss leaves it in place. The action is spent either way.
  *
  * Unlike most pending prompts this opens for EVERYONE — a contested crossing
  * is table drama. Only the side that owes the next input sees controls;
- * spectators get the same HUD minus the buttons. After the roll lands the
- * state lingers a few seconds (server-cleared) so everyone sees CROSSED/HELD.
+ * spectators get the same bar minus the buttons. After the roll lands the
+ * state lingers a few seconds (server-cleared) so everyone sees CROSSED/HELD;
+ * under `WallGateHoldProvider` the bar also outlives the server's clear while
+ * the gate die is still in the air, plus a short read.
  */
-const WallGatePrompt: React.FC<{ presentation: PendingPresentation['wallGate'] }> = ({ presentation }) => {
-  const { gameRoom, currentPlayer } = useGameState();
-  const { wallGuess, rollWallGate } = useSocket();
-
-  const gate = presentation?.gate;
-  const step = presentation?.step;
-  const mine = presentation?.mine;
+const WallGatePrompt: React.FC<{ presentation: PendingPresentation['wallGate'] }> = (props) => {
+  const { rollWallGate } = useSocket();
   const { colorOf } = usePlayers();
-
-  const me = currentPlayer?.name;
-  const soldier = gate ? gameRoom?.board?.soldiers[gate.soldierId] : undefined;
-
+  const shownByHold = useContext(WallGateHoldContext);
+  const presentation = shownByHold !== undefined ? shownByHold : props.presentation;
+  const gate = presentation?.gate;
+  const rollId = gate ? wallGateRollId(gate) : '';
   return (
-    <Modal open={!!gate} aria-label="Wall gate" title="Wall gate" width="max-w-[440px]">
-      {gate && (
-        <div className="flex flex-col gap-3">
-          {/* Versus header, battle-HUD style: crosser vs wall owner. */}
-          <div className="flex items-center justify-center gap-2">
-            <NameChip name={gate.crosserName} color={colorOf(gate.crosserName)} mine={gate.crosserName === me} />
-            <GameIcon name="wall" size={18} className="text-ink-faint" />
-            <NameChip name={gate.wallOwnerName} color={colorOf(gate.wallOwnerName)} mine={gate.wallOwnerName === me} />
-          </div>
-
-          {/* The piece under dispute: the crossing soldier in its owner's
-              color, held at the extracted wall sprite. */}
-          <div className="flex items-center justify-center gap-6 rounded-lg bg-canvas-sunken border border-ink-faint/40 px-4 py-3">
-            <div className="flex flex-col items-center gap-1">
-              {soldier?.type === 'cannon' ? (
-                // Only an unstationed cannon can move, so it crosses as the
-                // gunner carrying its ammo crate.
-                <TintedImg art={CANNON_UNSTATIONED_ART} color={colorOf(gate.crosserName) ?? C['board.fallback']} width={86} height={72} />
-              ) : (
-                <TintedImg
-                  art={soldier?.injured ? INJURED_SOLDIER_ART : SOLDIER_ART}
-                  color={colorOf(gate.crosserName) ?? C['board.fallback']}
-                  width={56}
-                  height={72}
-                />
-              )}
-              <span className="text-xs font-semibold text-ink-soft">
-                {soldier?.type === 'cannon' ? 'Cannon' : 'Soldier'}
-              </span>
-            </div>
-            <TintedImg
-              art={WALL_VIEWS.vertical.art}
-              color={colorOf(gate.wallOwnerName) ?? C['board.fallback']}
-              width={Math.round((56 * WALL_VIEWS.vertical.width) / WALL_VIEWS.vertical.height)}
-              height={56}
-            />
-          </div>
-
-          {/* Dice line: guess on the left, resolving roll on the right. */}
-          <div className="flex items-center justify-center gap-4">
-            <div className="flex flex-col items-center gap-1">
-              <span className="text-2xs uppercase tracking-wide text-ink-faint font-semibold">
-                Guess
-              </span>
-              {gate.guess !== null ? (
-                <Dice value={gate.guess} size={40} circle />
-              ) : (
-                <div className="w-10 h-10 rounded-full border-2 border-dashed border-ink-faint/50 grid place-items-center text-ink-faint text-lg font-bold">
-                  ?
-                </div>
-              )}
-            </div>
-            <span className="text-ink-faint text-lg font-bold">vs</span>
-            <div className="flex flex-col items-center gap-1">
-              <span className="text-2xs uppercase tracking-wide text-ink-faint font-semibold">
-                Roll
-              </span>
-              {gate.roll !== null ? (
-                <Dice value={gate.roll} size={40} circle />
-              ) : (
-                <div className="w-10 h-10 rounded-full border-2 border-dashed border-ink-faint/50 grid place-items-center text-ink-faint text-lg font-bold">
-                  ?
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Outcome banner once the roll lands. */}
-          {step === 'result' && (
-            <div
-              className={`text-center rounded-md py-1.5 font-extrabold text-base ${
-                gate.guess === gate.roll
-                  ? 'bg-moss-pale text-moss'
-                  : 'bg-clay-pale text-clay'
-              }`}
-            >
-              {gate.guess === gate.roll ? 'CROSSED — the soldier slips through' : 'HELD — the wall stands'}
-            </div>
-          )}
-
-          {/* Controls — only the side that owes the next input sees them. */}
-          {step === 'guess' && (
-            mine ? (
-              <>
-                <p className="m-0 text-sm text-ink-soft text-center">
-                  Guess {gate.wallOwnerName}&rsquo;s roll — match and your soldier crosses;
-                  miss and its action is spent anyway.
-                </p>
-                <div className="flex gap-2 flex-wrap justify-center">
-                  {[1, 2, 3, 4, 5, 6].map((n) => (
-                    <Button
-                      key={n}
-                      variant="unstyled"
-                      onClick={() => wallGuess(n)}
-                      title={`Guess ${n}`}
-                    >
-                      <Dice value={n} size={44} circle />
-                    </Button>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <p className="m-0 text-sm text-ink-faint text-center italic">
-                Waiting for {gate.crosserName} to guess the roll…
-              </p>
-            )
-          )}
-          {step === 'roll' && (
-            mine ? (
-              <>
-                <p className="m-0 text-sm text-ink-soft text-center">
-                  {gate.crosserName} guessed — roll the gate die to see if your wall holds.
-                </p>
-                <Button variant="primary" onClick={() => rollWallGate()} className="w-full">
-                  Roll the gate die
-                </Button>
-              </>
-            ) : (
-              <p className="m-0 text-sm text-ink-faint text-center italic">
-                Waiting for {gate.wallOwnerName} to roll the gate die…
-              </p>
-            )
-          )}
-        </div>
+    <>
+      {/* Registered outside the animated bar so the die is never tied to an exit frame. */}
+      {gate && presentation && (presentation.step === 'roll' || gate.roll !== null) && (
+        <DiceRoll
+          id={rollId}
+          values={[gate.roll]}
+          looks={[dieLook(colorOf(gate.wallOwnerName) ?? C['board.fallback'])]}
+          canThrow={presentation.step === 'roll' && presentation.mine}
+          onThrow={() => rollWallGate()}
+          label="Throw the gate die"
+        />
       )}
-    </Modal>
+      <AnimatePresence>
+        {gate && presentation && (
+          <WallGateBarInner
+            key={`${gate.soldierId}:${gate.edgeId}`}
+            gate={gate}
+            step={presentation.step}
+            mine={presentation.mine}
+            gateRollId={rollId}
+          />
+        )}
+      </AnimatePresence>
+    </>
   );
 };
 

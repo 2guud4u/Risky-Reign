@@ -665,7 +665,7 @@ export const FightStage: React.FC<FightStageProps> = ({ fights, onDone }) => {
  * MiniView. Each row is anchored on the clash line at (`x`, `f.rowY`) — the
  * row the pair actually stood on — and scaled so the soldier figure matches
  * the armies' troop sprites (TROOP_R·SOLDIER_ICON_HEIGHT world px ≙ 125 row
- * units). The caller (BattleModal) hides the paired troops in the armies
+ * units). The caller (BattleScene) hides the paired troops in the armies
  * view for the duration — unpaired troops stay put as the waiting columns.
  *
  * The pair fights in place: ±MAP_GAP row units from the line (a bit wider

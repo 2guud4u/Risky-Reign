@@ -6,6 +6,8 @@
 /** Zoom limits relative to the board's natural (zoom-1) size. */
 export const MIN_ZOOM = 0.5;
 export const MAX_ZOOM = 6;
+/** The battle camera may close in further than the player can zoom: a small fight fills the view. */
+export const BATTLE_MAX_ZOOM = 14;
 /** Zoom step per wheel tick / button press. */
 export const ZOOM_STEP = 1.15;
 /** Minimum pointer movement (px) before a press counts as a pan. */

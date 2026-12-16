@@ -1,7 +1,7 @@
 import { SoldierBattleState } from 'common';
 
 /**
- * Types shared by BattleModal (the composition root) and its extracted
+ * Types shared by BattleScene (the composition root) and its extracted
  * pieces under `components/battle/` and `utils/battleModal.ts`.
  */
 

@@ -25,6 +25,12 @@ import { fieldClass } from '../components/ui/field';
 import { Lightbulb, Maximize, Minimize, Pause, LogOut, Wrench } from 'lucide-react';
 import DevPanel, { devPayloadFor, SOLDIER_DEFAULTS } from '../components/DevPanel';
 import type { DevArmed, SoldierOpts } from '../components/DevPanel';
+import { DiceTrayProvider, useDiceTray } from '../dice3d/DiceTray';
+import { BattleSceneProvider } from './battle/BattleScene';
+import { CannonSceneProvider } from './battle/CannonScene';
+import { FocusBarProvider } from './focus/FocusBar';
+import { WallGateHoldProvider } from './WallGatePrompt';
+import RobberFightNotice from './game/RobberFightNotice';
 
 
 /**
@@ -32,8 +38,10 @@ import type { DevArmed, SoldierOpts } from '../components/DevPanel';
  * players, build bubbles, resources) sit on top of it; modals and overlays
  * (battle, prompts, turn status, dice) float above everything.
  */
-const Game: React.FC = () => {
+const GameScreen: React.FC = () => {
   const { gameRoom, currentPlayer } = useGameState();
+  // While dice are in the air the corner pill would spoil the result.
+  const { busy: diceBusy } = useDiceTray();
   const { clearRoomState } = useGameActions();
   const bubbles = useBoardActions();
   const { leaveGame: emitLeaveGame, pauseGame: emitPauseGame, devSpawn } = useSocket();
@@ -168,7 +176,7 @@ const Game: React.FC = () => {
           white discs the same size as the gear, so the corner column reads as
           one consistent control stack. */}
       <div className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] z-50 flex flex-col items-center gap-2">
-        {bothRolled && (
+        {bothRolled && !diceBusy && (
           <div className="flex flex-col items-center gap-1.5">
             {gameRoom.shipsEnabled && wind !== null && (
               <div
@@ -333,10 +341,29 @@ const Game: React.FC = () => {
       <ResourceGainLayer />
       {/* Resource spend animation: cards fly from the panel to the build location. */}
       <ResourceSpendLayer />
+      {/* Robber-fight verdict, held until the fight's dice land. */}
+      <RobberFightNotice />
 
       <PendingActionSurfaces presentation={pending} />
     </div>
   );
 };
+
+/** The 3D dice overlay spans the whole game screen, above every modal. The
+ *  battle and cannon scenes share their state between the board and their
+ *  bottom bars; the board frames its focus above whichever bar is up. */
+const Game: React.FC = () => (
+  <DiceTrayProvider>
+    <FocusBarProvider>
+      <WallGateHoldProvider>
+        <BattleSceneProvider>
+          <CannonSceneProvider>
+            <GameScreen />
+          </CannonSceneProvider>
+        </BattleSceneProvider>
+      </WallGateHoldProvider>
+    </FocusBarProvider>
+  </DiceTrayProvider>
+);
 
 export default Game;

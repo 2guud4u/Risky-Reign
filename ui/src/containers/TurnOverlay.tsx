@@ -23,12 +23,13 @@ const TurnOverlay: React.FC = () => {
   if (!gameRoom) return null;
 
   // Undo is available only while it is this player's turn, in the Build or
-  // Action phase, and there is at least one action this phase to undo.
-  // (A robber fight is never logged, so it can't be undone — it happens
-  // after the roll.)
+  // Action phase, no battle is open (the server rejects undo mid-battle), and
+  // there is at least one action this phase to undo. (A robber fight is never
+  // logged, so it can't be undone — it happens after the roll.)
   const myTurn = !!currentPlayer && gameRoom.turnState.player === currentPlayer.name;
   const canUndo =
     myTurn &&
+    !gameRoom.battleState &&
     (gameRoom.turnState.phase === 'Build' || gameRoom.turnState.phase === 'Action') &&
     (gameRoom.turnState.undoLog?.length ?? 0) > 0;
 
