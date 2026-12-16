@@ -347,6 +347,7 @@ export const ShipLayer = React.memo(function ShipLayer({
   pickableSoldierIds,
   pickedSoldierIds,
   boltedSoldierIds,
+  shownSoldierIds,
   onCrewClick,
   onCrewDragStart,
   onClick,
@@ -359,6 +360,9 @@ export const ShipLayer = React.memo(function ShipLayer({
   pickableSoldierIds: ReadonlySet<string>;
   pickedSoldierIds: ReadonlySet<string>;
   boltedSoldierIds: ReadonlySet<string>;
+  /** While a fight holds the board, the only soldiers drawn: other crews
+   *  step off their decks (each hull keeps its crew's color). */
+  shownSoldierIds?: ReadonlySet<string> | null;
   onCrewClick: (soldierId: string) => void;
   onCrewDragStart?: (e: React.PointerEvent, ownerName: string, soldierId: string) => void;
   onClick: (shipId: string) => void;
@@ -371,6 +375,12 @@ export const ShipLayer = React.memo(function ShipLayer({
     arr.push(ship);
     byVertex.set(ship.vertexId, arr);
   }
+  const crewBoard = shownSoldierIds
+    ? {
+        ...board,
+        soldiers: Object.fromEntries(Object.entries(board.soldiers ?? {}).filter(([, s]) => shownSoldierIds.has(s.id))),
+      }
+    : board;
   return (
     <>
       {[...byVertex.entries()].map(([vertexId, stack]) => {
@@ -380,7 +390,7 @@ export const ShipLayer = React.memo(function ShipLayer({
         // the widest panel the stack shows (crewWidth, in board units). The
         // probe's width is anchor-invariant — the formation centers on its own
         // anchor — so measuring at the vertex sizes the fanned fan exactly.
-        const probe = layoutCrewFormation(board, stack[0].id, vertex.position);
+        const probe = layoutCrewFormation(crewBoard, stack[0].id, vertex.position);
         const crewWidth =
           detailed && probe.length > 0
             ? Math.max(...probe.map((fs) => fs.x + fs.w / 2)) -
@@ -391,16 +401,17 @@ export const ShipLayer = React.memo(function ShipLayer({
         return stack.map((ship, i) => {
           const at = anchors[i];
           const crew = troopsAboard(board, ship.id);
+          const shownCrew = crewBoard === board ? crew : troopsAboard(crewBoard, ship.id);
           return (
             <ShipPiece
               key={ship.id}
               ship={ship}
               at={at}
               color={shipColor(crew, colorOf)}
-              troops={crew.length}
+              troops={shownCrew.length}
               selected={ship.id === selectedShipId}
               detailed={detailed}
-              crewFormation={layoutCrewFormation(board, ship.id, at)}
+              crewFormation={layoutCrewFormation(crewBoard, ship.id, at)}
               playerColors={playerColors}
               pickableSoldierIds={pickableSoldierIds}
               pickedSoldierIds={pickedSoldierIds}

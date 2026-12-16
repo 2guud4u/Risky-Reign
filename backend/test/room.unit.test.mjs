@@ -13,6 +13,7 @@ const { ROOM_ACTIONS } = await import('../dist/actions/room.js');
 const { BUILD_ACTIONS } = await import('../dist/actions/build.js');
 const { createGameRoom, freshResourceCount } = await import('../dist/store.js');
 const { closeDb } = await import('../dist/persistence/db.js');
+const { toSnapshot, fromSnapshot } = await import('../dist/persistence/gameSnapshot.js');
 
 after(() => {
   closeDb();
@@ -84,3 +85,51 @@ test('Play Again clears the old Wall shot before Setup', () => {
   assert.equal(room.cannonShot, null);
   assert.equal(room.pointsToWin, 12);
 });
+
+
+function finishedRoom() {
+  const room = createGameRoom('REMATCH', 'host');
+  room.players.push(
+    { id: 'host', name: 'host', connected: true, color: '#cc0000', resources: freshResourceCount(0), developmentCards: [], victoryPoints: 10, eliminated: false, freeRoadsLeft: 0, devCardsBoughtThisTurn: 0 },
+    { id: 'guest', name: 'guest', connected: true, color: '#0000cc', resources: freshResourceCount(0), developmentCards: [], victoryPoints: 8, eliminated: true, freeRoadsLeft: 0, devCardsBoughtThisTurn: 0 },
+  );
+  room.gameStatus = 'finished';
+  room.winner = 'host';
+  return room;
+}
+
+
+test('rematch opt-in and withdrawal are shared without resetting the results', () => {
+  const room = finishedRoom();
+  const [host, guest] = room.players;
+  // The dispatch adapter supplies the real room player, never a caller payload.
+  const action = ROOM_ACTIONS.setRematchReady;
+
+  assert.equal(action.run(room, host, { ready: true }, host.id)?.error, undefined);
+  assert.deepEqual(room.rematchReady, ['host']);
+  assert.equal(room.gameStatus, 'finished');
+  assert.equal(room.winner, 'host');
+  assert.equal(action.run(room, host, { ready: true }, host.id)?.error, undefined);
+  assert.deepEqual(room.rematchReady, ['host']);
+  assert.equal(action.run(room, guest, { ready: true }, guest.id)?.error, undefined);
+  assert.deepEqual(room.rematchReady, ['host', 'guest']);
+  assert.equal(action.run(room, guest, { ready: false }, guest.id)?.error, undefined);
+  assert.deepEqual(room.rematchReady, ['host']);
+  assert.equal(action.run(room, host, { ready: false }, 'unoccupied-socket')?.error, 'Only seated players can ask to play again');
+  assert.deepEqual(room.rematchReady, ['host']);
+  assert.equal(action.run(room, host, { ready: 'true' }, host.id)?.error, 'Choose whether to play again');
+  room.gameStatus = 'playing';
+  assert.equal(action.run(room, host, { ready: true }, host.id)?.error, 'Only a finished game can accept rematch votes');
+});
+
+test('rematch interest survives hydration and clears on the next match', () => {
+  const room = finishedRoom();
+  room.rematchReady = ['guest'];
+  const restored = fromSnapshot(room.id, JSON.parse(JSON.stringify(toSnapshot(room))));
+  assert.deepEqual(restored.rematchReady, ['guest']);
+  assert.equal(restored.gameStatus, 'finished');
+  ROOM_ACTIONS.resetGame.run(room, room.players[0], { roomId: room.id }, 'host');
+  assert.deepEqual(room.rematchReady, []);
+  assert.equal(room.gameStatus, 'waiting');
+});
+

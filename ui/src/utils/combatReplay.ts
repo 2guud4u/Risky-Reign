@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { CannonDuelShot } from 'common';
-import type { Fight } from '../components/battle/FightStage';
+import type { FightTroop, ShotOutcome } from '../components/battle/FightStage';
 import { C } from '../theme';
 
 type Playback<Input> = { input: Input; onDone: () => void };
@@ -54,31 +54,24 @@ export function useCombatReplay<Input>(
 }
 
 /** Build a late viewer's opening poses without consulting the post-shot board. */
-export function computeShotFights(
+export function computeShotTargets(
   shot: CannonDuelShot,
   colorOf: (name: string) => string | undefined
-): Fight[] | null {
+): { troop: FightTroop; outcome: ShotOutcome }[] | null {
   if (shot.cannonRoll === null || shot.victims.length === 0) return null;
-  const attacker = {
-    kind: 'cannonStationed',
-    color: colorOf(shot.shooterName) ?? C['board.fallback'],
-    roll: shot.cannonRoll,
-  };
-  const fights: Fight[] = [];
+  const targets: { troop: FightTroop; outcome: ShotOutcome }[] = [];
   for (const victim of shot.victims) {
     // Older persisted reveals have dice and outcomes but no reliable opening pose.
     if (!victim.atFire || victim.roll === null || victim.outcome === null) return null;
     const { injured, stationed } = victim.atFire;
-    fights.push({
-      attacker,
-      defender: {
+    targets.push({
+      troop: {
         kind: victim.type === 'cannon' ? (stationed ? 'cannonStationed' : 'cannonUnstationed') : (injured ? 'injured' : 'soldier'),
         color: colorOf(victim.ownerName) ?? C['board.fallback'],
         roll: victim.roll,
       },
-      outcome: victim.outcome === 'kill' ? 'killDefender' : victim.outcome === 'injure' ? 'injureDefender' : 'miss',
-      ranged: true,
+      outcome: victim.outcome,
     });
   }
-  return fights;
+  return targets;
 }

@@ -117,38 +117,21 @@ const BoardView: React.FC<{
   // Trade ports grouped into docks of 1-2 adjacent coastal vertices.
   const portGroups = useMemo(() => groupPortVertices(base), [base]);
 
-  // Battle focus: a battle, cannon shot or wall gate takes the camera. The
-  // focus layer draws its own troops; the board's garrison layers skip just
-  // those (bystanders at the vertex stay drawn).
+  // Battle focus: a battle, cannon shot or wall gate takes the camera. A
+  // fight (battle, cannon shot) leaves only its own soldiers on the board —
+  // its layer draws them — so everyone else steps off until it ends.
   const battleFocus = useBattleFocus();
   const cannonFocus = useCannonFocus();
   const wallGateFocus = useWallGateFocus();
   const focusOnBoard = gameRoom?.gameStatus === 'playing' || gameRoom?.gameStatus === 'finished';
   const focus = focusOnBoard ? battleFocus ?? cannonFocus ?? wallGateFocus : null;
-  const focusHidden = focus?.hiddenSoldierIds;
-  const hiddenKey = useMemo(() => (focusHidden?.size ? [...focusHidden].sort().join(',') : ''), [focusHidden]);
-  const hiddenSoldierIds = useMemo(
-    () => (hiddenKey ? new Set(hiddenKey.split(',')) : null),
-    [hiddenKey]
-  );
+  const shownSoldierIds = focus?.shownSoldierIds ?? null;
 
-  // Soldiers grouped by vertex, then by owner (for count badges), minus the
-  // battle's troops.
-  const soldierGroups = useMemo(() => {
-    const groups = countSoldiersByVertexAndOwner(board);
-    if (!board || !hiddenSoldierIds) return groups;
-    for (const id of hiddenSoldierIds) {
-      const s = board.soldiers[id];
-      if (!s || s.aboardShipId !== null) continue;
-      const byOwner = groups.get(s.vertexId);
-      const count = byOwner?.get(s.owner) ?? 0;
-      if (!byOwner || count === 0) continue;
-      if (count > 1) byOwner.set(s.owner, count - 1);
-      else byOwner.delete(s.owner);
-      if (byOwner.size === 0) groups.delete(s.vertexId);
-    }
-    return groups;
-  }, [board, hiddenSoldierIds]);
+  // Soldiers grouped by vertex, then by owner (for count badges).
+  const soldierGroups = useMemo(
+    () => countSoldiersByVertexAndOwner(board, shownSoldierIds),
+    [board, shownSoldierIds]
+  );
 
   // Pan/zoom over the board's coordinate space (viewBox-based).
   const span = (BOARD_RADIUS * 2 + 1) * Math.sqrt(3);
@@ -530,6 +513,7 @@ const BoardView: React.FC<{
               pickableSoldierIds={pickableCrewIds}
               pickedSoldierIds={pickedSoldierIds}
               boltedSoldierIds={boltedSoldierIds}
+              shownSoldierIds={shownSoldierIds}
               onCrewClick={togglePickedSoldier}
               onCrewDragStart={onCrewPress}
               onClick={handleShipClick}
@@ -543,7 +527,7 @@ const BoardView: React.FC<{
                 playerColors={playerColors}
                 onSelect={handleSoldierSelect}
                 selectedVertexId={selectedVertexId}
-                hiddenSoldierIds={hiddenSoldierIds}
+                shownSoldierIds={shownSoldierIds}
                 pickableSoldierIds={pickableSoldierIds}
                 boltedSoldierIds={boltedSoldierIds}
                 draggableSoldierIds={draggableSoldierIds}

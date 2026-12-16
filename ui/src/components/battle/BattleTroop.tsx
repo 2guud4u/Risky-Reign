@@ -13,7 +13,7 @@ import {
   TROOP_LABEL_OUTLINE_WIDTH,
   TROOP_LABEL_SIZE,
 } from './constants';
-import { TroopDie, TroopDieSpot, troopDieCenter } from './TroopDie';
+import { TroopDie, troopDieCenter } from './TroopDie';
 import { C } from '../../theme';
 
 interface BattleTroopProps {
@@ -127,8 +127,6 @@ export const BattleTroop: React.FC<BattleTroopProps> = ({
           ×
         </text>
       )}
-      {/* Where this troop's die lands, and the die once it has. */}
-      <TroopDieSpot soldierId={s.soldier.id} x={die.x} y={die.y} />
       {!rolling && s.rollNum !== null && <TroopDie x={die.x} y={die.y} value={s.rollNum} color={color} />}
     </g>
   );

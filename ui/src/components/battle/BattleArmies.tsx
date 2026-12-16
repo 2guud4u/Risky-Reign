@@ -14,7 +14,7 @@ interface BattleArmiesProps {
   center: PixelCoord;
   attackerSlots: TroopSlot[];
   defenderSlots: TroopSlot[];
-  /** Pixel height of the dashed center clash line. */
+  /** Pixel height of the dashed center clash line; 0 draws none. */
   troopSpread: number;
   canRoll: (s: SoldierBattleState) => boolean;
   /** The troop whose roll is in flight (clicked, awaiting the result). */
@@ -65,16 +65,18 @@ export const BattleArmies: React.FC<BattleArmiesProps> = ({
   return (
     <>
       {/* Center clash line. */}
-      <line
-        x1={center.x}
-        y1={center.y - troopSpread / 2}
-        x2={center.x}
-        y2={center.y + troopSpread / 2}
-        stroke={C['fight.line']}
-        strokeWidth={2}
-        strokeDasharray="6 5"
-        opacity={0.6}
-      />
+      {troopSpread > 0 && (
+        <line
+          x1={center.x}
+          y1={center.y - troopSpread / 2}
+          x2={center.x}
+          y2={center.y + troopSpread / 2}
+          stroke={C['fight.line']}
+          strokeWidth={2}
+          strokeDasharray="6 5"
+          opacity={0.6}
+        />
+      )}
       {/* Attacker's army (left) and defender's army (right). */}
       {atkVisible.map((slot, i) => (
         <BattleTroop

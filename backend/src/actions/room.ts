@@ -332,6 +332,20 @@ export const ROOM_ACTIONS: Record<string, ActionEntry> = {
   // expiry shouldn't sweep a lobby that was never persisted anyway), clears
   // the resume-lobby hash, and nulls pausedAt. allowFinished: the emit comes
   // from the victory screen of a finished room.
+  setRematchReady: {
+    allowFinished: true,
+    run: (room, player, { ready }, socketId) => {
+      if (typeof ready !== 'boolean') return { error: 'Choose whether to play again' };
+      if (room.gameStatus !== 'finished') return { error: 'Only a finished game can accept rematch votes' };
+      if (!player || player.id !== socketId) return { error: 'Only seated players can ask to play again' };
+      const readyPlayers = new Set(room.rematchReady);
+      if (ready) readyPlayers.add(player.name);
+      else readyPlayers.delete(player.name);
+      room.rematchReady = [...readyPlayers];
+      return {};
+    },
+  },
+
   resetGame: {
     allowFinished: true,
     run: (room: GameRoom, _player: Player, _payload: { roomId: string }, socketId: string) => {

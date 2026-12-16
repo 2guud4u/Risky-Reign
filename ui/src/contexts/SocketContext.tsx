@@ -104,6 +104,7 @@ const actionSpec = {
   // paused screen may not be the room the socket last joined.
   startGame: (roomId?: string) => (roomId ? { roomId } : {}),
   resetGame: () => ({}),
+  setRematchReady: (ready: boolean) => ({ ready }),
   setRoomPassword: (password: string) => ({ password }),
   refreshMap: () => ({}),
   updatePointsToWin: (pointsToWin: number) => ({ pointsToWin }),

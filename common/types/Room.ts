@@ -256,6 +256,9 @@ export interface GameRoom {
    * room-level runtime flag — not a game rule, never part of undo/pending.
    */
   devMode: boolean;
+  /** Post-game rematch interest, keyed by stable player name. Marking
+   *  ready never starts a new game; the host still chooses when to reset. */
+  rematchReady: string[];
   winner: string | null;
   roll: RollResult;
   /** Pending robber placement (a 7 roll or a played knight card). */

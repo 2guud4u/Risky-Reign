@@ -54,6 +54,7 @@ export function fromSnapshot(id: string, snap: GameSnapshot): GameRoom {
     // Snapshots written before the lock existed are unlocked.
     rulesLocked: snap.rulesLocked ?? false,
     phaseTimerEndsAt: null,
+    rematchReady: snap.rematchReady ?? [],
     // v1 → v2: cannons/walls/ships joined the rules; old rows get the
     // feature flags on and every new field defaulted.
     cannonsEnabled: snap.cannonsEnabled ?? true,

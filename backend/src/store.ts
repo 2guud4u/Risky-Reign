@@ -129,6 +129,7 @@ type MatchState = Pick<
   | 'board'
   | 'turnState'
   | 'winner'
+  | 'rematchReady'
   | 'tradeOffers'
   | 'battleState'
   | 'devCardDeck'
@@ -167,6 +168,7 @@ function freshMatchState(playerOrder: string[]): MatchState {
       undoLog: [],
     },
     winner: null,
+    rematchReady: [],
     tradeOffers: [],
     battleState: null,
     devCardDeck: generateDevelopmentCardDeck(),

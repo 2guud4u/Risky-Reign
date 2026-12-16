@@ -21,13 +21,13 @@ import { FIGHT_GAP, ROW_H, TROOP_ART, TROOP_R } from '../../constants';
 import { playerColorMap } from '../../utils/soldierPlacement';
 import { BattleArmies } from '../../components/battle/BattleArmies';
 import { BattleTroop } from '../../components/battle/BattleTroop';
-import { Fight, MapFightLayer } from '../../components/battle/FightStage';
+import { MapShotLayer, type ShotScene } from '../../components/battle/FightStage';
 import { RollingPrompt } from '../../components/battle/RollingPrompt';
 import type { TroopSlot } from '../../types/battleModal';
-import { useCombatReducedMotion, useCombatReplay, computeShotFights } from '../../utils/combatReplay';
+import { useCombatReducedMotion, useCombatReplay, computeShotTargets } from '../../utils/combatReplay';
 import { DiceRoll, dieLook, useDiceTray } from '../../dice3d/DiceTray';
 import { C } from '../../theme';
-import type { BoardFocusTarget } from '../focus/boardFocus';
+import { NO_SOLDIERS, type BoardFocusTarget } from '../focus/boardFocus';
 import { useFocusBarRef } from '../focus/FocusBar';
 import { BATTLE_BOARD_SCALE } from './BattleScene';
 
@@ -35,28 +35,30 @@ import { BATTLE_BOARD_SCALE } from './BattleScene';
  * Cannon shot on the main board: while `room.cannonShot` is set, a shot is on
  * the table for EVERYONE and the board camera locks on it.
  *  - Duel (Single or Chain shot): firing opens it pending — the board
- *    freezes like a battle. At the targets' vertex the shot is staged like a
- *    battle round: the cannon left of the clash line, one row per target on
- *    the right. The shooter clicks the CANNON to roll its die and fire; each
- *    victim's owner clicks their SOLDIER to roll its dodge die (the server
- *    rolls only disconnected seats and any remaining dice at the deadline).
- *    The instant the last die is in, the outcome replays row by row — the
- *    cannon fires, each victim dodges or takes it — then the casualties stay
- *    on show until the shooter dismisses the result with Continue.
- *  - Wall (GLOSSARY "Wall" breach): the board marks the cannon's aim at the
- *    wall. A Single shot sits pending while the shooter owes the breach die
- *    (the server rolls at the deadline or on disconnect) and the board
- *    freezes — then everyone sees the die and BREACHED / HELD until the
- *    shooter dismisses it. An Explosive shot never rolls: it lands straight
- *    on the reveal with its guaranteed breach.
+ *    freezes like a battle and shows only the shot: the cannon and its
+ *    targets. The targets stand in rows at their vertex; the cannon faces
+ *    them across the clash line when it fires at its own vertex, or from its
+ *    own vertex for a ranged shot. The shooter clicks the CANNON to roll its
+ *    die and fire; each victim's owner clicks their SOLDIER to roll its
+ *    dodge die (the server rolls only disconnected seats and any remaining
+ *    dice at the deadline). The instant the last die is in, the shot replays
+ *    — a Single shot's ball hits or falls short, a Chain shot's ball bursts
+ *    over every target — then the verdict and casualties stay on show until
+ *    the shooter dismisses the result with Continue.
+ *  - Wall (GLOSSARY "Wall" breach): the board shows the firing cannon aimed
+ *    at the wall. A Single shot sits pending while the shooter owes the
+ *    breach die (the server rolls at the deadline or on disconnect) and the
+ *    board freezes — then the cannon fires, and everyone sees BREACHED /
+ *    HELD until the shooter dismisses it. An Explosive shot never rolls: it
+ *    fires straight away with its guaranteed breach.
  */
 
 /** Smallest board span the cannon camera shows: the targets' neighbourhood stays readable. */
 const CANNON_MIN_VIEW_SIZE = 70;
 
-/** One resolved duel's fights, captured once for the in-board replay. */
+/** One resolved duel, captured once for the in-board replay. */
 interface ShotReplay {
-  fights: Fight[];
+  shot: ShotScene;
   hiddenIds: ReadonlySet<string>;
 }
 
@@ -68,7 +70,8 @@ interface DuelScene {
   colorFor: (name: string) => string;
   /** The targets' vertex: the arena's center. */
   center: PixelCoord;
-  rangedOrigin: PixelCoord | null;
+  /** The cannon fires from another vertex. */
+  ranged: boolean;
   /** Some die is owed or still in the air: no outcomes yet. */
   rolling: boolean;
   slots: { cannon: TroopSlot; victims: TroopSlot[] };
@@ -86,11 +89,19 @@ interface WallScene {
   kind: 'wall';
   shot: CannonWallShot;
   me: string | undefined;
+  colors: Record<string, string>;
   colorFor: (name: string) => string;
   /** The firing cannon's vertex; missing only on a malformed board. */
   cannonPos: PixelCoord | null;
   /** The walled edge's midpoint; missing only on a malformed board. */
   wallPos: PixelCoord | null;
+  /** The cannon at rest, drawn at board size about its vertex; null on a malformed board. */
+  cannonSlot: TroopSlot | null;
+  /** The wall in the cannon's drawing units (scaled about its vertex). */
+  aimAt: PixelCoord | null;
+  /** The die has landed (or the shot is Explosive): the outcome is decided. */
+  landed: boolean;
+  replay: { input: ShotScene; onDone: () => void } | null;
   trayBusy: boolean;
   reduce: boolean;
   throwDie: () => void;
@@ -122,6 +133,14 @@ function edgeMidpoint(board: Board, edgeId: string): PixelCoord | null {
   return a && b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : null;
 }
 
+/** `p` in the units of a layer drawn at BATTLE_BOARD_SCALE about `about`. */
+function toArena(about: PixelCoord, p: PixelCoord): PixelCoord {
+  return {
+    x: about.x + (p.x - about.x) / BATTLE_BOARD_SCALE,
+    y: about.y + (p.y - about.y) / BATTLE_BOARD_SCALE,
+  };
+}
+
 /**
  * Where the cannon camera locks and how much board it spans. Duel: the arena
  * at the targets' vertex as laid out by `layoutShot` (troop sprites reach ~2
@@ -138,7 +157,11 @@ function focusFor(shot: CannonShotState | null, board: Board | null): BoardFocus
     const half =
       Math.max(Math.abs(cannonPos.x - wallPos.x), Math.abs(cannonPos.y - wallPos.y)) / 2 +
       2 * TROOP_R * BATTLE_BOARD_SCALE;
-    return { point, viewSize: Math.max(CANNON_MIN_VIEW_SIZE, Math.round(2 * half * 1.2)) };
+    return {
+      point,
+      viewSize: Math.max(CANNON_MIN_VIEW_SIZE, Math.round(2 * half * 1.2)),
+      shownSoldierIds: NO_SOLDIERS,
+    };
   }
   const center = board.vertices[targetOf(shot)]?.position;
   if (!center) return null;
@@ -148,7 +171,7 @@ function focusFor(shot: CannonShotState | null, board: Board | null): BoardFocus
   return {
     point: { x: (origin.x + center.x) / 2, y: (origin.y + center.y) / 2 },
     viewSize: Math.max(CANNON_MIN_VIEW_SIZE, Math.ceil(span + 1.2 * Math.max(Math.abs(origin.x - center.x), Math.abs(origin.y - center.y)))),
-    hiddenSoldierIds: new Set([shot.cannonId, ...shot.victims.map((v) => v.soldierId)]),
+    shownSoldierIds: NO_SOLDIERS,
   };
 }
 
@@ -172,21 +195,51 @@ export const CannonSceneProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const duel = shot && shot.kind !== 'wall' ? shot : null;
   const center = duel && board ? board.vertices[targetOf(duel)]?.position ?? null : null;
+  const origin = duel && board ? cannonPosition(board, duel.cannonId) ?? board.vertices[duel.vertexId]?.position ?? null : null;
+  // A ranged cannon stands on its own vertex. The arena is drawn scaled about
+  // the targets' vertex, so in arena units it sits (origin − center) / scale away.
+  const cannonAt =
+    center && origin && (origin.x !== center.x || origin.y !== center.y)
+      ? toArena(center, origin)
+      : null;
   const pending = !!duel && (duel.cannonRoll === null || duel.victims.some((v) => v.roll === null));
   // Until the thrown dice settle the shot still reads as rolling.
   const rolling = pending || tray.busy;
-  const slots = duel && center ? layoutShot(duel, center, targetOf(duel), rolling) : null;
+  const slots = duel && center ? layoutShot(duel, center, targetOf(duel), rolling, cannonAt) : null;
 
   // The resolved shot replays once, then hands the arena back to the lineup.
   const shotKey = !duel || rolling || !slots ? null : `${duel.cannonId}:${targetOf(duel)}`;
   const replay = useCombatReplay(shotKey, !reduce, (): ShotReplay | null => {
-    const fights = duel && computeShotFights(duel, colorOf);
-    if (!duel || !fights || !slots) return null;
-    fights.forEach((fight, i) => {
-      fight.rowY = slots.victims[i].y;
-    });
-    return { fights, hiddenIds: new Set([duel.cannonId, ...duel.victims.map((v) => v.soldierId)]) };
+    const targets = duel && computeShotTargets(duel, colorOf);
+    if (!duel || !targets || !slots) return null;
+    return {
+      shot: {
+        cannon: { kind: 'cannonStationed', color: colorOf(duel.shooterName) ?? C['board.fallback'], roll: duel.cannonRoll },
+        cannonAt: { x: slots.cannon.x, y: slots.cannon.y },
+        targets: targets.map((t, i) => ({ ...t, at: { x: slots.victims[i].x, y: slots.victims[i].y } })),
+        splash: duel.chained,
+      },
+      hiddenIds: new Set([duel.cannonId, ...duel.victims.map((v) => v.soldierId)]),
+    };
   });
+
+  const wall = shot?.kind === 'wall' ? shot : null;
+  const wallCannon = wall && board ? board.soldiers[wall.cannonId] ?? null : null;
+  const wallCannonPos = wall && board ? cannonPosition(board, wall.cannonId) : null;
+  const wallPos = wall && board ? edgeMidpoint(board, wall.edgeId) : null;
+  // The cannon is drawn at board size, scaled about its own vertex like an arena.
+  const aimAt = wallCannonPos && wallPos ? toArena(wallCannonPos, wallPos) : null;
+  const wallLanded = !!wall && (wall.explosive || (wall.roll !== null && !tray.busy));
+  const wallReplay = useCombatReplay(wall && wallLanded ? wallRollId(wall) : null, !reduce, (): ShotScene | null =>
+    wall && wallCannonPos && aimAt
+      ? {
+          cannon: { kind: 'cannonStationed', color: colorFor(wall.shooterName), roll: wall.roll },
+          cannonAt: wallCannonPos,
+          targets: [{ at: aimAt, outcome: wall.explosive || wall.breached ? 'kill' : 'miss' }],
+          splash: false,
+        }
+      : null
+  );
 
   let scene: CannonScene | null = null;
   let rolls: React.ReactNode = null;
@@ -198,7 +251,7 @@ export const CannonSceneProvider: React.FC<{ children: React.ReactNode }> = ({ c
       colors,
       colorFor,
       center,
-      rangedOrigin: board && (cannonPosition(board, duel.cannonId) ?? board.vertices[duel.vertexId]?.position) || null,
+      ranged: cannonAt !== null,
       rolling,
       slots,
       shotKey,
@@ -231,26 +284,34 @@ export const CannonSceneProvider: React.FC<{ children: React.ReactNode }> = ({ c
         ))}
       </>
     );
-  } else if (shot?.kind === 'wall') {
+  } else if (wall) {
     scene = {
       kind: 'wall',
-      shot,
+      shot: wall,
       me,
+      colors,
       colorFor,
-      cannonPos: board ? cannonPosition(board, shot.cannonId) : null,
-      wallPos: board ? edgeMidpoint(board, shot.edgeId) : null,
+      cannonPos: wallCannonPos,
+      wallPos,
+      cannonSlot:
+        wallCannon && wallCannonPos
+          ? { ...wallCannonPos, s: { soldier: wallCannon, rollNum: null, dead: false, injured: false } }
+          : null,
+      aimAt,
+      landed: wallLanded,
+      replay: wallReplay,
       trayBusy: tray.busy,
       reduce,
-      throwDie: () => tray.throwNow(wallRollId(shot)),
+      throwDie: () => tray.throwNow(wallRollId(wall)),
       focus,
     };
-    if (!shot.explosive) {
+    if (!wall.explosive) {
       rolls = (
         <DiceRoll
-          id={wallRollId(shot)}
-          values={[shot.roll]}
-          looks={[dieLook(colorFor(shot.shooterName))]}
-          canThrow={shot.shooterName === me && shot.roll === null}
+          id={wallRollId(wall)}
+          values={[wall.roll]}
+          looks={[dieLook(colorFor(wall.shooterName))]}
+          canThrow={wall.shooterName === me && wall.roll === null}
           onThrow={() => rollWallShot()}
           label="Throw the breach die"
         />
@@ -275,10 +336,11 @@ export function useCannonFocus(): BoardFocusTarget | null {
 
 /**
  * The shot drawn on the main board, in board world units. Duel: the arena at
- * the targets' vertex — the cannon facing its targets across the clash line
- * (click your piece to roll), then the resolved shot replayed in place,
- * scaled about the vertex like a battle. Wall: the cannon's aim line and a
- * reticle on the wall under fire. Belongs inside the board's <svg>.
+ * the targets' vertex, scaled about it like a battle — the cannon facing its
+ * targets (click your piece to roll), then the resolved shot replayed in
+ * place. Wall: the cannon at its vertex aimed at the wall under fire (aim
+ * line and reticle), firing once the outcome is in. Belongs inside the
+ * board's <svg>.
  */
 export const CannonBoardLayer: React.FC = () => {
   const scene = useContext(CannonSceneContext);
@@ -287,44 +349,32 @@ export const CannonBoardLayer: React.FC = () => {
 };
 
 const DuelBoardLayer: React.FC<{ scene: DuelScene }> = ({ scene }) => {
-  const { shot, center, slots, rolling, me, replay, shotKey } = scene;
-  const origin = scene.rangedOrigin;
-  if (origin && (origin.x !== center.x || origin.y !== center.y)) {
-    const dx = center.x - origin.x;
-    const dy = center.y - origin.y;
-    const angle = Math.atan2(dy, dx) * 180 / Math.PI;
-    const troop = (slot: TroopSlot, cannon: boolean, y = 0) => (
-      <BattleTroop slot={{ ...slot, x: 0, y }} centerX={cannon ? 1 : 0}
-        mine={rolling && slot.s.rollNum === null && slot.s.soldier.owner === me}
-        rolling={scene.trayBusy && slot.s.rollNum !== null} colors={scene.colors}
-        onRoll={(id) => scene.throwDie(cannon ? null : id)} />
-    );
-    return <g>
-      <g transform={`translate(${origin.x} ${origin.y}) rotate(${angle}) scale(${BATTLE_BOARD_SCALE})`}>
-        {troop(slots.cannon, true)}
-      </g>
-      <g transform={`translate(${center.x} ${center.y}) scale(${BATTLE_BOARD_SCALE})`}>
-        {slots.victims.map(slot => <g key={slot.s.soldier.id}>{troop(slot, false, slot.y - center.y)}</g>)}
-      </g>
-      {replay && slots.victims.map((slot, i) => {
-        const fraction = replay.input.fights[i].outcome === 'miss' ? 0.85 : 1;
-        return <motion.circle key={`${shotKey}:${slot.s.soldier.id}`} r={1.4} fill={C['fight.ball']} pointerEvents="none"
-          initial={{ cx: origin.x, cy: origin.y, opacity: 0 }}
-          animate={{ cx: origin.x + dx * fraction, cy: origin.y + (dy + (slot.y - center.y) * BATTLE_BOARD_SCALE) * fraction, opacity: [0, 1, 1, 0] }}
-          transition={{ delay: i * 0.45, duration: 0.4, ease: 'linear' }}
-          onAnimationComplete={i === slots.victims.length - 1 ? replay.onDone : undefined} />;
-      })}
-    </g>;
-  }
+  const { shot, center, slots, rolling, me, replay, shotKey, ranged } = scene;
+  const targetsX = slots.victims[0]?.x ?? center.x;
   return (
     <g
       transform={`translate(${center.x} ${center.y}) scale(${BATTLE_BOARD_SCALE}) translate(${-center.x} ${-center.y})`}
     >
+      {/* Ranged: the line of fire between the vertices instead of a clash line. */}
+      {ranged && (
+        <line
+          x1={slots.cannon.x}
+          y1={slots.cannon.y}
+          x2={targetsX}
+          y2={center.y}
+          stroke={C['fight.line']}
+          strokeWidth={2}
+          strokeDasharray="6 5"
+          opacity={0.6}
+          pointerEvents="none"
+        />
+      )}
+      {/* Both sides face the midpoint between them. */}
       <BattleArmies
-        center={center}
+        center={{ x: (slots.cannon.x + targetsX) / 2, y: center.y }}
         attackerSlots={[slots.cannon]}
         defenderSlots={slots.victims}
-        troopSpread={Math.max(2, shot.victims.length) * ROW_H}
+        troopSpread={ranged ? 0 : Math.max(2, shot.victims.length) * ROW_H}
         canRoll={(s) => rolling && s.rollNum === null && s.soldier.owner === me}
         rollingSoldierId={null}
         colors={scene.colors}
@@ -332,9 +382,7 @@ const DuelBoardLayer: React.FC<{ scene: DuelScene }> = ({ scene }) => {
         hiddenIds={replay?.input.hiddenIds}
         rollsHidden={scene.trayBusy}
       />
-      {replay && shotKey && (
-        <MapFightLayer key={shotKey} fights={replay.input.fights} x={center.x} onDone={replay.onDone} />
-      )}
+      {replay && shotKey && <MapShotLayer key={shotKey} shot={replay.input.shot} onDone={replay.onDone} />}
     </g>
   );
 };
@@ -343,9 +391,10 @@ const DuelBoardLayer: React.FC<{ scene: DuelScene }> = ({ scene }) => {
 const WALL_RETICLE_R = 9;
 
 const WallBoardLayer: React.FC<{ scene: WallScene }> = ({ scene }) => {
-  const { shot, cannonPos, wallPos, reduce } = scene;
+  const { shot, cannonPos, wallPos, cannonSlot, aimAt, replay, reduce } = scene;
   if (!wallPos) return null;
-  const resolved = shot.explosive || (shot.roll !== null && !scene.trayBusy);
+  // The verdict colors the reticle once the ball has landed.
+  const resolved = scene.landed && !replay;
   const stroke = !resolved ? C['fight.line'] : shot.breached ? C['board.danger'] : C['board.check'];
   const r = WALL_RETICLE_R;
   return (
@@ -375,6 +424,25 @@ const WallBoardLayer: React.FC<{ scene: WallScene }> = ({ scene }) => {
           strokeLinecap="round"
         />
       </motion.g>
+      {/* The cannon at board size, scaled about its vertex like an arena. */}
+      {cannonPos && cannonSlot && aimAt && (
+        <g
+          transform={`translate(${cannonPos.x} ${cannonPos.y}) scale(${BATTLE_BOARD_SCALE}) translate(${-cannonPos.x} ${-cannonPos.y})`}
+        >
+          {replay ? (
+            <MapShotLayer key={wallRollId(shot)} shot={replay.input} onDone={replay.onDone} />
+          ) : (
+            <BattleTroop
+              slot={cannonSlot}
+              centerX={aimAt.x}
+              mine={false}
+              rolling={false}
+              colors={scene.colors}
+              onRoll={scene.throwDie}
+            />
+          )}
+        </g>
+      )}
     </g>
   );
 };
@@ -432,6 +500,8 @@ const BarFrame: React.FC<{ label: string; reduce: boolean; children: React.React
 const DuelBar: React.FC<{ scene: DuelScene }> = ({ scene }) => {
   const { continueCannonShot, rollCannonShot } = useSocket();
   const { shot, me, rolling, colorFor } = scene;
+  // The verdict waits for the replay: the ball lands first.
+  const revealed = !rolling && !scene.replay;
   const owners = [...new Set(shot.victims.map((v) => v.ownerName))];
   const label = shot.chained ? 'Chain shot' : 'Single shot';
 
@@ -466,10 +536,12 @@ const DuelBar: React.FC<{ scene: DuelScene }> = ({ scene }) => {
                   : undefined
               }
             />
-          ) : (
+          ) : revealed ? (
             <Verdict shot={shot} me={me} />
+          ) : (
+            <p className="m-0 text-sm text-ink-soft text-center">The cannon fires…</p>
           )}
-          {!rolling &&
+          {revealed &&
             (shot.shooterName === me ? (
               <Button variant="confirm" onClick={() => continueCannonShot()} className="w-full">
                 Continue
@@ -483,6 +555,7 @@ const DuelBar: React.FC<{ scene: DuelScene }> = ({ scene }) => {
           shot={shot}
           me={me}
           rolling={rolling}
+          revealed={revealed}
           hidden={scene.trayBusy}
           colorFor={colorFor}
           onRoll={scene.throwDie}
@@ -493,20 +566,24 @@ const DuelBar: React.FC<{ scene: DuelScene }> = ({ scene }) => {
 };
 
 /**
- * The arena lineup, staged like a battle round: the cannon left of the clash
- * line, each target on its own row to the right — the rows the replay plays
- * on. Casualties show only once the dice have settled.
+ * The arena lineup, staged like a battle round: each target on its own row
+ * at the vertex — the rows the replay plays on — and the cannon facing them.
+ * Fired at its own vertex, the cannon stands left of the clash line and the
+ * targets right of it; a ranged cannon stands at `cannonAt` (its own vertex
+ * in arena units) and the targets on the vertex itself. Casualties show only
+ * once the dice have settled.
  */
 function layoutShot(
   shot: CannonDuelShot,
   center: PixelCoord,
   vertexId: string,
-  rolling: boolean
+  rolling: boolean,
+  cannonAt: PixelCoord | null
 ): { cannon: TroopSlot; victims: TroopSlot[] } {
   const n = shot.victims.length;
   const cannon: TroopSlot = {
-    x: center.x - FIGHT_GAP,
-    y: center.y,
+    x: cannonAt ? cannonAt.x : center.x - FIGHT_GAP,
+    y: cannonAt ? cannonAt.y : center.y,
     s: {
       soldier: {
         id: shot.cannonId,
@@ -526,7 +603,7 @@ function layoutShot(
     const before = v.atFire ?? { injured: false, stationed: false };
     const outcome = rolling ? null : v.outcome;
     return {
-      x: center.x + FIGHT_GAP,
+      x: cannonAt ? center.x : center.x + FIGHT_GAP,
       y: center.y + (i - (n - 1) / 2) * ROW_H,
       s: {
         soldier: {
@@ -592,11 +669,13 @@ const ShotDice: React.FC<{
   shot: CannonDuelShot;
   me: string | undefined;
   rolling: boolean;
+  /** The shot has played out: each target's verdict shows. */
+  revealed: boolean;
   /** Dice still in the air: hold every value back. */
   hidden: boolean;
   colorFor: (name: string) => string;
   onRoll: (soldierId: string | null) => void;
-}> = ({ shot, me, rolling, hidden, colorFor, onRoll }) => (
+}> = ({ shot, me, rolling, revealed, hidden, colorFor, onRoll }) => (
   <div className="rounded-lg bg-canvas-sunken border border-ink-faint/40 px-3 py-2 flex flex-col gap-1.5">
     <DieLine
       label={shot.shooterName === me ? 'Your cannon' : `${shot.shooterName}'s cannon`}
@@ -618,7 +697,7 @@ const ShotDice: React.FC<{
         value={hidden ? null : v.roll}
         canRoll={rolling && v.ownerName === me && v.roll === null}
         onRoll={() => onRoll(v.soldierId)}
-        outcome={rolling ? null : v.outcome}
+        outcome={revealed ? v.outcome : null}
       />
     ))}
   </div>
@@ -675,8 +754,9 @@ const WallBar: React.FC<{ scene: WallScene }> = ({ scene }) => {
   const { shot, me, colorFor } = scene;
   const pending = !shot.explosive && shot.roll === null;
   const isShooter = shot.shooterName === me;
-  // The breach die stays hidden while it is still in the air.
-  const resolved = shot.explosive || (shot.roll !== null && !scene.trayBusy);
+  // The breach die stays hidden while it is still in the air; the verdict
+  // waits for the cannon's replay too.
+  const resolved = scene.landed && !scene.replay;
   const breached = resolved && shot.breached;
   const dismissed = shot.dismissed === true;
   const banner = shot.explosive
@@ -735,7 +815,7 @@ const WallBar: React.FC<{ scene: WallScene }> = ({ scene }) => {
               <span className="text-2xs uppercase tracking-wide text-ink-soft font-semibold">
                 Needs {shot.threshold}+
               </span>
-              {resolved && shot.roll !== null ? (
+              {scene.landed && shot.roll !== null ? (
                 <Dice value={shot.roll} size={40} circle />
               ) : (
                 <span className="w-10 h-10 rounded-full border-2 border-dashed border-ink-faint/50 grid place-items-center text-ink-soft text-lg font-bold">

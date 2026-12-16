@@ -74,14 +74,16 @@ export function groupPortVertices(base: BoardUIState | null): PortGroup[] {
 }
 
 /** Group soldiers by vertex, then by owner (for count badges). Troops aboard
- *  a ship ride it — they count on the ship, not on a land vertex. */
+ *  a ship ride it — they count on the ship, not on a land vertex. With `only`,
+ *  just those soldiers count. */
 export function countSoldiersByVertexAndOwner(
-  board: Board | null
+  board: Board | null,
+  only: ReadonlySet<string> | null = null
 ): Map<string, Map<string, number>> {
   const map = new Map<string, Map<string, number>>();
   if (!board) return map;
   for (const s of Object.values(board.soldiers)) {
-    if (s.aboardShipId !== null) continue;
+    if (s.aboardShipId !== null || (only && !only.has(s.id))) continue;
     let byOwner = map.get(s.vertexId);
     if (!byOwner) {
       byOwner = new Map();

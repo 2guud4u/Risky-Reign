@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from 'react';
-import type { BattlePairOutcome } from 'common';
+import React, { useEffect, useMemo, useRef } from 'react';
+import type { BattlePairOutcome, PixelCoord } from 'common';
 import { FIGHT_GAP, TROOP_ART, TROOP_R, ROBBER_ART } from '../../constants';
 import { BATTLE_ART, SOLDIER_ART, INJURED_SOLDIER_ART, CANNON_STATIONED_ART, CANNON_UNSTATIONED_ART, type TintArt } from '../../utils/tintedArt';
 import { SOLDIER_ICON_HEIGHT, SOLDIER_ICON_LIFT } from './constants';
@@ -70,8 +70,6 @@ const TROOP_POSES: Record<string, string[]> = {
 
 // ---------------------------------------------------------------- types
 
-type FightOutcome = BattlePairOutcome | 'miss'; // A ranged shot can land short.
-
 export interface FightTroop {
   /** Pose kind: soldier | injured | cannonStationed | cannonUnstationed | robber. */
   kind: string;
@@ -84,9 +82,7 @@ export interface FightTroop {
 export interface Fight {
   attacker: FightTroop;
   defender: FightTroop;
-  outcome: FightOutcome;
-  /** Ranged shot: the cannon fires instead of a melee; misses don't react. */
-  ranged?: boolean;
+  outcome: BattlePairOutcome;
   /** Robber fight win: the sack flies to the victor. */
   sack?: boolean;
   /** The pair's clash-line row in world coords (map layout only). */
@@ -97,6 +93,28 @@ export interface FightStageProps {
   fights: Fight[];
   /** Fired once the choreography has played out. */
   onDone?: () => void;
+}
+
+/** What a cannonball did. A bare target (a wall) reads 'kill' as a breach
+ *  and anything else as a glancing hit. */
+export type ShotOutcome = 'kill' | 'injure' | 'miss';
+
+/** One thing a cannon shot hits: a troop standing at `at` (a TroopSlot's
+ *  x/y, the figure's label center), or with no troop the impact point itself. */
+export interface ShotTarget {
+  troop?: FightTroop;
+  at: PixelCoord;
+  outcome: ShotOutcome;
+}
+
+/** A resolved cannon shot to replay on the map, in arena coords. */
+export interface ShotScene {
+  cannon: FightTroop;
+  /** The cannon's spot (a TroopSlot's x/y). */
+  cannonAt: PixelCoord;
+  targets: ShotTarget[];
+  /** Chain shot: one ball bursts over every target at once. */
+  splash: boolean;
 }
 
 // ------------------------------------------------------------- pose layer
@@ -165,13 +183,15 @@ const PoseLayer: React.FC<{ name: string; color: string; x: number; ground: numb
 // ------------------------------------------------------- imperative engine
 
 /** Runtime view of one troop: the outer group moves (lunge/recoil); the
- *  inner mirror keeps every figure facing the clash line. */
+ *  inner mirror keeps every figure facing its opponent. */
 interface TroopHandle {
   outer: SVGGElement;
   layers: Map<string, SVGGElement>;
   x: number;
+  /** The troop's feet line, in the coords it is drawn in. */
+  ground: number;
   kind: string;
-  /** +1 when the troop stands left of the clash line (faces right). */
+  /** +1 when the troop faces right (its opponent stands to its right). */
   dir: 1 | -1;
   current: string;
 }
@@ -191,6 +211,7 @@ export interface SceneLayout {
 }
 
 type Pt = [number, number, number?];
+type Point = { x: number; y: number };
 
 const NS = 'http://www.w3.org/2000/svg';
 const el = (tag: string, attrs: Record<string, string | number>, parent: Element) => {
@@ -204,11 +225,31 @@ const el = (tag: string, attrs: Record<string, string | number>, parent: Element
  *  Applied inside anim(), so all timings below stay in design ms. */
 const SPEED = 1.5;
 
+/** The firing pose's muzzle, from the cannon's feet spot (facing right). */
+const MUZZLE_DX = 78;
+const MUZZLE_DY = 56;
+/** Ball flight across the demo's short arena (design ms); longer shots fly
+ *  longer, up to BALL_MAX_FLIGHT. */
+const BALL_FLIGHT = 220;
+const BALL_MAX_FLIGHT = 420;
+/** Keyframes sampled along the ball's arc. */
+const BALL_STEPS = 12;
+/** Height where the ball strikes a troop, above its feet. */
+const BODY_HIT_H = 55;
+/** How far short of its target a missed ball lands. */
+const MISS_SHORT = 70;
+/** Separate shots at several targets: one every SHOT_INTERVAL (design ms). */
+const SHOT_INTERVAL = 1000;
+/** One splash burst: the targets react this far apart (design ms). */
+const SPLASH_STAGGER = 60;
+
 /**
- * Play one scene: collect every scheduled animation, then fire `onDone`
- * after the last one. Returns the cancel cleanup.
+ * The choreography toolkit shared by every scene: schedules WAAPI animations
+ * and effect nodes, and plays the troop beats (pose swaps, strikes,
+ * reactions, cannon fire). `finish` builds the pose toggles, fires `onDone`
+ * after the last beat and returns the cancel cleanup.
  */
-export function playFights(svg: SVGElement, fights: Fight[], onDone?: () => void, scene: SceneLayout = { cx: CX }): () => void {
+function createDirector() {
   let maxEnd = 0;
   const anims: Animation[] = [];
   // Every node the engine appends (sparks, poofs, dead marks, cannonballs,
@@ -305,11 +346,12 @@ export function playFights(svg: SVGElement, fights: Fight[], onDone?: () => void
     (s as SVGElement).style.opacity = '0';
     anim(s, [{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.6 }, { opacity: 0 }], at, 240);
   };
-  const poof = (parent: Element, x: number, at: number, size = 1) => {
+  /** A smoke cloud centered on (cx, cy), `size` × the poof art. */
+  const poof = (parent: Element, cx: number, cy: number, at: number, size = 1) => {
     const w = 72 * size;
     const h = 58 * size;
     const g = spawn('g', {}, parent) as SVGGElement;
-    el('image', { href: BATTLE_ART.poof.href, x: x - w / 2, y: GROUND - 40 * size - h / 2, width: w, height: h }, g);
+    el('image', { href: BATTLE_ART.poof.href, x: cx - w / 2, y: cy - h / 2, width: w, height: h }, g);
     g.style.opacity = '0';
     g.style.transformBox = 'fill-box';
     g.style.transformOrigin = 'center';
@@ -326,6 +368,8 @@ export function playFights(svg: SVGElement, fights: Fight[], onDone?: () => void
       { easing: 'ease-out' }
     );
   };
+  /** Center of a `size` poof resting on a ground line: 40 units up, plus half its 58-unit art. */
+  const poofY = (ground: number, size: number) => ground - 69 * size;
   /** After death: the standing sprite, faded, with ×, as the armies view shows dead troops. */
   const deadMark = (parent: Element, t: TroopHandle, at: number) => {
     hide(t.layers.get(t.current)!, at);
@@ -336,22 +380,13 @@ export function playFights(svg: SVGElement, fights: Fight[], onDone?: () => void
     const src = t.layers.get(t.kind === 'robber' ? 'robber' : t.kind)!;
     ghost.appendChild(src.cloneNode(true));
     (ghost.firstElementChild as SVGElement).style.opacity = '1';
-    const x = el('text', { x: t.x, y: GROUND - 40, 'text-anchor': 'middle', class: 'result', fill: C['white'], 'font-size': 30 }, g) as SVGTextElement;
+    const x = el('text', { x: t.x, y: t.ground - 40, 'text-anchor': 'middle', class: 'result', fill: C['white'], 'font-size': 30 }, g) as SVGTextElement;
     x.textContent = '×';
     x.setAttribute('paint-order', 'stroke');
     x.setAttribute('stroke', C['fight.outline']);
     x.setAttribute('stroke-width', '4');
     g.style.opacity = '0';
     show(g, at, 150);
-  };
-  const resultLabel = (parent: Element, at: number, str: string, color: string) => {
-    const t = spawn('text', { x: scene.cx, y: H - 10, 'text-anchor': 'middle', fill: color, 'font-size': 15, 'font-weight': 700 }, parent) as SVGTextElement;
-    t.textContent = str;
-    t.setAttribute('paint-order', 'stroke');
-    t.setAttribute('stroke', C['fight.outline']);
-    t.setAttribute('stroke-width', '4');
-    t.style.opacity = '0';
-    show(t, at, 120);
   };
 
   // ---- the fight beats ----
@@ -363,7 +398,8 @@ export function playFights(svg: SVGElement, fights: Fight[], onDone?: () => void
         : 'stabbed';
       setPose(def, pose, at);
       track(def, [[at, 0], [at + 300, -def.dir * 10]], 'ease-out');
-      poof(parent, def.x - def.dir * 10, at + 400, def.kind.startsWith('cannon') ? 1.4 : 1);
+      const size = def.kind.startsWith('cannon') ? 1.4 : 1;
+      poof(parent, def.x - def.dir * 10, poofY(def.ground, size), at + 400, size);
       if (def.kind === 'robber') hide(def.layers.get(def.current)!, at + 520);
       else deadMark(parent, def, at + 550);
     } else {
@@ -377,6 +413,21 @@ export function playFights(svg: SVGElement, fights: Fight[], onDone?: () => void
       );
       setPose(def, 'injured', at + 400);
     }
+  };
+
+  /** Unharmed: a quick hop back, away from the blast. */
+  const dodge = (t: TroopHandle, at: number) => {
+    anim(
+      t.outer,
+      [
+        { transform: 'translate(0px,0px)' },
+        { transform: `translate(${-t.dir * 8}px,-12px)`, offset: 0.4 },
+        { transform: 'translate(0px,0px)' },
+      ],
+      at,
+      360,
+      { composite: 'add', easing: 'ease-out' }
+    );
   };
 
   /**
@@ -406,13 +457,18 @@ export function playFights(svg: SVGElement, fights: Fight[], onDone?: () => void
       setPose(atk, strike, t0 + 420);
       setPose(atk, atk.kind, t0 + 760);
     }
-    hitSpark(parent, def.x - def.dir * 6, GROUND - 60, impact);
+    hitSpark(parent, def.x - def.dir * 6, def.ground - 60, impact);
     react(parent, def, impact, outcome);
     return impact;
   };
 
-  /** Stationed cannon fires: firing pose 250–750 with recoil; ball lands ~500. */
-  const fire = (parent: Element, can: TroopHandle, def: TroopHandle, t0: number, outcome: 'kill' | 'injure' | 'miss') => {
+  /**
+   * Stationed cannon fires at `aim`: firing pose 200–800 with recoil, the
+   * ball leaving the muzzle at 240 on a ballistic arc (steady across, lifted
+   * by a parabola), longer and higher the farther it flies. Returns the
+   * impact time.
+   */
+  const fire = (parent: Element, can: TroopHandle, aim: Point, t0: number) => {
     setPose(can, 'cannonFire', t0 + 200);
     anim(
       can.outer,
@@ -422,68 +478,106 @@ export function playFights(svg: SVGElement, fights: Fight[], onDone?: () => void
       { composite: 'add' }
     );
     setPose(can, can.kind, t0 + 800);
-    const mx = can.x + can.dir * 78;
-    const my = GROUND - 56;
-    const miss = outcome === 'miss';
-    // A miss lands short: on the cannon's side of the target.
-    const ex = miss ? def.x + def.dir * 70 : def.x;
-    const ey = miss ? GROUND - 4 : GROUND - 55;
+    const mx = can.x + can.dir * MUZZLE_DX;
+    const my = can.ground - MUZZLE_DY;
+    const dist = Math.hypot(aim.x - mx, aim.y - my);
+    const flight = Math.min(BALL_MAX_FLIGHT, BALL_FLIGHT + Math.max(0, dist - 200) * 0.3);
+    const lift = Math.max(26, dist * 0.18);
+    const frames: Keyframe[] = [];
+    for (let i = 0; i <= BALL_STEPS; i++) {
+      const f = i / BALL_STEPS;
+      const x = mx + (aim.x - mx) * f;
+      const y = my + (aim.y - my) * f - 4 * lift * f * (1 - f);
+      frames.push({ transform: `translate(${x}px,${y}px)`, offset: f });
+    }
+    const launch = t0 + 240;
     const ball = spawn('circle', { r: 6, fill: C['fight.ball'], stroke: C['black'] }, parent) as SVGCircleElement;
     ball.style.opacity = '0';
-    anim(
-      ball,
-      [
-        { transform: `translate(${mx}px,${my}px)`, opacity: 0 },
-        { transform: `translate(${mx}px,${my}px)`, opacity: 1, offset: 0.02 },
-        { transform: `translate(${(mx + ex) / 2}px,${Math.min(my, ey) - 26}px)`, opacity: 1, offset: 0.5 },
-        { transform: `translate(${ex}px,${ey}px)`, opacity: 1, offset: 0.97 },
-        { transform: `translate(${ex}px,${ey}px)`, opacity: 0 },
-      ],
-      t0 + 240,
-      220,
-      { easing: 'linear' }
-    );
-    if (miss) poof(parent, ex, t0 + 460, 0.45);
-    else {
-      hitSpark(parent, ex, ey, t0 + 460);
-      react(parent, def, t0 + 460, outcome);
-    }
+    anim(ball, frames, launch, flight, { easing: 'linear' });
+    show(ball, launch);
+    hide(ball, launch + flight);
+    return launch + flight;
   };
 
+  /** Fire at a troop: a hit sparks and lands the outcome; a miss falls short
+   *  on the cannon's side and the target hops clear. */
+  const shoot = (parent: Element, can: TroopHandle, def: TroopHandle, t0: number, outcome: ShotOutcome) => {
+    if (outcome === 'miss') {
+      const dx = can.x - def.x;
+      const dy = can.ground - def.ground;
+      const len = Math.hypot(dx, dy) || 1;
+      const short = Math.min(MISS_SHORT, len / 2);
+      const land = { x: def.x + (dx / len) * short, y: def.ground - 4 + (dy / len) * short };
+      const at = fire(parent, can, land, t0);
+      poof(parent, land.x, poofY(land.y + 4, 0.45), at, 0.45);
+      dodge(def, at);
+      return;
+    }
+    const at = fire(parent, can, { x: def.x, y: def.ground - BODY_HIT_H }, t0);
+    hitSpark(parent, def.x, def.ground - BODY_HIT_H, at);
+    react(parent, def, at, outcome);
+  };
+
+  const finish = (onDone?: () => void) => {
+    flushToggles();
+    const timer = window.setTimeout(() => onDone?.(), Math.max(maxEnd + 250, 400));
+    return () => {
+      window.clearTimeout(timer);
+      for (const a of anims) a.cancel();
+      for (const n of spawned) n.remove();
+    };
+  };
+
+  return { spawn, anim, show, setPose, track, walk, hitSpark, poof, react, dodge, melee, fire, shoot, finish };
+}
+
+/**
+ * Play one scene: collect every scheduled animation, then fire `onDone`
+ * after the last one. Returns the cancel cleanup.
+ */
+export function playFights(svg: SVGElement, fights: Fight[], onDone?: () => void, scene: SceneLayout = { cx: CX }): () => void {
+  const d = createDirector();
+  const resultLabel = (parent: Element, at: number, str: string, color: string) => {
+    const t = d.spawn('text', { x: scene.cx, y: H - 10, 'text-anchor': 'middle', fill: color, 'font-size': 15, 'font-weight': 700 }, parent) as SVGTextElement;
+    t.textContent = str;
+    t.setAttribute('paint-order', 'stroke');
+    t.setAttribute('stroke', C['fight.outline']);
+    t.setAttribute('stroke-width', '4');
+    t.style.opacity = '0';
+    d.show(t, at, 120);
+  };
 
   // ---- build each fight ----
   const multi = fights.length > 1;
   const single = fights.length === 1;
 
   // Troop handles are bound from the refs the React layer reported.
-  const troops = troopsIn(svg, scene.cx);
+  const troops = troopsIn(svg);
 
   fights.forEach((f, i) => {
     const row = multi ? svg.querySelector<SVGGElement>(`[data-row="${i}"]`)! : svg;
     const a = troops.get(`${i}-a`)!;
-    const d = troops.get(`${i}-d`)!;
+    const b = troops.get(`${i}-d`)!;
     // Sequential (map): each pair walks in from its side, fights, then the
     // next pair steps forward. Overlay: the demo's 250ms stagger.
-    const t0 = scene.sequential ? i * 1750 : i * 250;
+    const tF = scene.sequential ? i * 1750 : i * 250;
     const severity = (side: 'a' | 'd') =>
       (side === 'a' ? f.outcome === 'killAttacker' : f.outcome === 'killDefender')
         ? ('kill' as const)
         : ('injure' as const);
 
-    const tF = t0;
-
     if (f.outcome === 'escape') {
       // Attacker thrusts at air; the injured defender scuttles away.
-      const reach = d.x - a.x - (POSES.thrust.ax * K + 6);
-      setPose(a, 'thrust', tF + 120);
-      track(a, [
+      const reach = b.x - a.x - (POSES.thrust.ax * K + 6);
+      d.setPose(a, 'thrust', tF + 120);
+      d.track(a, [
         [tF, 0], [tF + 120, 0], [tF + 420, -a.dir * 10],
         [tF + 560, reach], [tF + 900, reach],
-        ...walk(tF + 900, tF + 1250, reach, 0).slice(1),
+        ...d.walk(tF + 900, tF + 1250, reach, 0).slice(1),
       ]);
-      setPose(a, a.kind, tF + 900);
-      anim(
-        d.outer,
+      d.setPose(a, a.kind, tF + 900);
+      d.anim(
+        b.outer,
         [
           { transform: 'translateX(0)' },
           { transform: 'translateX(10px) translateY(-6px)', offset: 0.25 },
@@ -497,24 +591,22 @@ export function playFights(svg: SVGElement, fights: Fight[], onDone?: () => void
       return;
     }
 
-    // Who wins: 'miss' is the duel no-hit (the cannon still plays the attacker).
-    const atkWins = f.outcome === 'killDefender' || f.outcome === 'injureDefender' || f.outcome === 'miss';
-    const atk = atkWins ? a : d;
-    const def = atkWins ? d : a;
-    const out = f.outcome === 'miss' ? 'miss' : severity(atkWins ? 'd' : 'a');
+    const atkWins = f.outcome === 'killDefender' || f.outcome === 'injureDefender';
+    const atk = atkWins ? a : b;
+    const def = atkWins ? b : a;
+    const out = severity(atkWins ? 'd' : 'a');
 
     let label: string;
     let color = C['fight.kill'];
-    if (f.ranged || atk.kind === 'cannonStationed') {
+    if (atk.kind === 'cannonStationed') {
       // Stationed cannon wins: it fires rather than closing to melee.
-      fire(row, atk, def, tF, out);
-      label = out === 'miss' ? 'Miss' : out === 'kill' ? 'Target killed' : 'Target injured';
-      if (out === 'miss') color = C['fight.miss'];
-      else if (out === 'injure') color = C['fight.wound'];
+      d.shoot(row, atk, def, tF, out);
+      label = out === 'kill' ? 'Target killed' : 'Target injured';
+      if (out === 'injure') color = C['fight.wound'];
     } else {
       // Melee: the robber swings its staff; kills read as thrusts, wounds as slashes.
       const strike = atk.kind === 'robber' ? 'robberStrike' : out === 'kill' ? 'thrust' : 'slash';
-      const hit = melee(row, atk, def, tF, out === 'miss' ? 'kill' : out, strike);
+      const hit = d.melee(row, atk, def, tF, out, strike);
       label = f.sack ? 'Robber defeated'
         : out === 'kill' ? `${atkWins ? 'Defender' : 'Attacker'} killed`
         : `${atkWins ? 'Defender' : 'Attacker'} injured`;
@@ -522,15 +614,15 @@ export function playFights(svg: SVGElement, fights: Fight[], onDone?: () => void
       else if (out === 'injure') color = C['fight.wound'];
       if (f.sack) {
         // The sack appears where the robber fell and flies to the victor.
-        const sack = spawn('image', { href: BATTLE_ART.sack.href, x: -16, y: -40, width: 32, height: 40 }, row) as SVGImageElement;
+        const sack = d.spawn('image', { href: BATTLE_ART.sack.href, x: -16, y: -40, width: 32, height: 40 }, row) as SVGImageElement;
         sack.style.opacity = '0';
-        anim(
+        d.anim(
           sack,
           [
-            { transform: `translate(${d.x - 10}px,${GROUND}px) scale(.4)`, opacity: 0 },
-            { transform: `translate(${d.x - 10}px,${GROUND}px) scale(1)`, opacity: 1, offset: 0.2 },
-            { transform: `translate(${d.x - 10}px,${GROUND}px) scale(1)`, opacity: 1, offset: 0.5 },
-            { transform: `translate(${(d.x + a.x) / 2}px,${GROUND - 90}px) scale(1)`, opacity: 1, offset: 0.75 },
+            { transform: `translate(${b.x - 10}px,${GROUND}px) scale(.4)`, opacity: 0 },
+            { transform: `translate(${b.x - 10}px,${GROUND}px) scale(1)`, opacity: 1, offset: 0.2 },
+            { transform: `translate(${b.x - 10}px,${GROUND}px) scale(1)`, opacity: 1, offset: 0.5 },
+            { transform: `translate(${(b.x + a.x) / 2}px,${GROUND - 90}px) scale(1)`, opacity: 1, offset: 0.75 },
             { transform: `translate(${a.x}px,${GROUND - 30}px) scale(.6)`, opacity: 0 },
           ],
           hit + 450,
@@ -541,40 +633,100 @@ export function playFights(svg: SVGElement, fights: Fight[], onDone?: () => void
     if (scene.labels === false) { /* map mode: badges show rolls, × marks show outcomes */ }
     else if (single) resultLabel(row, tF + 1200, label, color);
     else {
-      const lbl = spawn('text', { x: scene.labelX ?? scene.cx + 175, y: GROUND - 40, 'text-anchor': scene.labelAnchor ?? 'start', fill: color, 'font-size': 26, 'font-weight': 700 }, row) as SVGTextElement;
+      const lbl = d.spawn('text', { x: scene.labelX ?? scene.cx + 175, y: GROUND - 40, 'text-anchor': scene.labelAnchor ?? 'start', fill: color, 'font-size': 26, 'font-weight': 700 }, row) as SVGTextElement;
       lbl.textContent = label;
       lbl.setAttribute('paint-order', 'stroke');
       lbl.setAttribute('stroke', C['fight.outline']);
       lbl.setAttribute('stroke-width', '4');
       lbl.style.opacity = '0';
-      show(lbl, tF + 1200, 120);
+      d.show(lbl, tF + 1200, 120);
     }
   });
 
-  flushToggles();
-  const timer = window.setTimeout(() => onDone?.(), Math.max(maxEnd + 250, 400));
-  return () => {
-    window.clearTimeout(timer);
-    for (const a of anims) a.cancel();
-    for (const n of spawned) n.remove();
-  };
+  return d.finish(onDone);
+}
+
+/**
+ * Play a cannon shot. The scene drew the cannon as troop `cannon` and each
+ * troop target as `target-<i>`; a target without a troop is struck at its
+ * stage `point`. Separate shots go one after another; a splash fires one
+ * ball that bursts over the targets' center, each then meeting its own roll.
+ * Returns the cancel cleanup.
+ */
+function playShot(svg: Element, targets: { outcome: ShotOutcome; point: Point }[], splash: boolean, onDone?: () => void): () => void {
+  const d = createDirector();
+  const troops = troopsIn(svg);
+  const can = troops.get('cannon');
+  if (!can || targets.length === 0) return d.finish(onDone);
+  const handles = targets.map((_, i) => troops.get(`target-${i}`));
+
+  if (splash) {
+    const aim = {
+      x: targets.reduce((sum, t) => sum + t.point.x, 0) / targets.length,
+      y: targets.reduce((sum, t) => sum + t.point.y, 0) / targets.length,
+    };
+    const hit = d.fire(svg, can, aim, 0);
+    d.hitSpark(svg, aim.x, aim.y, hit);
+    d.poof(svg, aim.x, aim.y, hit, 1.5);
+    targets.forEach(({ outcome }, i) => {
+      const t = handles[i];
+      if (!t) return;
+      const at = hit + i * SPLASH_STAGGER;
+      if (outcome === 'miss') d.dodge(t, at);
+      else d.react(svg, t, at, outcome);
+    });
+    return d.finish(onDone);
+  }
+
+  targets.forEach(({ outcome, point }, i) => {
+    const t0 = i * SHOT_INTERVAL;
+    const t = handles[i];
+    if (t) {
+      d.shoot(svg, can, t, t0, outcome);
+      return;
+    }
+    // A bare target (a wall): a breach bursts it, anything else glances off.
+    const hit = d.fire(svg, can, point, t0);
+    d.hitSpark(svg, point.x, point.y, hit);
+    d.poof(svg, point.x, point.y, hit, outcome === 'kill' ? 1.4 : 0.45);
+  });
+  return d.finish(onDone);
 }
 
 /** Collect the troop layer refs the render pass placed under data-* hooks. */
-function troopsIn(svg: Element, cx: number): Map<string, TroopHandle> {
+function troopsIn(svg: Element): Map<string, TroopHandle> {
   const map = new Map<string, TroopHandle>();
   for (const outer of svg.querySelectorAll<SVGGElement>('[data-troop]')) {
-    const key = outer.dataset.troop!;
-    const x = +outer.dataset.x!;
-    const kind = outer.dataset.kind!;
+    const { troop: key, x, ground, dir, kind } = outer.dataset;
     const layers = new Map<string, SVGGElement>();
     for (const l of outer.querySelectorAll<SVGGElement>('[data-pose]')) layers.set(l.dataset.pose!, l);
-    map.set(key, { outer, layers, x, kind, dir: x < cx ? 1 : -1, current: kind });
+    map.set(key!, { outer, layers, x: +x!, ground: +ground!, kind: kind!, dir: dir === '1' ? 1 : -1, current: kind! });
   }
   return map;
 }
 
 // ---------------------------------------------------------------- component
+
+/**
+ * One troop's pose stack at its feet spot (x, ground), mirrored to face
+ * right when `dir` is +1, tagged with the data-* hooks the engine binds.
+ */
+const TroopPoses: React.FC<{ id: string; troop: FightTroop; x: number; ground: number; dir: 1 | -1; k: number }> = ({
+  id,
+  troop,
+  x,
+  ground,
+  dir,
+  k,
+}) => (
+  <g data-troop={id} data-x={x} data-ground={ground} data-dir={dir} data-kind={troop.kind}>
+    <g transform={dir > 0 ? `translate(${2 * x},0) scale(-1,1)` : undefined}>
+      {[troop.kind, ...(TROOP_POSES[troop.kind] ?? [])].map((name, j) => (
+        <PoseLayer key={name} name={name} color={troop.color} x={x} ground={ground} k={k} show={j === 0} />
+      ))}
+    </g>
+  </g>
+);
 
 /**
  * One fight row: the clash-line marker plus the pair's pose stacks. Used by
@@ -594,17 +746,17 @@ const FightRow: React.FC<{
   <>
     {showLine && <line x1={cx} y1={46} x2={cx} y2={ground} stroke={C['fight.line']} strokeWidth={2} strokeDasharray="6 5" opacity={0.6} />}
     {(['a', 'd'] as const).map((side) => {
-      const t = side === 'a' ? f.attacker : f.defender;
       const x = side === 'a' ? x0 : x1;
-      const facingRight = x < cx;
       return (
-        <g key={side} data-troop={`${i}-${side}`} data-x={x} data-kind={t.kind}>
-          <g transform={facingRight ? `translate(${2 * x},0) scale(-1,1)` : undefined}>
-            {[t.kind, ...(TROOP_POSES[t.kind] ?? [])].map((name, j) => (
-              <PoseLayer key={name} name={name} color={t.color} x={x} ground={ground} k={k} show={j === 0} />
-            ))}
-          </g>
-        </g>
+        <TroopPoses
+          key={side}
+          id={`${i}-${side}`}
+          troop={side === 'a' ? f.attacker : f.defender}
+          x={x}
+          ground={ground}
+          dir={x < cx ? 1 : -1}
+          k={k}
+        />
       );
     })}
   </>
@@ -660,6 +812,13 @@ export const FightStage: React.FC<FightStageProps> = ({ fights, onDone }) => {
   );
 };
 
+/** Figure heights: map troops stand TROOP_R·SOLDIER_ICON_HEIGHT tall; the
+ *  stage's standing soldier is 110 row units (66 game units × K). Scaling
+ *  by this makes replay troops the same size as the armies' troops. */
+const MAP_K = (TROOP_R * SOLDIER_ICON_HEIGHT) / 110;
+/** A TroopSlot's y is its label center; its feet stand this far below (see BattleTroop). */
+const FEET_BELOW_LABEL = TROOP_R * (SOLDIER_ICON_HEIGHT - SOLDIER_ICON_LIFT);
+
 /**
  * In-map replay: the same choreography, drawn as world-coords <g> rows inside
  * MiniView. Each row is anchored on the clash line at (`x`, `f.rowY`) — the
@@ -679,14 +838,9 @@ export const MapFightLayer: React.FC<{
   onDone?: () => void;
 }> = ({ fights, x, onDone }) => {
   const gRef = useRef<SVGGElement>(null);
-  // Figure heights: map troops stand TROOP_R·SOLDIER_ICON_HEIGHT tall; the
-  // stage's standing soldier is 110 row units (66 game units × K). Scaling
-  // by 110 makes replay soldiers the same size as the armies' troops.
-  const k = (TROOP_R * SOLDIER_ICON_HEIGHT) / 110;
   // Fight spots match the resolved lineup's FIGHT_GAP so the armies' troops
   // already stand where the animation starts — no shuffle on hand-off.
-  const gap = Math.round(FIGHT_GAP / k);
-  const feetBelowLabel = TROOP_R * (SOLDIER_ICON_HEIGHT - SOLDIER_ICON_LIFT);
+  const gap = Math.round(FIGHT_GAP / MAP_K);
 
   useEffect(() => {
     const g = gRef.current;
@@ -697,13 +851,69 @@ export const MapFightLayer: React.FC<{
   return (
     <g ref={gRef}>
       {fights.map((f, i) => {
-        const feetY = (f.rowY ?? 0) + feetBelowLabel; // label center → feet (see BattleTroop)
+        const feetY = (f.rowY ?? 0) + FEET_BELOW_LABEL;
         return (
-          <g key={i} data-row={i} transform={`translate(${x - CX * k},${feetY - GROUND * k}) scale(${k})`}>
+          <g key={i} data-row={i} transform={`translate(${x - CX * MAP_K},${feetY - GROUND * MAP_K}) scale(${MAP_K})`}>
             <FightRow f={f} i={i} x0={CX - gap} x1={CX + gap} cx={CX} showLine={false} k={K} ground={GROUND} />
           </g>
         );
       })}
+    </g>
+  );
+};
+
+/**
+ * In-map cannon shot replay, in arena coords: the cannon fires from its spot,
+ * each troop target stands on its own spot facing it, and a bare target (a
+ * wall) is struck where it stands. Troops are drawn at the armies' size, so
+ * the caller hides the same troops in its lineup for the duration.
+ */
+export const MapShotLayer: React.FC<{ shot: ShotScene; onDone?: () => void }> = ({ shot, onDone }) => {
+  const gRef = useRef<SVGGElement>(null);
+  const { cannon, cannonAt, targets } = shot;
+  // Stage coords: arena / MAP_K; troops stand on their slot's feet line and
+  // take the ball in the body, a bare target where it stands.
+  const aimX = targets.reduce((sum, t) => sum + t.at.x, 0) / Math.max(1, targets.length);
+  const stage = useMemo(
+    () =>
+      shot.targets.map((t) => {
+        const x = t.at.x / MAP_K;
+        if (!t.troop) return { x, ground: t.at.y / MAP_K, point: { x, y: t.at.y / MAP_K } };
+        const ground = (t.at.y + FEET_BELOW_LABEL) / MAP_K;
+        return { x, ground, point: { x, y: ground - BODY_HIT_H } };
+      }),
+    [shot]
+  );
+
+  useEffect(() => {
+    const g = gRef.current;
+    if (!g) return;
+    return playShot(g, shot.targets.map((t, i) => ({ outcome: t.outcome, point: stage[i].point })), shot.splash, onDone);
+  }, [shot, stage, onDone]);
+
+  return (
+    <g ref={gRef} transform={`scale(${MAP_K})`} pointerEvents="none">
+      <TroopPoses
+        id="cannon"
+        troop={cannon}
+        x={cannonAt.x / MAP_K}
+        ground={(cannonAt.y + FEET_BELOW_LABEL) / MAP_K}
+        dir={aimX > cannonAt.x ? 1 : -1}
+        k={K}
+      />
+      {targets.map((t, i) =>
+        t.troop ? (
+          <TroopPoses
+            key={i}
+            id={`target-${i}`}
+            troop={t.troop}
+            x={stage[i].x}
+            ground={stage[i].ground}
+            dir={cannonAt.x > t.at.x ? 1 : -1}
+            k={K}
+          />
+        ) : null
+      )}
     </g>
   );
 };

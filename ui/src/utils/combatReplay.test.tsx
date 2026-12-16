@@ -5,7 +5,7 @@ import {
   applyFireRangedShot, applyRollCannonShot, applyRoundCasualties, resolveBattleRoundIfComplete,
   type BattleState, type Board, type GameRoom, type Player, type SoldierObj,
 } from 'common';
-import { computeShotFights, useCombatReducedMotion, useCombatReplay } from './combatReplay';
+import { computeShotTargets, useCombatReducedMotion, useCombatReplay } from './combatReplay';
 import Button from '../components/ui/Button';
 import { computeRoundReplay, layoutSide, presentBattleRound } from './battleModal';
 
@@ -154,16 +154,16 @@ describe('combat replay', () => {
 
     const shot = JSON.parse(JSON.stringify(room.cannonShot)) as GameRoom['cannonShot'];
     if (!shot || shot.kind === 'wall') throw new Error('Expected a resolved ranged shot');
-    const fights = computeShotFights(shot, () => '#bb1122');
-    expect(fights?.map(({ defender, outcome }) => [defender.kind, outcome])).toEqual([
-      ['soldier', 'injureDefender'],
-      ['injured', 'killDefender'],
+    const targets = computeShotTargets(shot, () => '#bb1122');
+    expect(targets?.map(({ troop, outcome }) => [troop.kind, outcome])).toEqual([
+      ['soldier', 'injure'],
+      ['injured', 'kill'],
       ['injured', 'miss'],
-      ['cannonUnstationed', 'killDefender'],
+      ['cannonUnstationed', 'kill'],
     ]);
 
     // Legacy resolved records cannot reconstruct a killed victim's opening pose.
     delete shot.victims[1].atFire;
-    expect(computeShotFights(shot, () => '#bb1122')).toBeNull();
+    expect(computeShotTargets(shot, () => '#bb1122')).toBeNull();
   });
 });

@@ -186,6 +186,8 @@ export interface ClientToServerEvents {
   updatePlayerName: (data: { roomId: string; name: string }) => void;
   startGame: (data: { roomId: string }) => void;
   resetGame: (data: { roomId: string }) => void;
+  /** Mark or withdraw this player's interest in a rematch (finished games only). */
+  setRematchReady: (data: { roomId: string; ready: boolean }) => void;
   refreshMap: (data: { roomId: string }) => void;
   /** Host only: room password (privacy). Set ⇒ private (code + password to
       join/spectate, invisible to Quick Play); empty ⇒ open room again. */

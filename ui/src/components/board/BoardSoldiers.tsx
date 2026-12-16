@@ -12,9 +12,9 @@ interface BoardSoldiersProps {
   onSelect: (obj: { type: 'vertex'; id: string }) => void;
   /** The selected vertex: its soldiers are tapped to pick them instead. */
   selectedVertexId: string | null;
-  /** Soldiers drawn elsewhere (the battle layer) — skipped; the rest of
-   *  their vertex's garrison still renders. */
-  hiddenSoldierIds?: ReadonlySet<string> | null;
+  /** While a fight holds the board, the only soldiers drawn (the fight's
+   *  layer draws its own); null draws every soldier. */
+  shownSoldierIds?: ReadonlySet<string> | null;
   /** Soldiers on the selected vertex the player may pick (tappable). */
   pickableSoldierIds: ReadonlySet<string>;
   /** Soldier ids with an unspent action — bolt drawn on every one, selected
@@ -45,7 +45,7 @@ export const BoardSoldiers = React.memo(function BoardSoldiers({
   playerColors,
   onSelect,
   selectedVertexId,
-  hiddenSoldierIds,
+  shownSoldierIds,
   pickableSoldierIds,
   boltedSoldierIds,
   draggableSoldierIds,
@@ -53,12 +53,11 @@ export const BoardSoldiers = React.memo(function BoardSoldiers({
   onSoldierClick,
   onSoldierDragStart,
 }: BoardSoldiersProps) {
-  // Drop the hidden soldiers from the board the formations are laid out from.
-  const hidden = hiddenSoldierIds?.size ? hiddenSoldierIds : null;
-  const shown = hidden
+  // Lay the formations out from the soldiers still on show.
+  const shown = shownSoldierIds
     ? {
         ...board,
-        soldiers: Object.fromEntries(Object.entries(board.soldiers ?? {}).filter(([, s]) => !hidden.has(s.id))),
+        soldiers: Object.fromEntries(Object.entries(board.soldiers ?? {}).filter(([, s]) => shownSoldierIds.has(s.id))),
       }
     : board;
   const vertexIds = new Set(

@@ -7,6 +7,11 @@
 export interface BoardFocusTarget {
   point: { x: number; y: number };
   viewSize: number;
-  /** Soldiers drawn by the focus layer itself: the board must not draw them twice. */
-  hiddenSoldierIds?: ReadonlySet<string>;
+  /** Set while the focus is a fight: the only board soldiers still drawn.
+   *  Everyone else steps off the board until it ends, and the fight's own
+   *  troops are drawn by the focus layer. Unset: every soldier stays drawn. */
+  shownSoldierIds?: ReadonlySet<string>;
 }
+
+/** A fight whose layer draws every soldier involved: the board shows none. */
+export const NO_SOLDIERS: ReadonlySet<string> = new Set();

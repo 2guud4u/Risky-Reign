@@ -29,8 +29,6 @@ export interface DiceEngineCallbacks {
 
 /** Per-roll presentation choices (see DiceRollSpec). */
 export interface RollOptions {
-  /** Screen point (px) the dice should come to rest at, read when thrown. */
-  target?: () => { x: number; y: number } | null;
   /** How long the settled dice stay before leaving; default: the engine's. */
   lingerMs?: number;
 }
@@ -109,7 +107,6 @@ interface Group {
   settledAt: number;
   leaveAt: number;
   lingerMs: number;
-  target: RollOptions['target'];
   hit: HTMLButtonElement | null;
   pointerId: number | null;
 }
@@ -133,8 +130,6 @@ export class DiceEngine {
   private acc = 0;
   private ray = new THREE.Raycaster();
   private holdPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -HOLD_Y);
-  /** Where a resting die's center sits. */
-  private restPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -HALF);
   /** Throws waiting for their frame: each one simulates a whole flight, so
    *  at most one runs per frame. */
   private pending: (() => void)[] = [];
@@ -306,7 +301,7 @@ export class DiceEngine {
       pressAt: 0, pressX: 0, pressY: 0, moved: false,
       shakeStart: 0, shakeBase: new THREE.Vector3(),
       frameCount: 0, playStart: 0, settledAt: 0, leaveAt: 0, lingerMs: opts.lingerMs ?? this.lingerMs,
-      target: opts.target, hit: null, pointerId: null,
+      hit: null, pointerId: null,
     };
     this.buildWalls(g);
     this.groups.set(id, g);
@@ -549,34 +544,10 @@ export class DiceEngine {
       });
       d.landed = NORMALS[best];
     }
-    // An aimed roll comes to rest on its target: the recorded flight is bent
-    // toward it, a little more each step, so the tumble stays physical.
-    const aim = g.target?.();
-    const to = aim ? this.restPoint(aim.x, aim.y) : null;
-    if (to && steps > 1) {
-      g.dice.forEach((d, i) => {
-        const end = (steps - 1) * 7;
-        const dx = to.x + (i - (g.dice.length - 1) / 2) * 1.2 - d.frames[end];
-        const dz = to.z - d.frames[end + 2];
-        for (let k = 0; k < steps; k++) {
-          const t = k / (steps - 1);
-          const w = t * t * (3 - 2 * t);
-          d.frames[k * 7] += dx * w;
-          d.frames[k * 7 + 2] += dz * w;
-        }
-      });
-    }
     g.phase = 'playing';
     g.playStart = performance.now();
     if (g.values) this.planSwaps(g, 0);
     this.kick();
-  }
-
-  /** The point on the table whose resting die shows at screen (x, y). */
-  private restPoint(x: number, y: number): THREE.Vector3 | null {
-    const ndc = new THREE.Vector2((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1);
-    this.ray.setFromCamera(ndc, this.camera);
-    return this.ray.ray.intersectPlane(this.restPlane, new THREE.Vector3());
   }
 
   /** The dice landed on their server values: report it, then leave after the linger. */

@@ -27,14 +27,13 @@ import {
 import { useCombatReducedMotion, useCombatReplay } from '../../utils/combatReplay';
 import type { TroopSlot } from '../../types/battleModal';
 import { BattleArmies } from '../../components/battle/BattleArmies';
-import { troopDieSpot } from '../../components/battle/TroopDie';
 import { BattleStatus } from '../../components/battle/BattleStatus';
 import { Fight, MapFightLayer } from '../../components/battle/FightStage';
 import { TROOP_R } from '../../constants/battle';
 import { BOARD_SOLDIER_SCALE } from '../../constants/board';
 import { SOLDIER_ART_HEIGHT } from '../../constants/troops';
 import { SOLDIER_ICON_HEIGHT } from '../../components/battle/constants';
-import type { BoardFocusTarget } from '../focus/boardFocus';
+import { NO_SOLDIERS, type BoardFocusTarget } from '../focus/boardFocus';
 import { useFocusBarRef } from '../focus/FocusBar';
 
 /**
@@ -66,28 +65,17 @@ export function useBattleViewSize(): number | null {
 
 /**
  * Where the board camera locks while a battle runs: the battle vertex,
- * spanning the formations, with every committed troop drawn by the battle
- * layer instead of the board. Null when no battle is shown.
+ * spanning the formations. Only the fight is on the board: the battle layer
+ * draws the fighters and every other soldier steps off until it ends. Null
+ * when no battle is shown.
  */
 export function useBattleFocus(): BoardFocusTarget | null {
   const scene = useContext(BattleSceneContext);
   const viewSize = useBattleViewSize();
-  const battle = scene?.hasVertex ? scene.battle : null;
-  const board = scene?.hasVertex ? scene.board : null;
   const center = scene?.hasVertex ? scene.center : null;
-  // Everyone standing on the battle vertex leaves the board until the fight
-  // is done: the fighters are drawn by the battle layer, bystanders not at all.
-  const hiddenSoldierIds = useMemo(() => {
-    if (!battle || !board) return null;
-    const ids = new Set(Object.values(battle.states).flatMap((side) => side.soldiers.map((s) => s.soldier.id)));
-    for (const s of Object.values(board.soldiers)) {
-      if (s.vertexId === battle.vertexId && s.aboardShipId === null) ids.add(s.id);
-    }
-    return ids;
-  }, [battle, board]);
   return useMemo(
-    () => (center && viewSize !== null && hiddenSoldierIds ? { point: center, viewSize, hiddenSoldierIds } : null),
-    [center, viewSize, hiddenSoldierIds]
+    () => (center && viewSize !== null ? { point: center, viewSize, shownSoldierIds: NO_SOLDIERS } : null),
+    [center, viewSize]
   );
 }
 
@@ -290,8 +278,6 @@ export const BattleSceneProvider: React.FC<{ children: React.ReactNode }> = ({ c
             rollBattleDie(s.soldier.id);
           }}
           label="Throw your troop's die"
-          // The die lands beside its troop and stays there as a flat die.
-          target={troopDieSpot(s.soldier.id)}
           lingerMs={0}
         />
       ));
