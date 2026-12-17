@@ -51,7 +51,7 @@ export const WallPrice: Price = { Wood: 0, Brick: 2, Sheep: 0, Wheat: 0, Ore: 0 
 /** Ship build cost. */
 export const ShipPrice: Price = { Wood: 1, Brick: 0, Sheep: 1, Wheat: 0, Ore: 0 };
 /** Ship-to-settlement conversion cost. */
-export const ShipSettlePrice: Price = { Wood: 0, Brick: 0, Sheep: 0, Wheat: 1, Ore: 1 };
+export const ShipSettlePrice: Price = { Wood: 0, Brick: 1, Sheep: 0, Wheat: 1, Ore: 0 };
 /** Cannon splash attack cost (per shot). */
 export const SplashPrice: Price = { Wood: 0, Brick: 0, Sheep: 0, Wheat: 0, Ore: 1 };
 /** Explosive wall shot cost (per shot) — the guaranteed breach. */

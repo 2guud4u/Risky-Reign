@@ -445,6 +445,7 @@ export function applyDevPreset(room: GameRoom): void {
     soldiersCreatedThisTurn: [],
     soldiersHealedThisTurn: [],
     shipSteps: {},
+    shipsMoved: [],
     undoLog: [],
   };
   room.roll = { die1: null, die2: null };

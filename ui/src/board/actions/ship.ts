@@ -3,14 +3,11 @@ import {
   ShipObj,
   ShipSettlePrice,
   SoldierObj,
-  adjacentVertexIds,
-  isCoastVertex,
   planShipSail,
   troopsAboard,
 } from 'common';
 import { BubbleAction } from '../../components/board/ActionBubbles';
 import { PriceText } from '../../utils/price';
-import { directionAngleOf, directionOf } from '../../utils/direction';
 import { BoardActionsInput } from './types';
 import { BoardRules } from './rules';
 import { choiceGroup, firstAllowed } from './helpers';
@@ -66,9 +63,9 @@ const disembarkAction = (
 
 /**
  * Bubbles for a selected ship: sail it (pick-mode over reachable water
- * vertices), convert it to a settlement in Build phase, land troops on the
- * ship's vertex, plus the aboard soldiers' own group actions (station/fire)
- * produced by `soldierActions` on the ship's vertex.
+ * vertices), settle it as a coastal settlement in the Action phase, land
+ * troops on the ship's vertex, plus the aboard soldiers' own group actions
+ * (station/fire) produced by `soldierActions` on the ship's vertex.
  */
 export const shipActions = (
   input: BoardActionsInput,
@@ -98,34 +95,19 @@ export const shipActions = (
     });
   }
 
-  // Convert to settlement: one chip per legal coast vertex (the ship's own
-  // or an adjacent one), gated by the shared check.
-  if (room.shipsEnabled && phase === 'Build' && mine) {
-    const from = board.vertices[ship.vertexId];
-    const choices = [ship.vertexId, ...adjacentVertexIds(board, ship.vertexId)].flatMap((vid): BubbleAction[] => {
-      if (!isCoastVertex(board, vid)) return [];
-      const to = board.vertices[vid];
-      const direction = from.id === vid ? undefined : directionOf(from, to);
-      const check = rules.convertShipCheck(ship.id, vid);
-      return [{
-        key: `settle-${vid}`,
-        icon: 'settlement',
-        label: direction ? `Coast to the ${direction}` : 'Ship’s current spot',
-        costText: React.createElement(PriceText, { price: ShipSettlePrice }),
-        check,
-        run: () => emit.convertShipToSettlement(ship.id, vid),
-        closeOnRun: true,
-        direction,
-        angle: direction ? directionAngleOf(from, to) : undefined,
-      }];
-    });
-    actions.push(choiceGroup({
+  // Convert to settlement: one Action-phase leaf — the ship settles on its
+  // own coast vertex, gated by the shared check.
+  if (room.shipsEnabled && phase === 'Action' && mine) {
+    actions.push({
       key: 'convert',
       icon: 'settlement',
       label: 'Settle Ship',
-      costText: 'Choose a coast vertex',
+      costText: React.createElement(PriceText, { price: ShipSettlePrice }),
+      check: rules.convertShipCheck(ship.id, ship.vertexId),
+      run: () => emit.convertShipToSettlement(ship.id, ship.vertexId),
+      closeOnRun: true,
       family: 'ship',
-    }, choices, { allowed: false, reason: 'No coast vertex to settle on' }));
+    });
   }
 
   // Disembark: each troop aboard lands on the ship's vertex (own turn,

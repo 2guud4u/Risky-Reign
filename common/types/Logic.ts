@@ -45,6 +45,8 @@ export interface TurnState {
   robberFoughtThisPhase: string[];
   /** Remaining ship movement steps per ship id this Action phase (reset to ceil(roll/2)). */
   shipSteps: Record<string, number>;
+  /** Ship IDs that sailed this Action phase; their crew cannot disembark the same turn. */
+  shipsMoved: string[];
   /** Undoable actions taken by the acting player this phase (cleared on every advance). */
   undoLog: UndoEntry[];
 }
@@ -170,6 +172,10 @@ export type UndoEntry =
       stationedTroopIds?: string[];
       /** Where the ship stood (it may settle an adjacent vertex) — restored on undo. */
       shipVertexId?: string;
+      /** What the conversion cost — refunded exactly on undo. */
+      paidPrice: Price;
+      /** The phase the conversion ran in — undo is only allowed in that phase. */
+      phase: 'Build' | 'Action';
     };
 /** A pending resource trade between two players (or an open offer to anyone). */
 export interface TradeOffer {

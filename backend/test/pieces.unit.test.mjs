@@ -24,7 +24,9 @@ const { DEVCARD_ACTIONS } = await import("../dist/actions/devCards.js");
 const { advanceTurn } = await import("../dist/turn.js");
 const { applyDevPreset } = await import("../dist/devPreset.js");
 const { publishRoomUpdate } = await import("../dist/roomUpdates.js");
-const { migrate } = await import("../dist/persistence/gameSnapshot.js");
+const { migrate, serialize, deserialize, toSnapshot, SNAPSHOT_VERSION } = await import(
+  "../dist/persistence/gameSnapshot.js"
+);
 
 const ACTIONS = {
   ...SOLDIER_ACTIONS,
@@ -767,55 +769,439 @@ test("a settlement cannot be built under a ship", () => {
   assert.equal(r.reason, "A ship occupies that vertex");
 });
 
-test("a ship settles on its own coast vertex", () => {
+// ── ship conversion ──────────────────────────────────────────────────────
+/** Set A's hand to exactly the given resources. */
+function give(room, name, resources) {
+  P(room, name).resources = resources;
+}
+
+const settlementsOf = (room, name) =>
+  common.playerSettlementVertexIds(room.board, name);
+
+/**
+ * A legal move-and-settle fixture: A's crewed hull anchored on open sea
+ * `sea` (landHexCount 0), a clear coast vertex `coast` adjacent to it, and
+ * the hand holding only 1 Brick + 1 Wheat. The hull sails onto the coast and
+ * settles there. Returns the hull, both crew (one already acted) and the hand.
+ */
+function sailAndSettleRoom(steps = 1) {
   const room = freshRoom();
-  phase(room, "Build");
-  const [c] = coastPair(room);
-  const sh = ship(room, "A", c);
+  const [coast] = coastPair(room);
+  const sea = neighbors(room, coast).find((n) => common.isSeaVertex(room.board, n));
+  assert.ok(sea, "coast needs an open-sea neighbor");
+  const sh = ship(room, "A", sea);
+  const acted = soldier(room, "A", sea, { aboardShipId: sh.id });
+  const fresh = soldier(room, "A", sea, { aboardShipId: sh.id, injured: true });
+  room.turnState.soldiersActedThisTurn.push(acted.id);
+  give(room, "A", { Wood: 0, Brick: 1, Sheep: 0, Wheat: 1, Ore: 0 });
+  room.turnState.shipSteps[sh.id] = steps;
+  return { room, coast, sea, sh, acted, fresh };
+}
+
+/** The conversion's own undo entry (ignoring any entries beneath it). */
+const conversionEntry = (room) =>
+  room.turnState.undoLog.findLast((e) => e.kind === "convertShipToSettlement");
+
+test("ship conversion: sails with all wind spent, then settles for exactly 1 brick + 1 wheat", () => {
+  // Settle from open sea is refused (a ship settles on a coast vertex).
+  const { room, coast, sea, sh } = sailAndSettleRoom();
   assert.equal(
-    run(room, "convertShipToSettlement", "A", { shipId: sh.id, vertexId: c })
+    run(room, "convertShipToSettlement", "A", { shipId: sh.id, vertexId: sea })
+      .error,
+    "Ships settle on coast vertices",
+  );
+  assert.equal(
+    run(room, "convertShipToSettlement", "A", { shipId: sh.id, vertexId: coast })
+      .error,
+    "A ship can only settle on its own vertex",
+  );
+
+  // Fresh fixture: sail the hull from open sea onto the clear coast (all
+  // wind spent), then settle there.
+  const { room: r, coast: c, sea: s, sh: hull, acted: a, fresh: f } = sailAndSettleRoom();
+  assert.equal(run(r, "moveShip", "A", { shipId: hull.id, vertexId: c }).error, undefined);
+  assert.equal(r.turnState.shipSteps[hull.id], 0);
+  assert.equal(hull.vertexId, c);
+  const before = { ...P(r, "A").resources };
+  const settlementCountBefore = Object.keys(r.board.settlements).length;
+  const soldierCountBefore = Object.keys(r.board.soldiers).length;
+  assert.equal(
+    run(r, "convertShipToSettlement", "A", { shipId: hull.id, vertexId: c })
       .error,
     undefined,
   );
-  assert.ok(room.board.vertices[c].settlementId);
-  assert.equal(room.board.ships[sh.id], undefined);
+  const settlementId = r.board.vertices[c].settlementId;
+  assert.ok(settlementId);
+  const settlement = r.board.settlements[settlementId];
+  assert.equal(settlement.ownerId, "A");
+  assert.equal(settlement.level, "settlement");
+  assert.equal(settlement.vertexId, c);
+  assert.equal(r.board.ships[hull.id], undefined);
+  // Both cards spent, nothing else touched.
+  assert.deepEqual(P(r, "A").resources, {
+    Wood: 0, Brick: 0, Sheep: 0, Wheat: 0, Ore: 0,
+  });
+  assert.deepEqual(before, { Wood: 0, Brick: 1, Sheep: 0, Wheat: 1, Ore: 0 });
+  // No new soldier; both troops landed keeping ID/owner/type/injury.
+  assert.equal(Object.keys(r.board.soldiers).length, soldierCountBefore);
+  assert.equal(Object.keys(r.board.settlements).length, settlementCountBefore + 1);
+  assert.equal(a.aboardShipId, null);
+  assert.equal(a.vertexId, c);
+  assert.equal(a.owner, "A");
+  assert.equal(a.type, "infantry");
+  assert.equal(a.injured, false);
+  assert.equal(f.aboardShipId, null);
+  assert.equal(f.vertexId, c);
+  assert.equal(f.injured, true);
+  // Already-acted stays acted; unused stays unused. No road touches the site.
+  assert.ok(r.turnState.soldiersActedThisTurn.includes(a.id));
+  assert.ok(!r.turnState.soldiersActedThisTurn.includes(f.id));
+  assert.equal(
+    Object.values(r.board.edges).some(
+      (e) => e.roadId && (e.vertexAId === c || e.vertexBId === c),
+    ),
+    false,
+  );
+  // The undo entry records the phase and the exact price.
+  const entry = conversionEntry(r);
+  assert.equal(entry.phase, "Action");
+  assert.deepEqual(entry.paidPrice, { Wood: 0, Brick: 1, Sheep: 0, Wheat: 1, Ore: 0 });
+  void s;
 });
 
-test("undoing Ship conversion restores the crew and paid resources", () => {
+test("ship conversion: undoing restores hull, crew, hand and post-sail wind", () => {
+  const { room, coast, sea, sh, acted, fresh } = sailAndSettleRoom();
+  // Spend the whole wind sailing from open sea onto the coast, then settle.
+  assert.equal(run(room, "moveShip", "A", { shipId: sh.id, vertexId: coast }).error, undefined);
+  assert.equal(room.turnState.shipSteps[sh.id], 0);
+  assert.equal(sh.vertexId, coast);
+  assert.equal(acted.vertexId, coast);
+  assert.equal(fresh.vertexId, coast);
+
+  const before = { ...P(room, "A").resources };
+  assert.equal(
+    run(room, "convertShipToSettlement", "A", { shipId: sh.id, vertexId: coast })
+      .error,
+    undefined,
+  );
+  const settlementId = room.board.vertices[coast].settlementId;
+  assert.ok(settlementId);
+
+  // Undo only the conversion: the hull returns at the landing vertex with
+  // the crew aboard, the exact hand back, and the settlement gone.
+  assert.equal(run(room, "undoBuild", "A").error, undefined);
+  assert.equal(room.board.settlements[settlementId], undefined);
+  assert.equal(room.board.vertices[coast].settlementId, null);
+  const hull = room.board.ships[sh.id];
+  assert.ok(hull);
+  assert.equal(hull.vertexId, coast);
+  assert.equal(hull.ownerId, "A");
+  assert.equal(acted.vertexId, coast);
+  assert.equal(acted.aboardShipId, sh.id);
+  assert.equal(fresh.vertexId, coast);
+  assert.equal(fresh.aboardShipId, sh.id);
+  assert.deepEqual(P(room, "A").resources, before);
+  // The wind the ship had after sailing (zero) is not refunded by the undo.
+  assert.equal(room.turnState.shipSteps[sh.id], 0);
+  void sea;
+});
+
+test("ship conversion: the next player's undo finds nothing", () => {
+  // A direct berth conversion (no sailing needed) so the log holds exactly
+  // the conversion entry when the turn advances.
+  const room = freshRoom();
+  const [coast] = coastPair(room);
+  const sh = ship(room, "A", coast);
+  soldier(room, "A", coast, { aboardShipId: sh.id });
+  assert.equal(
+    run(room, "convertShipToSettlement", "A", { shipId: sh.id, vertexId: coast })
+      .error,
+    undefined,
+  );
+  assert.ok(room.turnState.undoLog.length > 0);
+  advanceTurn(room);
+  assert.equal(room.turnState.player, "B");
+  assert.equal(room.turnState.undoLog.length, 0);
+  assert.equal(run(room, "undoBuild", "B").error, "Nothing to undo");
+});
+
+test("ship conversion: an empty ship fails even with friendly troops on foot or aboard another hull", () => {
+  const room = freshRoom();
+  const [coast] = coastPair(room);
+  const sh = ship(room, "A", coast);
+  soldier(room, "A", coast); // friendly on foot at the same vertex
+  const other = ship(room, "A", coast);
+  soldier(room, "A", coast, { aboardShipId: other.id }); // another hull's crew
+  assert.equal(
+    run(room, "convertShipToSettlement", "A", { shipId: sh.id, vertexId: coast })
+      .error,
+    "At least one troop must be aboard to settle the ship",
+  );
+});
+
+test("ship conversion: a Cannon-only crew fails while stationed and succeeds after unstation", () => {
+  const room = freshRoom();
+  const [coast] = coastPair(room);
+  const sh = ship(room, "A", coast);
+  const gun = soldier(room, "A", coast, {
+    type: "cannon",
+    stationed: true,
+    aboardShipId: sh.id,
+  });
+  // A rival hull and its embarked troop share the vertex: unmodified.
+  const rival = ship(room, "B", coast);
+  const rivalCrew = soldier(room, "B", coast, { aboardShipId: rival.id });
+
+  assert.equal(
+    run(room, "convertShipToSettlement", "A", { shipId: sh.id, vertexId: coast })
+      .error,
+    "Unstation the cannon aboard before settling the ship",
+  );
+  assert.equal(run(room, "unstationCannon", "A", { soldierId: gun.id }).error, undefined);
+  assert.equal(
+    run(room, "convertShipToSettlement", "A", { shipId: sh.id, vertexId: coast })
+      .error,
+    undefined,
+  );
+  assert.equal(rival.vertexId, coast);
+  assert.equal(rival.ownerId, "B");
+  assert.equal(rivalCrew.aboardShipId, rival.id);
+  assert.equal(rivalCrew.vertexId, coast);
+});
+
+test("ship conversion: a rival troop on foot blocks even when the hull could otherwise settle", () => {
+  const room = freshRoom();
+  const [coast] = coastPair(room);
+  const sh = ship(room, "A", coast);
+  soldier(room, "A", coast, { aboardShipId: sh.id });
+  soldier(room, "B", coast); // enemy on land at the landing site
+  assert.equal(
+    run(room, "convertShipToSettlement", "A", { shipId: sh.id, vertexId: coast })
+      .error,
+    "Enemy troops occupy this coast vertex",
+  );
+  // The hull and its crew are untouched.
+  assert.equal(room.board.ships[sh.id]?.vertexId, coast);
+  assert.equal(Object.values(room.board.soldiers).find((s) => s.aboardShipId === sh.id).aboardShipId, sh.id);
+});
+
+test("ship conversion: refuses Build phase, wrong actor, ships disabled, wrong vertex, occupied slot, cap, adjacent building, missing price", () => {
+  const buildCase = () => {
+    const room = freshRoom();
+    phase(room, "Build");
+    const [coast] = coastPair(room);
+    const sh = ship(room, "A", coast);
+    soldier(room, "A", coast, { aboardShipId: sh.id });
+    return run(room, "convertShipToSettlement", "A", { shipId: sh.id, vertexId: coast })
+      .error;
+  };
+  assert.equal(buildCase(), "Ships can only settle in the Action phase");
+
+  const actorCase = () => {
+    const room = freshRoom();
+    const [coast] = coastPair(room);
+    const sh = ship(room, "A", coast);
+    soldier(room, "A", coast, { aboardShipId: sh.id });
+    return run(room, "convertShipToSettlement", "B", { shipId: sh.id, vertexId: coast })
+      .error;
+  };
+  assert.equal(actorCase(), "Not your turn");
+
+  const disabledCase = () => {
+    const room = freshRoom();
+    room.shipsEnabled = false;
+    const [coast] = coastPair(room);
+    const sh = ship(room, "A", coast);
+    soldier(room, "A", coast, { aboardShipId: sh.id });
+    return run(room, "convertShipToSettlement", "A", { shipId: sh.id, vertexId: coast })
+      .error;
+  };
+  assert.equal(disabledCase(), "Ships are disabled in this game");
+
+  // Sea at the ship's own spot: the hull must sit on a coast vertex.
+  const seaCase = () => {
+    const room = freshRoom();
+    const [coast] = coastPair(room);
+    const sea = neighbors(room, coast).find((n) => common.isSeaVertex(room.board, n));
+    assert.ok(sea, "need a sea neighbor");
+    const sh = ship(room, "A", sea);
+    soldier(room, "A", sea, { aboardShipId: sh.id });
+    return run(room, "convertShipToSettlement", "A", { shipId: sh.id, vertexId: sea })
+      .error;
+  };
+  assert.equal(seaCase(), "Ships settle on coast vertices");
+
+  // A different adjacent coast vertex is refused (exact-hull rule).
+  const adjacentCase = () => {
+    const room = freshRoom();
+    const [coast, water] = coastPair(room);
+    const sh = ship(room, "A", water);
+    soldier(room, "A", water, { aboardShipId: sh.id });
+    return run(room, "convertShipToSettlement", "A", { shipId: sh.id, vertexId: coast })
+      .error;
+  };
+  assert.equal(adjacentCase(), "A ship can only settle on its own vertex");
+
+  // Occupied building slot.
+  const occupiedCase = () => {
+    const room = freshRoom();
+    const [coast] = coastPair(room);
+    settlement(room, "B", coast);
+    const sh = ship(room, "A", coast);
+    soldier(room, "A", coast, { aboardShipId: sh.id });
+    return run(room, "convertShipToSettlement", "A", { shipId: sh.id, vertexId: coast })
+      .error;
+  };
+  assert.equal(occupiedCase(), "Vertex already occupied");
+
+  // Settlement cap reached: five distant settlements, then the hull.
+  const capCase = () => {
+    const room = freshRoom();
+    const [coast] = coastPair(room);
+    const taken = new Set([coast]);
+    // Grow a distance-rule-legal set: each new settlement must not touch an
+    // existing one's vertex through a shared edge.
+    const add = (v) => {
+      settlement(room, "A", v);
+      taken.add(v);
+      return settlementsOf(room, "A").length;
+    };
+    let count = 0;
+    for (const v of vertices(room, (x) => !taken.has(x))) {
+      const near = neighbors(room, v).some((n) => taken.has(n));
+      if (near) continue;
+      count = add(v);
+      if (count >= 5) break;
+    }
+    assert.equal(count, 5);
+    const sh = ship(room, "A", coast);
+    soldier(room, "A", coast, { aboardShipId: sh.id });
+    return run(room, "convertShipToSettlement", "A", { shipId: sh.id, vertexId: coast })
+      .error;
+  };
+  assert.equal(capCase(), "You already have the maximum 5 settlements (including cities)");
+
+  // Adjacent building (distance rule).
+  const adjacentBuildingCase = () => {
+    const room = freshRoom();
+    const [coast] = coastPair(room);
+    const neighbor = neighbors(room, coast).find((n) => common.isCoastVertex(room.board, n));
+    assert.ok(neighbor, "need an adjacent coast vertex");
+    settlement(room, "B", neighbor);
+    const sh = ship(room, "A", coast);
+    soldier(room, "A", coast, { aboardShipId: sh.id });
+    return run(room, "convertShipToSettlement", "A", { shipId: sh.id, vertexId: coast })
+      .error;
+  };
+  assert.equal(adjacentBuildingCase(), "Too close to an existing settlement");
+
+  // Missing Brick — Ore in hand proves the old recipe no longer works.
+  const missingBrickCase = () => {
+    const room = freshRoom();
+    const [coast] = coastPair(room);
+    const sh = ship(room, "A", coast);
+    soldier(room, "A", coast, { aboardShipId: sh.id });
+    give(room, "A", { Wood: 0, Brick: 0, Sheep: 0, Wheat: 1, Ore: 1 });
+    return run(room, "convertShipToSettlement", "A", { shipId: sh.id, vertexId: coast })
+      .error;
+  };
+  assert.equal(missingBrickCase(), "Not enough resources (1 brick, 1 wheat)");
+
+  // Missing Wheat.
+  const missingWheatCase = () => {
+    const room = freshRoom();
+    const [coast] = coastPair(room);
+    const sh = ship(room, "A", coast);
+    soldier(room, "A", coast, { aboardShipId: sh.id });
+    give(room, "A", { Wood: 0, Brick: 1, Sheep: 0, Wheat: 0, Ore: 0 });
+    return run(room, "convertShipToSettlement", "A", { shipId: sh.id, vertexId: coast })
+      .error;
+  };
+  assert.equal(missingWheatCase(), "Not enough resources (1 brick, 1 wheat)");
+});
+
+test("ship conversion: round-trips through a v6 snapshot and undoes on the reloaded room", () => {
+  const { room, coast, sea, sh, acted, fresh } = sailAndSettleRoom();
+  // Sail from open sea onto the coast (all wind spent), then settle.
+  assert.equal(run(room, "moveShip", "A", { shipId: sh.id, vertexId: coast }).error, undefined);
+  assert.equal(room.turnState.shipSteps[sh.id], 0);
+  assert.equal(run(room, "convertShipToSettlement", "A", { shipId: sh.id, vertexId: coast }).error, undefined);
+  const settlementId = room.board.vertices[coast].settlementId;
+  assert.ok(settlementId);
+  const before = { ...P(room, "A").resources };
+
+  const reloaded = deserialize("R", serialize(room), SNAPSHOT_VERSION);
+  assert.equal(reloaded.board.ships[sh.id], undefined);
+  assert.equal(reloaded.board.vertices[coast].settlementId, settlementId);
+  assert.equal(reloaded.board.settlements[settlementId].ownerId, "A");
+  assert.equal(reloaded.board.soldiers[acted.id].aboardShipId, null);
+  assert.equal(reloaded.board.soldiers[fresh.id].aboardShipId, null);
+
+  // The observable reversal on the reloaded room.
+  assert.deepEqual(P(reloaded, "A").resources, before);
+  assert.equal(run(reloaded, "undoBuild", "A").error, undefined);
+  const hull = reloaded.board.ships[sh.id];
+  assert.ok(hull);
+  assert.equal(hull.vertexId, coast);
+  assert.equal(reloaded.board.settlements[settlementId], undefined);
+  assert.equal(reloaded.board.vertices[coast].settlementId, null);
+  assert.equal(reloaded.board.soldiers[acted.id].aboardShipId, sh.id);
+  assert.equal(reloaded.board.soldiers[acted.id].vertexId, coast);
+  assert.equal(reloaded.board.soldiers[fresh.id].aboardShipId, sh.id);
+  // Refunded back to the pre-conversion hand.
+  assert.deepEqual(P(reloaded, "A").resources, { Wood: 0, Brick: 1, Sheep: 0, Wheat: 1, Ore: 0 });
+  void sea;
+});
+
+test("ship conversion: a v5 snapshot's Build-phase conversion undoes with the old wheat + ore refund", () => {
+  // Build a v5-shaped room: an adjacent-target conversion at the top of a
+  // Build-phase log, an unrelated entry beneath it, a post-payment hand.
   const room = freshRoom();
   phase(room, "Build");
   const [coast, water] = coastPair(room);
   const vessel = ship(room, "A", water);
-  const crew = soldier(room, "A", water, {
-    type: "cannon",
-    stationed: true,
-    aboardShipId: vessel.id,
+  const crew = soldier(room, "A", water, { aboardShipId: vessel.id });
+  // Post-payment hand: the old recipe (1 wheat + 1 ore) already spent —
+  // the hand holds 9 of each minus the 1 wheat + 1 ore paid.
+  give(room, "A", { Wood: 9, Brick: 9, Sheep: 9, Wheat: 8, Ore: 8 });
+  const settlementId = nid("st");
+  room.board.settlements[settlementId] = {
+    id: settlementId, vertexId: coast, ownerId: "A", level: "settlement", builtAt: 0,
+  };
+  room.board.vertices[coast].settlementId = settlementId;
+  delete room.board.ships[vessel.id];
+  crew.vertexId = coast;
+  crew.aboardShipId = null;
+  crew.stationed = false;
+  // Unrelated entry beneath the conversion (a recruit, undone in Build).
+  const recruit = soldier(room, "A", water);
+  room.turnState.undoLog.push({ kind: "buildSettlement", settlementId: nid("st2"), soldierId: recruit.id, vertexId: water, paid: false });
+  room.turnState.undoLog.push({
+    kind: "convertShipToSettlement",
+    shipId: vessel.id,
+    settlementId,
+    vertexId: coast,
+    troopIds: [crew.id],
+    stationedTroopIds: [],
+    shipVertexId: water,
   });
-  // A stationed cannon aboard blocks settling — unstation it first (in the
-  // Action phase) so the conversion can run. The conversion's undo entry
-  // records which troops were stationed at conversion time (none now), so
-  // the undo restores the unstationed state.
-  phase(room, "Action");
-  assert.equal(run(room, "unstationCannon", "A", { soldierId: crew.id }).error, undefined);
-  phase(room, "Build");
-  const { Wheat, Ore } = P(room, "A").resources;
 
-  assert.equal(run(room, "convertShipToSettlement", "A", {
-    shipId: vessel.id, vertexId: coast,
-  }).error, undefined);
-  const settlementId = room.board.vertices[coast].settlementId;
-  assert.ok(settlementId);
-  assert.equal(crew.aboardShipId, null);
-  assert.equal(run(room, "undoBuild", "A").error, undefined);
-
-  assert.equal(room.board.settlements[settlementId], undefined);
-  assert.equal(room.board.vertices[coast].settlementId, null);
-  assert.equal(room.board.ships[vessel.id]?.vertexId, water);
-  assert.equal(crew.vertexId, water);
-  assert.equal(crew.aboardShipId, vessel.id);
-  assert.equal(crew.stationed, false);
-  assert.equal(P(room, "A").resources.Wheat, Wheat);
-  assert.equal(P(room, "A").resources.Ore, Ore);
+  const json = serialize(room);
+  const reloaded = deserialize("R", json, SNAPSHOT_VERSION - 1);
+  assert.equal(run(reloaded, "undoBuild", "A").error, undefined);
+  // Restored at the old origin, exact refund of 1 wheat + 1 ore, no brick.
+  const hull = reloaded.board.ships[vessel.id];
+  assert.ok(hull);
+  assert.equal(hull.vertexId, water);
+  assert.equal(reloaded.board.settlements[settlementId], undefined);
+  assert.equal(reloaded.board.vertices[coast].settlementId, null);
+  assert.equal(reloaded.board.soldiers[crew.id].aboardShipId, vessel.id);
+  assert.equal(reloaded.board.soldiers[crew.id].vertexId, water);
+  // Refunded exactly 1 wheat + 1 ore back onto the post-payment hand.
+  assert.deepEqual(P(reloaded, "A").resources, { Wood: 9, Brick: 9, Sheep: 9, Wheat: 9, Ore: 9 });
+  // The unrelated entry beneath is untouched (only the conversion was popped).
+  assert.equal(reloaded.turnState.undoLog.length, 1);
+  assert.equal(reloaded.turnState.undoLog[0].kind, "buildSettlement");
 });
 
 test("undoing a ship move leaves troops that have since left the ship where they are", () => {
@@ -1351,20 +1737,16 @@ test("a stack of two is the ceiling — the third ship is refused to build and t
   assert.match(sail.error, /vertex is full \(\d+ ships\)/);
 });
 
-test("converting a ship no longer refuses a vertex a rival ship is stacked on", () => {
+test("a ship settles on its own vertex even when a rival hull is stacked there", () => {
   const room = freshRoom();
   const [c] = coastPair(room);
-  // A free adjacent coast vertex holding a rival hull.
-  const free = vertices(
-    room,
-    (v) =>
-      common.isCoastVertex(room.board, v) &&
-      !room.board.vertices[v].settlementId,
-  ).find((v) => v !== c);
+  // A rival hull and its crew share the ship's own coast vertex.
   const mine = ship(room, "A", c);
-  ship(room, "B", free);
-  phase(room, "Build", "A");
-  const check = common.canConvertShipToSettlement(room, P(room, "A"), mine.id, free);
+  soldier(room, "A", c, { aboardShipId: mine.id });
+  ship(room, "B", c);
+  soldier(room, "B", c, { aboardShipId: `${mine.id}-rival` });
+  phase(room, "Action", "A");
+  const check = common.canConvertShipToSettlement(room, P(room, "A"), mine.id, c);
   assert.equal(check.allowed, true, check.reason ?? "");
 });
 

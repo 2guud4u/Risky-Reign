@@ -26,11 +26,10 @@ export type BubbleAction = {
   /** Tutorial: a bobbing 👇 points at this bubble ("click here"). */
   coach?: boolean;
   /**
-   * Overflow family this action collapses into when the flat column can't
-   * fit the viewport budget (see ActionBubbles). Untagged actions never
-   * group.
+   * Group this action collapses into when the flat column can't fit the
+   * viewport budget (see ActionBubbles). Untagged actions never group.
    */
-  family?: 'build' | 'troops' | 'combat' | 'artillery' | 'ship';
+  family?: 'build' | 'troops' | 'combat' | 'ship' | 'setup';
   /** Option chips: show even when blocked, with their reason on the chip. */
   pinned?: boolean;
 } & (
@@ -171,16 +170,16 @@ export const ActionBubble: React.FC<ActionBubbleProps> = ({ action: a, open, hid
   );
 };
 
-/** Parent bubble look per overflow family. */
+/** Parent bubble look per group. */
 const FAMILY_META: Record<
   NonNullable<BubbleAction['family']>,
   { icon: IconName; label: string }
 > = {
   build: { icon: 'build', label: 'Build' },
-  troops: { icon: 'move', label: 'Troops' },
+  troops: { icon: 'users', label: 'Troops' },
   combat: { icon: 'attack', label: 'Combat' },
-  artillery: { icon: 'cannon', label: 'Artillery' },
   ship: { icon: 'ship', label: 'Ship' },
+  setup: { icon: 'knight', label: 'Setup' },
 };
 
 /** Family parent: the members open as ordinary bubbles above the parent. */
@@ -222,7 +221,8 @@ const groupIntoFamilies = (actions: BubbleAction[]): (BubbleAction | ActionFamil
 };
 
 /**
- * How many 86px slots the column gets: half the viewport height. The result
+ * How many 86px slots the column gets: a 70% viewport-height budget, minus
+ * one slot for a coach finger that rides above a parent bubble. The result
  * already excludes the always-visible Close bubble's slot.
  */
 const useMaxSlots = (): number => {
@@ -232,7 +232,7 @@ const useMaxSlots = (): number => {
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
-  return Math.max(0, Math.floor((height * 0.5) / 86) - 1);
+  return Math.max(0, Math.floor((height * 0.7) / 86) - 2);
 };
 
 interface ActionBubblesProps {
@@ -261,8 +261,8 @@ const ActionBubbles: React.FC<ActionBubblesProps> = ({ actions, sailing }) => {
   const reduce = useReducedMotion();
 
   // Flat first: while every action (plus the Close slot, already removed
-  // from maxSlots) fits in half the viewport, the column shows the actions
-  // one per slot as always. Past that they collapse into family parents.
+  // from maxSlots) fits in the viewport budget, the column shows the actions
+  // one per slot as always. Past that they collapse into group parents.
   // Tiny selections (1–2 actions) never group.
   const display = useMemo(
     () => (actions.length > 2 && actions.length > maxSlots ? groupIntoFamilies(actions) : actions),

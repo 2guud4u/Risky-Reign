@@ -4,7 +4,6 @@ import {
   PublicGameRoom,
   PublicPlayer,
   ResourceKey,
-  adjacentVertexIds,
   boardBusy,
   canBuildRoadOn,
   canBuildSettlementAt,
@@ -121,7 +120,7 @@ export const makeRules = (room: PublicGameRoom, board: Board, me: PublicPlayer):
 
 /**
  * Whether the end-of-Build hint can say there are no legal piece builds.
- * Check the same actions the board offers, including settling a ship.
+ * Settling a ship is an Action-phase action, so it never counts here.
  */
 export function nothingBuildable(room: PublicGameRoom, me: PublicPlayer): boolean {
   const board = room.board;
@@ -135,13 +134,6 @@ export function nothingBuildable(room: PublicGameRoom, me: PublicPlayer): boolea
   for (const edgeId of Object.keys(board.edges)) {
     if (rules.roadCheck(edgeId).allowed) return false;
     if (room.wallsEnabled && rules.wallCheck(edgeId).allowed) return false;
-  }
-  if (room.shipsEnabled) {
-    for (const ship of Object.values(board.ships)) {
-      if (ship.ownerId !== me.name) continue;
-      const targets = [ship.vertexId, ...adjacentVertexIds(board, ship.vertexId)];
-      if (targets.some((id) => rules.convertShipCheck(ship.id, id).allowed)) return false;
-    }
   }
   return true;
 }

@@ -1,0 +1,555 @@
+<!doctype html>
+<!--
+  PROTOTYPE — throwaway. Answers: does drag-and-throw dice feel right, and can a
+  free throw land on a server-decided value without a visible cheat?
+  Pipeline from plans/dice_roll_animation_research.md option (a):
+    grab → commit roll to (fake) server → hold kinematically → release with pointer velocity
+    → fast-forward Rapier to rest while recording → remap pips so the landed face shows
+    the server value → play the recording back.
+  Run: open this file in a browser (needs network for the three/Rapier CDN imports).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PROTOTYPE · drag-and-throw dice</title>
+<style>
+  :root { --fg:#e8e6e1; --muted:#9a958c; --surface:rgba(26,25,22,.86); --line:#3a3833; --accent:#f0b45a; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:#2f6f8f; color:var(--fg);
+               font:13px/1.4 system-ui, sans-serif; }
+  canvas#stage { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+  #hint { position:fixed; top:12px; left:50%; transform:translateX(-50%); background:var(--surface);
+          border:1px solid var(--line); border-radius:999px; padding:6px 14px; pointer-events:none; }
+  #result { position:fixed; left:50%; bottom:28px; transform:translateX(-50%); font:700 22px system-ui;
+            background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:8px 18px;
+            opacity:0; pointer-events:none; }
+  #result.show { opacity:1; }
+  details#panel { position:fixed; top:12px; left:12px; width:min(340px, calc(100vw - 24px)); max-height:calc(100vh - 24px);
+                  overflow:auto; background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:8px 12px; }
+  summary { cursor:pointer; font-weight:600; color:var(--accent); }
+  label { display:flex; justify-content:space-between; gap:8px; align-items:center; margin:4px 0; color:var(--muted); }
+  label input[type=range] { width:130px; }
+  select, button { background:#3a3833; color:var(--fg); border:1px solid #55524a; border-radius:6px; padding:3px 8px; font:inherit; }
+  button { cursor:pointer; width:100%; margin:6px 0; padding:6px; }
+  pre { margin:6px 0 0; font:11.5px/1.45 ui-monospace, Menlo, monospace; white-space:pre-wrap; color:var(--fg); }
+  .row { display:flex; gap:6px; }
+  h3 { margin:10px 0 2px; font-size:12px; color:var(--accent); font-weight:600; }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div id="hint">Loading three.js + Rapier…</div>
+<div id="result"></div>
+<details id="panel" open>
+  <summary>PROTOTYPE · dice throw</summary>
+  <h3>Fake server</h3>
+  <label>Latency <span><input id="latency" type="range" min="0" max="2000" step="50" value="150"> <b id="latencyV"></b></span></label>
+  <label>Force dice <span class="row"><select id="force0"></select><select id="force1"></select></span></label>
+  <h3>Feel</h3>
+  <label>Throw strength <span><input id="strength" type="range" min="0.2" max="1.5" step="0.05" value="0.7"> <b id="strengthV"></b></span></label>
+  <label>Gravity <span><input id="gravity" type="range" min="10" max="120" step="5" value="60"> <b id="gravityV"></b></span></label>
+  <label>Camera tilt <span><input id="tilt" type="range" min="45" max="90" step="1" value="62"> <b id="tiltV"></b></span></label>
+  <h3>Remap</h3>
+  <label>Swap pips <select id="swapMode">
+    <option value="peak">at peak spin</option>
+    <option value="release">at release</option>
+    <option value="off">off (show physics result)</option>
+  </select></label>
+  <label>Flash on swap <input id="flash" type="checkbox"></label>
+  <label>Slow-mo playback (¼×) <input id="slowmo" type="checkbox"></label>
+  <button id="tap">Tap to roll (no drag)</button>
+  <h3>State</h3>
+  <pre id="state"></pre>
+  <h3>Last rolls</h3>
+  <pre id="log"></pre>
+</details>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+  "rapier": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import RAPIER from 'rapier';
+
+await RAPIER.init();
+
+const $ = (id) => document.getElementById(id);
+const STEP = 1 / 60;
+const HOLD_Y = 3;
+const DIE = 0.5;          // half size
+const ROUND = 0.12;
+const MAX_STEPS = 900;    // 15 s cap on the fast-forward
+const SPIN_HIDE = 12;     // rad/s: above this a pip swap is assumed invisible
+
+// ---------- controls ----------
+for (const id of ['force0', 'force1']) {
+  $(id).innerHTML = '<option value="0">random</option>' + [1, 2, 3, 4, 5, 6].map((v) => `<option>${v}</option>`).join('');
+}
+const ctl = {
+  get latency() { return +$('latency').value; },
+  get strength() { return +$('strength').value; },
+  get gravity() { return +$('gravity').value; },
+  get tilt() { return +$('tilt').value * Math.PI / 180; },
+  get swapMode() { return $('swapMode').value; },
+  get flash() { return $('flash').checked; },
+  get slowmo() { return $('slowmo').checked; },
+};
+const syncLabels = () => {
+  $('latencyV').textContent = ctl.latency + 'ms';
+  $('strengthV').textContent = ctl.strength.toFixed(2);
+  $('gravityV').textContent = ctl.gravity;
+  $('tiltV').textContent = $('tilt').value + '°';
+};
+document.querySelectorAll('input').forEach((el) => el.addEventListener('input', syncLabels));
+syncLabels();
+
+// ---------- renderer / camera ----------
+const canvas = $('stage');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#2f6f8f');
+const camera = new THREE.OrthographicCamera();
+camera.up.set(0, 0, -1);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x3a4a55, 1.4));
+const sun = new THREE.DirectionalLight(0xffffff, 1.8);
+sun.position.set(4, 10, 6);
+scene.add(sun);
+
+// ---------- board texture (stand-in for the SVG board) ----------
+function boardTexture() {
+  const W = 2048, H = 1228, U = W / 40; // 40 × 24 world units
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.fillStyle = '#2f6f8f'; g.fillRect(0, 0, W, H);
+  const colors = ['#3f7d3a', '#b5562f', '#8fbf4a', '#e0b84a', '#8a8f98'];
+  const r = 2.1 * U, rows = [3, 4, 5, 4, 3];
+  let k = 0;
+  rows.forEach((n, ri) => {
+    const y = H / 2 + (ri - 2) * r * 1.5;
+    for (let i = 0; i < n; i++) {
+      const x = W / 2 + (i - (n - 1) / 2) * r * Math.sqrt(3);
+      g.beginPath();
+      for (let a = 0; a < 6; a++) {
+        const t = Math.PI / 6 + a * Math.PI / 3;
+        g.lineTo(x + r * 0.97 * Math.cos(t), y + r * 0.97 * Math.sin(t));
+      }
+      g.closePath();
+      g.fillStyle = ri === 2 && i === 2 ? '#d9c38f' : colors[(k++ * 7) % 5];
+      g.fill(); g.lineWidth = 6; g.strokeStyle = '#e8dcc0'; g.stroke();
+      if (!(ri === 2 && i === 2)) {
+        g.beginPath(); g.arc(x, y, r * 0.28, 0, Math.PI * 2); g.fillStyle = '#f3ead2'; g.fill();
+        g.fillStyle = '#222'; g.font = `700 ${r * 0.3}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText(String([5, 2, 6, 3, 8, 10, 9, 12, 11, 4, 8, 10, 9, 4, 5, 6, 3, 11][(ri * 5 + i) % 18]), x, y);
+      }
+    }
+  });
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+const board = new THREE.Mesh(new THREE.PlaneGeometry(40, 24), new THREE.MeshLambertMaterial({ map: boardTexture() }));
+board.rotation.x = -Math.PI / 2;
+scene.add(board);
+
+// ---------- dice visuals ----------
+// BoxGeometry material order: +x, -x, +y, -y, +z, -z. Opposite faces sum to 7.
+const FACE_VALUES = [3, 4, 1, 6, 2, 5];
+const NORMALS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map((v) => new THREE.Vector3(...v));
+const PIPS = {
+  1: [[.5, .5]], 2: [[.27, .27], [.73, .73]], 3: [[.27, .27], [.5, .5], [.73, .73]],
+  4: [[.27, .27], [.73, .27], [.27, .73], [.73, .73]],
+  5: [[.27, .27], [.73, .27], [.5, .5], [.27, .73], [.73, .73]],
+  6: [[.27, .25], [.73, .25], [.27, .5], [.73, .5], [.27, .75], [.73, .75]],
+};
+function faceMaterial(value, body, pip) {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = body; g.fillRect(0, 0, 256, 256);
+  g.fillStyle = pip;
+  for (const [x, y] of PIPS[value]) { g.beginPath(); g.arc(x * 256, y * 256, 22, 0, Math.PI * 2); g.fill(); }
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({ map, roughness: 0.45, metalness: 0, emissive: 0x000000 });
+}
+const shadowTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(0,0,0,.55)'); grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+})();
+
+const geom = new RoundedBoxGeometry(1, 1, 1, 4, ROUND);
+const world = new RAPIER.World({ x: 0, y: -ctl.gravity, z: 0 });
+world.timestep = STEP;
+
+const dice = [['#f2c94c', '#2b2418'], ['#c8372d', '#f6efe0']].map(([bodyCol, pipCol], i) => {
+  const group = new THREE.Group();            // follows the physics body
+  const mesh = new THREE.Mesh(geom, FACE_VALUES.map((v) => faceMaterial(v, bodyCol, pipCol)));
+  group.add(mesh);                            // mesh.quaternion = pip remap R
+  scene.add(group);
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1),
+    new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
+  shadow.rotation.x = -Math.PI / 2;
+  scene.add(shadow);
+  const rb = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
+    .setTranslation(i ? 1 : -1, DIE, 0)
+    .setLinearDamping(0.3).setAngularDamping(0.6).setCcdEnabled(true));
+  world.createCollider(RAPIER.ColliderDesc.roundCuboid(DIE - ROUND, DIE - ROUND, DIE - ROUND, ROUND)
+    .setRestitution(0.35).setFriction(0.5).setDensity(1), rb);
+  return { i, group, mesh, shadow, rb, frames: [], spins: [], plan: null };
+});
+
+// ---------- tray walls fitted to the visible ground ----------
+let tray = { hx: 8, hz: 5 };
+let wallBody = null;
+function layout() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  const halfH = 6.5, halfW = halfH * w / h;
+  Object.assign(camera, { left: -halfW, right: halfW, top: halfH, bottom: -halfH, near: 0.1, far: 200 });
+  const a = ctl.tilt;
+  camera.position.set(0, 50 * Math.sin(a), 50 * Math.cos(a));
+  camera.lookAt(0, 0, 0);
+  camera.updateProjectionMatrix();
+  tray = { hx: halfW - 0.6, hz: halfH / Math.sin(a) - 0.9 };
+  if (wallBody) world.removeRigidBody(wallBody);
+  wallBody = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+  const box = (hx, hy, hz, x, y, z) => world.createCollider(
+    RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setRestitution(0.3).setFriction(0.6), wallBody);
+  box(40, 0.5, 40, 0, -0.5, 0);                         // floor
+  box(40, 0.5, 40, 0, 12.5, 0);                         // ceiling
+  box(0.5, 12, 40, -tray.hx - 0.5, 6, 0); box(0.5, 12, 40, tray.hx + 0.5, 6, 0);
+  box(40, 12, 0.5, 0, 6, -tray.hz - 0.5); box(40, 12, 0.5, 0, 6, tray.hz + 0.5);
+}
+addEventListener('resize', layout);
+$('tilt').addEventListener('input', layout);
+$('gravity').addEventListener('input', () => { world.gravity = { x: 0, y: -ctl.gravity, z: 0 }; });
+layout();
+
+// ---------- fake server ----------
+let roll = null;  // { values:[a,b]|null, grabAt, arrivedAt, releasedAt, settledAt }
+function commitRoll() {
+  const r = { values: null, grabAt: performance.now(), arrivedAt: null, releasedAt: null, settledAt: null, swaps: [] };
+  roll = r;
+  setTimeout(() => {
+    const f = [+$('force0').value, +$('force1').value];
+    r.values = f.map((v) => v || 1 + Math.floor(Math.random() * 6));
+    r.arrivedAt = performance.now();
+    if (roll === r) onValues();
+  }, ctl.latency);
+}
+
+// ---------- state machine ----------
+let phase = 'idle';   // idle | holding | playing | settled
+let holdSpin = new THREE.Vector3();
+let samples = [];
+let release = null;   // { speed, steps, simMs }
+let playStart = 0;
+let tapWindup = null; // { start, vx, vz } while a tap-roll shakes the dice waiting for the server
+
+const ray = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const holdPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -HOLD_Y);
+const hand = new THREE.Vector3();
+const tmpQ = new THREE.Quaternion();
+const tmpV = new THREE.Vector3();
+
+function setRay(e) {
+  const rect = canvas.getBoundingClientRect();
+  ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+}
+function handPoint(e) {
+  setRay(e);
+  ray.ray.intersectPlane(holdPlane, hand);
+  hand.x = THREE.MathUtils.clamp(hand.x, -tray.hx + 1.2, tray.hx - 1.2);
+  hand.z = THREE.MathUtils.clamp(hand.z, -tray.hz + 0.7, tray.hz - 0.7);
+  return hand;
+}
+const pickable = () => phase === 'idle' || phase === 'settled';
+
+function startHold() {
+  phase = 'holding';
+  hideResult();
+  commitRoll();
+  release = null;
+  holdSpin.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+  for (const d of dice) { d.rb.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true); d.plan = null; }
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (!pickable()) return;
+  setRay(e);
+  if (!ray.intersectObjects(dice.map((d) => d.mesh)).length) return;
+  canvas.setPointerCapture(e.pointerId);
+  startHold();
+  samples = [];
+  const p = handPoint(e);
+  samples.push({ t: e.timeStamp, x: p.x, z: p.z });
+});
+
+canvas.addEventListener('pointermove', (e) => {
+  if (phase !== 'holding' || tapWindup) {
+    if (pickable()) { setRay(e); canvas.style.cursor = ray.intersectObjects(dice.map((d) => d.mesh)).length ? 'grab' : ''; }
+    return;
+  }
+  canvas.style.cursor = 'grabbing';
+  for (const ce of e.getCoalescedEvents ? e.getCoalescedEvents() : [e]) {
+    const p = handPoint(ce);
+    samples.push({ t: ce.timeStamp, x: p.x, z: p.z });
+  }
+  const cutoff = e.timeStamp - 150;
+  while (samples.length > 2 && samples[0].t < cutoff) samples.shift();
+});
+
+function endHold(e, cancelled) {
+  if (phase !== 'holding' || tapWindup) return;
+  canvas.style.cursor = '';
+  let vx = 0, vz = 0;
+  if (!cancelled && samples.length > 1) {
+    const last = samples[samples.length - 1];
+    const stale = e.timeStamp - last.t > 60;          // pointer stopped before letting go → a drop
+    const win = samples.filter((s) => last.t - s.t <= 80);
+    const first = win[0];
+    const dt = (last.t - first.t) / 1000;
+    if (!stale && dt > 0.005) { vx = (last.x - first.x) / dt; vz = (last.z - first.z) / dt; }
+  }
+  throwDice(vx * ctl.strength, vz * ctl.strength);
+}
+canvas.addEventListener('pointerup', (e) => endHold(e, false));
+canvas.addEventListener('pointercancel', (e) => endHold(e, true));
+
+// Tap: lift and shake the dice in place until the server answers (min 350 ms, max 2 s), then throw
+// toward a random point, so the value is known at release just like a drag.
+$('tap').addEventListener('click', () => {
+  if (!pickable()) return;
+  startHold();
+  const p0 = dice[0].rb.translation(), p1 = dice[1].rb.translation();
+  hand.set((p0.x + p1.x) / 2, HOLD_Y, (p0.z + p1.z) / 2);
+  hand.x = THREE.MathUtils.clamp(hand.x, -tray.hx + 1.2, tray.hx - 1.2);
+  hand.z = THREE.MathUtils.clamp(hand.z, -tray.hz + 0.7, tray.hz - 0.7);
+  const tx = (Math.random() - 0.5) * tray.hx * 1.4, tz = (Math.random() - 0.5) * tray.hz * 1.4;
+  const len = Math.hypot(tx - hand.x, tz - hand.z) || 1, speed = 16 + Math.random() * 6;
+  tapWindup = { start: performance.now(), base: hand.clone(), vx: (tx - hand.x) / len * speed, vz: (tz - hand.z) / len * speed };
+});
+
+function throwDice(vx, vz) {
+  let speed = Math.hypot(vx, vz);
+  const MAX = 35;
+  if (speed > MAX) { vx *= MAX / speed; vz *= MAX / speed; speed = MAX; }
+  const drop = speed < 1.5;
+  roll.releasedAt = performance.now();
+  for (const d of dice) {
+    const j = () => (Math.random() - 0.5);
+    d.rb.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+    d.rb.setLinvel({ x: vx * (1 + j() * 0.2) + j(), y: j() * 2, z: vz * (1 + j() * 0.2) + j() }, true);
+    // roll forward around the axis perpendicular to the throw, plus jitter
+    const s = drop ? 0 : 1 / (2 * DIE) * 0.8;
+    d.rb.setAngvel({ x: vz * s + j() * 10, y: j() * 8, z: -vx * s + j() * 10 }, true);
+  }
+  // Fast-forward to rest, recording every step.
+  const t0 = performance.now();
+  for (const d of dice) { d.frames = []; d.spins = []; }
+  let calm = 0, steps = 0;
+  while (steps < MAX_STEPS) {
+    world.step();
+    steps++;
+    let moving = false;
+    for (const d of dice) {
+      const p = d.rb.translation(), q = d.rb.rotation(), w = d.rb.angvel(), v = d.rb.linvel();
+      d.frames.push([p.x, p.y, p.z, q.x, q.y, q.z, q.w]);
+      const spin = Math.hypot(w.x, w.y, w.z);
+      d.spins.push(spin);
+      if (spin > 0.08 || Math.hypot(v.x, v.y, v.z) > 0.08) moving = true;
+    }
+    calm = moving ? 0 : calm + 1;
+    if (calm >= 10) break;
+  }
+  release = { speed, drop, steps, simMs: performance.now() - t0 };
+  for (const d of dice) d.landedNormal = upNormal(d.frames[d.frames.length - 1]);
+  phase = 'playing';
+  playStart = performance.now();
+  if (roll.values) planSwaps(0);
+}
+
+// Group-local face normal pointing up in a recorded frame.
+function upNormal(f) {
+  tmpQ.set(f[3], f[4], f[5], f[6]);
+  let best = 0, bestY = -2;
+  NORMALS.forEach((n, k) => { const y = tmpV.copy(n).applyQuaternion(tmpQ).y; if (y > bestY) { bestY = y; best = k; } });
+  return NORMALS[best];
+}
+// Value the mesh currently shows on a group-local normal: R⁻¹·n.
+function shownValue(d, groupNormal) {
+  tmpV.copy(groupNormal).applyQuaternion(tmpQ.copy(d.mesh.quaternion).invert());
+  let best = 0, bestDot = -2;
+  NORMALS.forEach((n, k) => { const dot = n.dot(tmpV); if (dot > bestDot) { bestDot = dot; best = k; } });
+  return FACE_VALUES[best];
+}
+
+// Decide, per die, which recorded frame the pip remap happens on.
+function planSwaps(fromFrame) {
+  for (const d of dice) {
+    const target = roll.values[d.i];
+    const physics = shownValue(d, d.landedNormal);
+    const plan = { target, physics, frame: null, spin: 0, visible: false, applied: false, R: null };
+    d.plan = plan;
+    if (physics === target || ctl.swapMode === 'off') continue;
+    // R maps the target face's mesh normal onto the landed group normal; axis-aligned → a cube symmetry.
+    plan.R = new THREE.Quaternion().setFromUnitVectors(NORMALS[FACE_VALUES.indexOf(target)], d.landedNormal);
+    const last = d.frames.length - 1;
+    let f = Math.min(fromFrame, last);
+    if (ctl.swapMode === 'peak') {
+      let best = Math.min(Math.max(f, 2), last); // never swap on the release frame itself
+      for (let k = best; k <= last; k++) if (d.spins[k] > d.spins[best]) best = k;
+      f = best;
+    }
+    plan.frame = f;
+    plan.spin = d.spins[f] ?? 0;
+    plan.visible = plan.spin < SPIN_HIDE;
+  }
+}
+
+function onValues() {
+  if (phase === 'playing') planSwaps(currentFrame());
+  else if (phase === 'settled') { planSwaps(Infinity); applySwapsNow(); finish(); }
+}
+function currentFrame() {
+  const rate = ctl.slowmo ? 0.25 : 1;
+  return Math.floor((performance.now() - playStart) / 1000 / STEP * rate);
+}
+function applySwapsNow() {
+  for (const d of dice) if (d.plan?.R && !d.plan.applied) applySwap(d, true);
+}
+function applySwap(d, late) {
+  d.mesh.quaternion.copy(d.plan.R);
+  d.plan.applied = true;
+  if (late) d.plan.visible = true;
+  if (ctl.flash) {
+    d.mesh.material.forEach((m) => m.emissive.set(0x66ccff));
+    setTimeout(() => d.mesh.material.forEach((m) => m.emissive.set(0x000000)), 160);
+  }
+}
+
+function finish() {
+  roll.settledAt ??= performance.now();
+  if (!roll.values) return; // result waits for the server
+  const [a, b] = roll.values;
+  showResult(`rolled ${a} + ${b} = ${a + b}`);
+  logRoll();
+}
+
+// ---------- result / log ----------
+const history = [];
+function showResult(t) { $('result').textContent = t; $('result').classList.add('show'); }
+function hideResult() { $('result').classList.remove('show'); }
+function logRoll() {
+  const late = roll.arrivedAt > roll.releasedAt;
+  history.unshift(`${release.drop ? 'drop ' : 'throw'} ${release.speed.toFixed(1).padStart(4)}u/s  settle ${(release.steps * STEP).toFixed(2)}s  ` +
+    `value ${late ? 'LATE' : 'ok  '}  swaps ${dice.map((d) => !d.plan?.R ? '-' : d.plan.visible ? 'VISIBLE' : 'hidden').join('/')}`);
+  history.length = Math.min(history.length, 8);
+  $('log').textContent = history.join('\n');
+}
+function renderState() {
+  const r = roll;
+  const ms = (t) => (t == null ? '—' : `+${Math.round(t - r.grabAt)}ms`);
+  const lines = [`phase      ${phase}`];
+  if (r) {
+    lines.push(`server     asked +0ms, answered ${ms(r.arrivedAt)} ${r.values ? `→ [${r.values}]` : '(pending)'}`);
+    lines.push(`released   ${ms(r.releasedAt)}${r.arrivedAt && r.releasedAt ? (r.arrivedAt <= r.releasedAt ? '  value arrived during hold' : '  value arrived AFTER release') : ''}`);
+  }
+  if (release) {
+    lines.push(`throw      ${release.drop ? 'drop' : release.speed.toFixed(1) + ' u/s'}`);
+    lines.push(`fast-fwd   ${release.steps} steps = ${(release.steps * STEP).toFixed(2)}s flight, computed in ${release.simMs.toFixed(1)}ms`);
+  }
+  for (const d of dice) {
+    const p = d.plan;
+    if (!p) continue;
+    const swap = !p.R ? (ctl.swapMode === 'off' && p.physics !== p.target ? 'off' : 'not needed')
+      : `${p.physics}→${p.target} @frame ${p.frame} (${p.spin.toFixed(1)} rad/s) ${p.visible ? 'VISIBLE' : 'hidden'}${p.applied ? ' ✓' : ''}`;
+    lines.push(`die ${d.i ? 'red ' : 'yel '}   physics ${p.physics}, server ${p.target}, swap ${swap}`);
+  }
+  lines.push(`fps        ${fps.toFixed(0)}`);
+  $('state').textContent = lines.join('\n');
+}
+
+// ---------- loop ----------
+let last = performance.now(), acc = 0, fps = 60;
+function syncFromBody(d) {
+  const p = d.rb.translation(), q = d.rb.rotation();
+  d.group.position.set(p.x, p.y, p.z);
+  d.group.quaternion.set(q.x, q.y, q.z, q.w);
+}
+function placeShadow(d) {
+  const y = d.group.position.y;
+  d.shadow.position.set(d.group.position.x + y * 0.15, 0.01, d.group.position.z + y * 0.1);
+  const s = 1.3 + y * 0.2;
+  d.shadow.scale.set(s, s, 1);
+  d.shadow.material.opacity = THREE.MathUtils.clamp(1 - y * 0.18, 0.2, 1);
+}
+
+function tick(now) {
+  const dt = Math.min((now - last) / 1000, 0.1);
+  last = now;
+  fps = fps * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
+
+  if (phase === 'idle' || phase === 'settled' || phase === 'holding') {
+    acc += dt;
+    while (acc >= STEP) {
+      acc -= STEP;
+      if (phase === 'holding' && tapWindup) {
+        const age = performance.now() - tapWindup.start;
+        hand.copy(tapWindup.base).add(tmpV.set(Math.sin(age / 25) * 0.35, 0, Math.cos(age / 31) * 0.2));
+        if ((roll.values && age >= 350) || age >= 2000) {
+          const { vx, vz } = tapWindup;
+          tapWindup = null;
+          throwDice(vx, vz);
+          break;
+        }
+      }
+      if (phase === 'holding') {
+        dice.forEach((d, k) => {
+          const p = d.rb.translation();
+          const tx = hand.x + (k ? 0.65 : -0.65), tz = hand.z + (k ? 0.15 : -0.15);
+          const a = 0.35;
+          d.rb.setNextKinematicTranslation({ x: p.x + (tx - p.x) * a, y: p.y + (HOLD_Y - p.y) * a, z: p.z + (tz - p.z) * a });
+          const q = d.rb.rotation();
+          tmpQ.set(q.x, q.y, q.z, q.w).premultiply(new THREE.Quaternion().setFromAxisAngle(holdSpin, STEP * (k ? 3 : -3)));
+          d.rb.setNextKinematicRotation(tmpQ);
+        });
+      }
+      world.step();
+    }
+    if (phase !== 'playing') dice.forEach(syncFromBody); // tap release just fast-forwarded the bodies
+  } else if (phase === 'playing') {
+    const f = currentFrame();
+    let done = true;
+    for (const d of dice) {
+      const k = Math.min(f, d.frames.length - 1);
+      if (k < d.frames.length - 1) done = false;
+      const fr = d.frames[k];
+      d.group.position.set(fr[0], fr[1], fr[2]);
+      d.group.quaternion.set(fr[3], fr[4], fr[5], fr[6]);
+      if (d.plan?.R && !d.plan.applied && k >= d.plan.frame) applySwap(d, false);
+    }
+    if (done) { phase = 'settled'; applySwapsNow(); finish(); }
+  }
+  dice.forEach(placeShadow);
+  renderer.render(scene, camera);
+  renderState();
+  requestAnimationFrame(tick);
+}
+$('hint').textContent = 'Grab a die and fling it';
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

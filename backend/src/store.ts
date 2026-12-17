@@ -165,6 +165,7 @@ function freshMatchState(playerOrder: string[]): MatchState {
       soldiersHealedThisTurn: [],
       robberFoughtThisPhase: [],
       shipSteps: {},
+      shipsMoved: [],
       undoLog: [],
     },
     winner: null,

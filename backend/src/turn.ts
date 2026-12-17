@@ -63,6 +63,7 @@ export function advanceTurn(room: GameRoom): void {
           Object.values(room.board?.ships ?? {}).map((ship) => [ship.id, sailAllowance(room, room.roll, ship)])
         )
       : {};
+  room.turnState.shipsMoved = [];
   // Each newly entered Build or Action phase gets a fresh clock. Suspension
   // and resume belong to room publication, not a turn advance.
   room.phaseTimerEndsAt =

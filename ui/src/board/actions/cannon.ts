@@ -66,7 +66,7 @@ export const cannonActions = (
       run: () => {
         for (const { id } of upgrades) emit.upgradeCannon(id);
       },
-      family: 'artillery',
+      family: 'troops',
     });
   }
   if (cannons.length === 0) return actions;
@@ -93,7 +93,7 @@ export const cannonActions = (
         run: () => {
           if (station.id) emit.stationCannon(station.id);
         },
-        family: 'artillery',
+        family: 'combat',
       });
     }
     const unstation = firstCannon((id) => rules.unstationCannonCheck(id));
@@ -107,7 +107,7 @@ export const cannonActions = (
         run: () => {
           if (unstation.id) emit.unstationCannon(unstation.id);
         },
-        family: 'artillery',
+        family: 'combat',
       });
     }
 
@@ -181,7 +181,7 @@ export const cannonActions = (
         icon: 'cannon',
         label: 'Fire Cannon',
         costText: 'Choose a shot type',
-        family: 'artillery',
+        family: 'combat',
       }, [
         choiceGroup({
           key: 'fire-single',
@@ -233,7 +233,7 @@ export const cannonActions = (
             icon: 'wall',
             label: 'Attack Wall',
             costText: 'Choose a shot type',
-            family: 'artillery',
+            family: 'combat',
           }, [
             choiceGroup({
               key: 'wall-shot-single',
@@ -265,7 +265,7 @@ export const cannonActions = (
       run: () => {
         if (downgrade.id) emit.downgradeCannon(downgrade.id);
       },
-      family: 'artillery',
+      family: 'combat',
     });
   }
 

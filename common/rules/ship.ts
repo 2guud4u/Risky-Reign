@@ -221,6 +221,8 @@ export function applyMoveShip(room: GameRoom, player: Player, shipId: string, ve
   ship.ownerId = player.name; // an empty ship changes hands; the owner's stays
   moveCrewWithShip(board, shipId);
   room.turnState.shipSteps[shipId] = (room.turnState.shipSteps[shipId] ?? 0) - 1;
+  // Record the sail so the crew cannot disembark this same turn.
+  if (!room.turnState.shipsMoved.includes(shipId)) room.turnState.shipsMoved.push(shipId);
 }
 
 /**
@@ -312,6 +314,10 @@ export function canDisembarkSoldier(
   if (!board.vertices[vertexId]) return fail('Vertex not found');
   if (vertexId !== ship.vertexId) return fail('Soldiers land on the ship’s own vertex');
   if (!isCoastVertex(board, vertexId)) return fail('The ship must be at the coast to unload');
+  // A ship that sailed this turn keeps its crew aboard: disembarking on the
+  // same turn it moved is not allowed.
+  if ((turn.shipsMoved ?? []).includes(ship.id))
+    return fail('The ship must wait a turn before disembarking');
   return pass;
 }
 
@@ -331,11 +337,12 @@ export function applyDisembarkSoldier(
 }
 
 /**
- * Convert check: Build phase, your turn, your ship on or next to the target;
- * the target must be a coast vertex eligible for a settlement (distance rule,
- * no settlement, below the settlement cap), and you pay 1 wheat + 1 ore. A
- * ship stacked on the target does not block it — the converting ship is spent
- * and any other hull there simply stays anchored.
+ * Convert check: Action phase, your turn, your crewed ship settles on its own
+ * coast vertex (touching exactly one land hex) for 1 brick + 1 wheat — no
+ * road, no garrison. The ship must carry at least one troop (a stationed
+ * cannon aboard blocks settling until unstationed); an enemy soldier standing
+ * on the coast vertex blocks it, while friendly troops and other hulls stacked
+ * there do not.
  */
 export function canConvertShipToSettlement(
   room: GameRoom,
@@ -346,20 +353,21 @@ export function canConvertShipToSettlement(
   if (!room.shipsEnabled) return fail('Ships are disabled in this game');
   const turn = room.turnState;
   if (turn.player !== player.name) return fail('Not your turn');
-  if (turn.phase !== 'Build') return fail('Ships can only settle in the Build phase');
+  if (turn.phase !== 'Action') return fail('Ships can only settle in the Action phase');
   const board = room.board;
   const ship = board?.ships[shipId];
   if (!board || !ship) return fail('Ship not found');
   if (ship.ownerId !== player.name) return fail('You can only settle your own ship');
-  // A stationed cannon aboard blocks settling too: the cannon is emplaced and
-  // must unstation before the ship is spent.
-  if (troopsAboard(board, shipId).some((s) => s.type === 'cannon' && s.stationed))
-    return fail('Unstation the cannon aboard before settling the ship');
   const vertex = board.vertices[vertexId];
   if (!vertex) return fail('Vertex not found');
+  if (vertexId !== ship.vertexId) return fail('A ship can only settle on its own vertex');
   if (!isCoastVertex(board, vertexId)) return fail('Ships settle on coast vertices');
-  if (vertexId !== ship.vertexId && !adjacentVertexIds(board, ship.vertexId).includes(vertexId))
-    return fail('The ship must be on or next to that coast vertex');
+  const crew = troopsAboard(board, shipId);
+  if (crew.length === 0) return fail('At least one troop must be aboard to settle the ship');
+  // A stationed cannon aboard blocks settling too: the cannon is emplaced and
+  // must unstation before the ship is spent.
+  if (crew.some((s) => s.type === 'cannon' && s.stationed))
+    return fail('Unstation the cannon aboard before settling the ship');
   if (vertex.settlementId !== null) return fail('Vertex already occupied');
   if (playerSettlementVertexIds(board, player.name).length >= MAX_SETTLEMENTS)
     return fail(`You already have the maximum ${MAX_SETTLEMENTS} settlements (including cities)`);
@@ -370,8 +378,15 @@ export function canConvertShipToSettlement(
     return board.vertices[other]?.settlementId !== null;
   });
   if (hasAdjacentSettlement) return fail('Too close to an existing settlement');
+  // Enemy troops standing on the coast vertex block founding; a stacked hull
+  // and its crew do not — the converting ship is spent and any other hull
+  // there simply stays anchored.
+  const enemyOnFoot = Object.values(board.soldiers).some(
+    (s) => s.vertexId === vertexId && s.owner !== player.name && s.aboardShipId === null,
+  );
+  if (enemyOnFoot) return fail('Enemy troops occupy this coast vertex');
   if (!canAfford(player.resources, ShipSettlePrice))
-    return fail('Not enough resources (1 wheat, 1 ore)');
+    return fail('Not enough resources (1 brick, 1 wheat)');
   return pass;
 }
 
@@ -414,6 +429,8 @@ export function applyConvertShipToSettlement(
     troopIds,
     stationedTroopIds,
     shipVertexId,
+    paidPrice: ShipSettlePrice,
+    phase: 'Action',
   });
 }
 
@@ -439,6 +456,8 @@ export const SHIP_UNDO: Pick<UndoRules, 'buildShip' | 'moveShip' | 'embarkSoldie
         sailAllowance(room, room.roll, ship),
         (shipSteps[entry.shipId] ?? 0) + 1,
       );
+      // Undoing the sail restores the crew's ability to disembark.
+      room.turnState.shipsMoved = room.turnState.shipsMoved.filter((id) => id !== entry.shipId);
     },
   },
   embarkSoldier: {
@@ -468,9 +487,9 @@ export const SHIP_UNDO: Pick<UndoRules, 'buildShip' | 'moveShip' | 'embarkSoldie
     },
   },
   convertShipToSettlement: {
-    phase: 'Build',
+    phase: (entry) => entry.phase,
     reverse: (_room, board, player, entry) => {
-      player.resources = addPrice(player.resources, ShipSettlePrice);
+      player.resources = addPrice(player.resources, entry.paidPrice ?? ShipSettlePrice);
       delete board.settlements[entry.settlementId];
       const vertex = board.vertices[entry.vertexId];
       if (vertex?.settlementId === entry.settlementId) vertex.settlementId = null;

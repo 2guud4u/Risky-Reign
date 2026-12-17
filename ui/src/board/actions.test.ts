@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { boardActions, type BoardActionEmit } from './actions';
-import { canConvertShipToSettlement, planShipSail } from 'common';
+import { boardActions, nothingBuildable, type BoardActionEmit } from './actions';
+import { planShipSail } from 'common';
 import type { Board, PublicGameRoom, PublicPlayer, SoldierObj } from 'common';
 
 /**
@@ -120,6 +120,15 @@ describe('disembark bubble', () => {
     disembark?.choices?.[0].run?.();
     expect(landed).toEqual(['s2@S']);
     room.turnState.soldiersActedThisTurn = [];
+  });
+
+  it('greys out disembark after the ship sailed this turn', () => {
+    room.turnState.shipsMoved = ['ship1'];
+    board.soldiers = { s1: troop('s1') };
+    const disembark = catalog().find((a) => a.key === 'disembark');
+    expect(disembark?.choices?.[0].check.allowed).toBe(false);
+    expect(disembark?.choices?.[0].check.reason).toBe('The ship must wait a turn before disembarking');
+    room.turnState.shipsMoved = [];
   });
 });
 
@@ -260,31 +269,79 @@ it('offers the Sail bubble for an empty ship', () => {
   expect(sail!.check.allowed).toBe(true);
 });
 
-it('settles a ship on a vertex a rival ship is stacked on', () => {
-  const dock: Board = {
-    ...board,
-    vertices: {
-      ...board.vertices,
-      // C is a free coast vertex (no settlement) next to the ship's berth S.
-      C: { ...board.vertices.S, id: 'C', position: { x: 60, y: 0 }, hexIds: ['H'], roadIds: [] },
-    },
-    ships: {
-      ship1: { id: 'ship1', vertexId: 'S', ownerId: 'me' },
-      rival: { id: 'rival', vertexId: 'C', ownerId: 'opponent' },
-    },
-    soldiers: {},
+describe('settle ship bubble', () => {
+  const payer = { Wood: 0, Brick: 1, Sheep: 0, Wheat: 1, Ore: 0 };
+  const noBrick = { Wood: 0, Brick: 0, Sheep: 0, Wheat: 1, Ore: 1 };
+
+  /** A ship selection with `mate` aboard ship1 at S and `seat`'s hand set. */
+  const settle = (
+    resources: Partial<typeof payer>,
+    over: { room?: Partial<PublicGameRoom>; emit?: Partial<BoardActionEmit> } = {},
+  ) => {
+    const seat = { ...me, resources } as unknown as PublicPlayer;
+    const b = {
+      ...board,
+      soldiers: { mate: troop('mate', { vertexId: 'S', aboardShipId: 'ship1' }) },
+    } as unknown as Board;
+    return boardActions({
+      board: b,
+      room: { ...room, board: b, ...(over.room ?? {}) },
+      me: seat,
+      selection: { type: 'ship', id: 'ship1' },
+      selectedSoldierIds: [],
+      coachKey: null,
+      emit: { ...emit, ...(over.emit ?? {}) },
+    }).find((a) => a.key === 'convert');
   };
-  // The rule reads the server's GameRoom; the fields it touches are all here.
-  const buildRoom = {
-    ...room,
-    board: dock,
-    turnState: { ...room.turnState, phase: 'Build' },
-  } as unknown as Parameters<typeof canConvertShipToSettlement>[0];
-  const payer = {
-    name: 'me',
-    resources: { Wood: 1, Brick: 1, Sheep: 1, Wheat: 1, Ore: 1 },
-  } as unknown as PublicPlayer;
-  expect(canConvertShipToSettlement(buildRoom, payer, 'ship1', 'C').allowed).toBe(true);
+
+  it('confirms through the emitter at the ship own vertex', () => {
+    const sent: [string, string][] = [];
+    const action = settle(payer, {
+      emit: { convertShipToSettlement: (shipId: string, v: string) => sent.push([shipId, v]) },
+    });
+    expect(action?.label).toBe('Settle Ship');
+    expect(action?.check.allowed).toBe(true);
+    action?.run?.();
+    expect(sent).toEqual([['ship1', 'S']]);
+  });
+
+  it('carries the shared disabled reason for an empty ship', () => {
+    const seat = { ...me, resources: payer } as unknown as PublicPlayer;
+    const b = { ...board, soldiers: {} } as unknown as Board;
+    const action = boardActions({
+      board: b, room: { ...room, board: b }, me: seat,
+      selection: { type: 'ship', id: 'ship1' }, selectedSoldierIds: [], coachKey: null,
+      emit,
+    }).find((a) => a.key === 'convert');
+    expect(action?.check.allowed).toBe(false);
+    expect(action?.check.reason).toMatch(/at least one troop/i);
+  });
+
+  it('carries the shared disabled reason when Brick is missing', () => {
+    const action = settle(noBrick);
+    expect(action?.check.allowed).toBe(false);
+    expect(action?.check.reason).toMatch(/brick/i);
+  });
+
+  it('is absent in Build even when the old recipe could be afforded', () => {
+    const seat = { ...me, resources: { ...payer, Ore: 1 } } as unknown as PublicPlayer;
+    const b = {
+      ...board,
+      soldiers: { mate: troop('mate', { vertexId: 'S', aboardShipId: 'ship1' }) },
+    } as unknown as Board;
+    const buildRoom = {
+      ...room,
+      board: b,
+      turnState: { ...room.turnState, phase: 'Build' },
+    } as unknown as PublicGameRoom;
+    const actions = boardActions({
+      board: b, room: buildRoom, me: seat,
+      selection: { type: 'ship', id: 'ship1' }, selectedSoldierIds: [], coachKey: null,
+      emit,
+    });
+    expect(actions.find((a) => a.key === 'convert')).toBeUndefined();
+    expect(nothingBuildable(buildRoom, seat)).toBe(true);
+  });
 });
 
 it('commands the selected ship’s cannon, not a cannon at the same dock', () => {

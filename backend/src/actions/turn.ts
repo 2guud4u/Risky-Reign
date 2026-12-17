@@ -45,6 +45,19 @@ function reverseUndo<Kind extends keyof UndoEntryByKind>(
   undoRules[kind].reverse(room, board, player, entry);
 }
 
+/**
+ * The phase a stored entry may be undone in: a static phase for every rule
+ * except the ship conversion, whose phase varies per entry (it ran in Build
+ * before the Action-phase conversion landed).
+ */
+function undoPhase<Kind extends keyof UndoEntryByKind>(
+  kind: Kind,
+  entry: UndoEntryByKind[Kind],
+): 'Build' | 'Action' {
+  const phase = undoRules[kind].phase;
+  return typeof phase === 'function' ? phase(entry) : phase;
+}
+
 export const TURN_ACTIONS: Record<string, ActionEntry> = {
   // Rolling one die per click during the Dice phase; a 7 sets up the
   // discards + robber move, any other total pays out and advances.
@@ -150,7 +163,7 @@ export const TURN_ACTIONS: Record<string, ActionEntry> = {
       const turnState = room.turnState;
       const entry = turnState.undoLog[turnState.undoLog.length - 1];
       if (!entry) return fail('Nothing to undo');
-      if (turnState.phase !== undoRules[entry.kind].phase) {
+      if (turnState.phase !== undoPhase(entry.kind, entry)) {
         return fail('Cannot undo after the turn has ended');
       }
       const actingPlayer = room.players.find((p) => p.name === turnState.player);

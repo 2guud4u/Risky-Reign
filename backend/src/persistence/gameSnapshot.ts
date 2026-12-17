@@ -13,7 +13,7 @@ import { DEV_PRESET } from '../devPreset';
  * a `migrate` arm when a rules change alters what must be persisted.
  */
 
-export const SNAPSHOT_VERSION = 5;
+export const SNAPSHOT_VERSION = 6;
 
 /** Persistent player: identity + game state + seat token (kept so a live
     socket's saved token still re-attaches after a server restart). Runtime
@@ -63,6 +63,8 @@ export function fromSnapshot(id: string, snap: GameSnapshot): GameRoom {
     wallGate: snap.wallGate ?? null,
     cannonShot: snap.cannonShot ?? null,
     phaseTimerRemainingMs: null,
+    // Snapshots written before the no-disembark rule: no ship sailed yet.
+    ...(snap.turnState ? { turnState: { ...snap.turnState, shipsMoved: snap.turnState.shipsMoved ?? [] } } : {}),
     // Snapshots written before room passwords existed are open rooms.
     passwordHash: snap.passwordHash ?? null,
     bonuses: {
@@ -108,6 +110,9 @@ export function fromSnapshot(id: string, snap: GameSnapshot): GameRoom {
  * v4 → v5 removes the battle repositioning phase: an in-flight
  * 'repositioning' battle becomes 'finished' and its reposition bookkeeping
  * is dropped — soldiers stay wherever they already are.
+ * v5 → v6 records the ship conversion's paid price and phase on its undo
+ * entry, so a conversion saved in the old Build phase can still be undone
+ * after upgrading — refunding exactly what was paid back then.
  */
 export function migrate(snapshot: unknown, fromVersion: number): GameSnapshot {
   if (fromVersion === SNAPSHOT_VERSION) return snapshot as GameSnapshot;
@@ -121,6 +126,7 @@ export function migrate(snapshot: unknown, fromVersion: number): GameSnapshot {
       soldier.aboardShipId ??= null;
     }
     if (snap.turnState) snap.turnState.shipSteps ??= {};
+    if (snap.turnState) snap.turnState.shipsMoved ??= [];
     snap.cannonsEnabled ??= true;
     snap.wallsEnabled ??= true;
     snap.shipsEnabled ??= true;
@@ -143,6 +149,16 @@ export function migrate(snapshot: unknown, fromVersion: number): GameSnapshot {
     if (battle.phase === 'repositioning') battle.phase = 'finished';
     delete battle.injuredSettled;
     delete battle.repositionTurn;
+  }
+  if (fromVersion <= 5) {
+    // v5 conversions predate the paidPrice/phase undo fields: they ran in the
+    // Build phase and cost 1 wheat + 1 ore (the pre-Action-phase recipe).
+    // Fill only the conversion entries; unrelated entries keep their shape.
+    for (const entry of snap.turnState?.undoLog ?? []) {
+      if (entry.kind !== 'convertShipToSettlement') continue;
+      entry.phase ??= 'Build';
+      entry.paidPrice ??= { Wood: 0, Brick: 0, Sheep: 0, Wheat: 1, Ore: 1 };
+    }
   }
   return snap;
 }

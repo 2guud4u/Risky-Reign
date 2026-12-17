@@ -40,6 +40,12 @@ describe('searchEntries', () => {
     expect(ids).toEqual(expect.arrayContaining(['wall', 'cost-wall']));
   });
 
+  it('finds the ship-settle row by its new price but not by ore', () => {
+    const hits = searchEntries(entries, '1 brick 1 wheat').map((e) => e.id);
+    expect(hits).toContain('cost-ship-settle');
+    expect(searchEntries(entries, 'ore').map((e) => e.id)).not.toContain('cost-ship-settle');
+  });
+
   it('returns everything for a blank query', () => {
     expect(searchEntries(entries, '   ')).toBe(entries);
   });

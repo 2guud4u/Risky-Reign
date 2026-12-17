@@ -47,7 +47,7 @@ export const vertexBuildActions = (input: BoardActionsInput, vertex: VertexNode,
       costText: 'Knight card',
       check: canKnightSpawnAt(input.board, me.name, vertex.id),
       run: () => emit.knightSpawnSoldier(vertex.id),
-      family: 'build',
+      family: 'setup',
       closeOnRun: true,
     });
   }
@@ -103,7 +103,7 @@ export const vertexBuildActions = (input: BoardActionsInput, vertex: VertexNode,
       check: rules.soldierCheck(vertex.id),
       run: send(emit.recruitSoldier, 'soldier'),
       // Recruiting keeps the corner selected so you can recruit again or act.
-      family: 'build',
+      family: 'troops',
     });
   }
 

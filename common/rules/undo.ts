@@ -8,7 +8,8 @@ export type UndoEntryByKind = { [Entry in UndoEntry as Entry['kind']]: Entry };
 /** The owner of each forward rule supplies its inverse and eligible phase. */
 export type UndoRules = {
   [Kind in keyof UndoEntryByKind]: {
-    phase: 'Build' | 'Action';
+    /** The phase the entry may be undone in; per-entry when it varies. */
+    phase: 'Build' | 'Action' | ((entry: UndoEntryByKind[Kind]) => 'Build' | 'Action');
     reverse: (room: GameRoom, board: Board, player: Player, entry: UndoEntryByKind[Kind]) => void;
   };
 };
