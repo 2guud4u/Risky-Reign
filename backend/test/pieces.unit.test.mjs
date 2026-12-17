@@ -1235,20 +1235,20 @@ test("ships stack: sailing into a vertex a rival hull sits on is legal below the
   assert.equal(rival.vertexId, c); // the rival stayed put, docked alongside
 });
 
-test("a stack of four is the ceiling — the fifth ship is refused to build and to sail into", () => {
+test("a stack of two is the ceiling — the third ship is refused to build and to sail into", () => {
   const room = freshRoom();
   const [c, w] = coastPair(room);
   for (let i = 0; i < common.MAX_SHIPS_PER_VERTEX; i++) ship(room, "B", c);
-  // Build: refused once the vertex holds four (and it is A's Build phase).
+  // Build: refused once the vertex holds the cap (and it is A's Build phase).
   phase(room, "Build", "A");
   const build = run(room, "buildShip", "A", { vertexId: c });
-  assert.match(build.error, /vertex is full \(4 ships\)/);
+  assert.match(build.error, /vertex is full \(\d+ ships\)/);
   // Sail-in: refused for the same reason.
   phase(room, "Action", "A");
   const sailor = ship(room, "A", w);
   room.turnState.shipSteps[sailor.id] = 4;
   const sail = run(room, "moveShip", "A", { shipId: sailor.id, vertexId: c });
-  assert.match(sail.error, /vertex is full \(4 ships\)/);
+  assert.match(sail.error, /vertex is full \(\d+ ships\)/);
 });
 
 test("converting a ship no longer refuses a vertex a rival ship is stacked on", () => {

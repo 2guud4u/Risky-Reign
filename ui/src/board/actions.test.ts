@@ -190,9 +190,9 @@ it('plots one sail per destination: shortest path, hops within the wind', () => 
     turnState: { ...room.turnState, shipSteps: { ship1: 1 } },
   };
   expect([...planShipSail(short, me.name, 'ship1').paths.keys()]).toEqual(['C']);
-  // An empty ship cannot sail at all.
+  // An empty ship can still sail — it belongs to whoever moves it.
   const empty = planShipSail({ ...room, board: coast }, me.name, 'ship1');
-  expect(empty.check.allowed).toBe(false);
+  expect(empty.check.allowed).toBe(true);
 });
 
 it('refuses a sail through a rival hull that seals the route', () => {
@@ -234,7 +234,7 @@ it('refuses a sail-in only once the vertex holds two ships', () => {
       ...board.edges,
       SW: { ...board.edges.SC, id: 'SW', vertexAId: 'S', vertexBId: 'W' },
     },
-    // A crew aboard: an empty ship cannot sail at all.
+    // A crew aboard so the ship is crewed (the test targets the stack cap).
     soldiers: { mate: troop('mate', { vertexId: 'S', aboardShipId: 'ship1' }) },
   };
   const at = (n: number) => ({
@@ -252,13 +252,12 @@ it('refuses a sail-in only once the vertex holds two ships', () => {
   expect(full.paths.has('W')).toBe(false);
 });
 
-it('greys the Sail bubble out for an empty ship', () => {
-  // The catalog's ship1 sits on S with no crew: the bubble shows but refuses.
+it('offers the Sail bubble for an empty ship', () => {
+  // The catalog's ship1 sits on S with no crew: an empty ship can still sail.
   board.soldiers = {};
   const sail = catalog().find((a) => a.key === 'sail');
   expect(sail).toBeDefined();
-  expect(sail!.check.allowed).toBe(false);
-  expect(sail!.check.reason).toMatch(/crew/i);
+  expect(sail!.check.allowed).toBe(true);
 });
 
 it('settles a ship on a vertex a rival ship is stacked on', () => {
