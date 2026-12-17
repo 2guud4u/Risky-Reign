@@ -630,11 +630,25 @@ test("landing only on the ship’s own coast vertex", () => {
   assert.equal(t.aboardShipId, null);
 });
 
-test("ship may dock over a settlement, but its crew must land to capture or attack", () => {
+test("ship may dock over a settlement: its crew fights from the ship, captures only after landing", () => {
   const room = freshRoom();
+  room.players.push({
+    id: "sock-D",
+    name: "D",
+    color: "#e11",
+    token: "t-D",
+    resources: { Wood: 9, Brick: 9, Sheep: 9, Wheat: 9, Ore: 9 },
+    victoryPoints: 0,
+    eliminated: false,
+    connected: true,
+    developmentCards: [],
+    freeRoadsLeft: 0,
+    devCardsBoughtThisTurn: 0,
+  });
+  room.turnState.playerOrder.push("D");
   const [c, w] = coastPair(room);
   settlement(room, "B", c);
-  soldier(room, "B", c);
+  soldier(room, "B", c, { owner: "D" });
   const sh = ship(room, "A", w);
   const t = soldier(room, "A", w, { aboardShipId: sh.id });
   room.turnState.shipSteps[sh.id] = 2;
@@ -643,15 +657,101 @@ test("ship may dock over a settlement, but its crew must land to capture or atta
     undefined,
   );
   assert.equal(t.vertexId, c);
+  // Aboard at the ship's own vertex the crew may start the fight...
   assert.equal(
     run(room, "startAttack", "A", { soldierIds: [t.id], targetVertexId: c })
       .error,
-    "Land your troops before attacking",
+    undefined,
+  );
+  assert.ok(room.battleState);
+  // ...while the fight holds the board, nothing else may run.
+  assert.equal(
+    run(room, "captureSettlement", "A", { soldierId: t.id, vertexId: c })
+      .error,
+    "A battle is in progress",
+  );
+  // Once the fight is over, landing still gates the capture (the attack
+  // already spent the soldier's action, so the aboard guard is what stops
+  // it — not the action gate).
+  room.battleState = null;
+  room.turnState.soldiersActedThisTurn = room.turnState.soldiersActedThisTurn.filter(
+    (id) => id !== t.id,
   );
   assert.equal(
-    run(room, "captureSettlement", "A", { soldierId: t.id, vertexId: c }).error,
+    run(room, "captureSettlement", "A", { soldierId: t.id, vertexId: c })
+      .error,
     "Land your troops before capturing",
   );
+});
+
+test("ship crews fight each other at a shared vertex", () => {
+  const room = freshRoom();
+  room.players.push({
+    id: "sock-D",
+    name: "D",
+    color: "#e11",
+    token: "t-D",
+    resources: { Wood: 9, Brick: 9, Sheep: 9, Wheat: 9, Ore: 9 },
+    victoryPoints: 0,
+    eliminated: false,
+    connected: true,
+    developmentCards: [],
+    freeRoadsLeft: 0,
+    devCardsBoughtThisTurn: 0,
+  });
+  room.turnState.playerOrder.push("D");
+  const [c] = coastPair(room);
+  // Two hulls share the coast vertex, each with a cannon aboard — the crew
+  // fight from their own ship's vertex.
+  const mine = ship(room, "A", c);
+  const theirs = ship(room, "D", c);
+  const gun = soldier(room, "A", c, { type: "cannon", stationed: true, aboardShipId: mine.id });
+  const mate = soldier(room, "A", c, { aboardShipId: mine.id });
+  const rivalGun = soldier(room, "D", c, { type: "cannon", stationed: true, aboardShipId: theirs.id });
+  const rivalMate = soldier(room, "D", c, { aboardShipId: theirs.id });
+  assert.equal(
+    run(room, "startAttack", "A", {
+      soldierIds: [gun.id, mate.id],
+      targetVertexId: c,
+      defenderName: "D",
+    }).error,
+    undefined,
+  );
+  const battle = room.battleState;
+  assert.ok(battle);
+  assert.equal(battle.defender, "D");
+  assert.deepEqual(
+    battle.states.A.soldiers.map((s) => s.soldier.id).sort(),
+    [gun.id, mate.id].sort(),
+  );
+  assert.deepEqual(
+    battle.states.D.soldiers.map((s) => s.soldier.id).sort(),
+    [rivalGun.id, rivalMate.id].sort(),
+  );
+  // Every crew member's action is spent by the attack.
+  for (const id of [gun.id, mate.id]) {
+    assert.ok(room.turnState.soldiersActedThisTurn.includes(id));
+  }
+  // The fight runs to a round: all four troops roll and pair off, the round
+  // resolves — the whole crew, aboard or not, takes part. (Dice are random,
+  // so pin them: A rolls 3, D rolls 2 — the rival cannon dies on the lost
+  // roll, the battle ends on its own, and A is credited the win.)
+  withRoll(3, () => {
+    for (const id of [gun.id, mate.id]) {
+      assert.equal(run(room, "rollBattleDie", "A", { soldierId: id }).error, undefined);
+    }
+  });
+  withRoll(2, () => {
+    for (const id of [rivalGun.id, rivalMate.id]) {
+      assert.equal(run(room, "rollBattleDie", "D", { soldierId: id }).error, undefined);
+    }
+  });
+  assert.equal(room.battleState.resolvedRound.length, 2);
+  assert.deepEqual(
+    room.battleState.resolvedRound.map((p) => p.outcome),
+    ["killDefender", "injureDefender"],
+  );
+  assert.equal(room.battleState.phase, "finished");
 });
 
 test("a settlement cannot be built under a ship", () => {

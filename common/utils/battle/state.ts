@@ -69,9 +69,13 @@ export function canStartBattle(
       return { allowed: false, reason: 'Soldier was just created and cannot attack this turn' };
     }
 
-    // GLOSSARY "Ship": troops aboard must land before they start a fight.
+    // GLOSSARY "Ship": a ship's crew fights from its own vertex — aboard is
+    // fine there; troops only have to land to fight anywhere else.
     if (soldier.aboardShipId !== null) {
-      return { allowed: false, reason: 'Land your troops before attacking' };
+      const ship = board.ships[soldier.aboardShipId];
+      if (ship?.vertexId !== soldier.vertexId) {
+        return { allowed: false, reason: 'Land your troops before attacking' };
+      }
     }
   }
 

@@ -112,10 +112,11 @@ export const cannonActions = (
     }
 
     // Cannons join any attack at this vertex — a duel is still a battle like
-    // any other, and the picked infantry here fight alongside them. The menu
-    // covers every enemy owner on the vertex; its key keeps it distinct from
-    // the infantry-only attack bubble on the same vertex.
-    if (onLand) {
+    // any other, and the picked infantry here fight alongside them (a ship's
+    // selection commands its crew the same way). The menu covers every enemy
+    // owner on the vertex; its key keeps it distinct from the infantry-only
+    // attack bubble on the same vertex.
+    if (onLand || onShip) {
       const attack = attackMenu(input, vertex, rules, [...cannons, ...infantry], 'attack');
       if (attack) actions.push(attack);
     }

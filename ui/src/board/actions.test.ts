@@ -448,3 +448,64 @@ it('leaves the infantry attack bubble alone when no cannon is picked', () => {
   expect(actions.filter((a) => a.key === 'attack')).toHaveLength(1);
   expect(actions.find((a) => a.key === 'attack')?.label).toBe('Attack with 1');
 });
+
+it('lets a ship’s crew fight from the ship’s own vertex', () => {
+  // The reported case: a ship with a cannon and two soldiers selected, an
+  // enemy ship stacked on the same vertex — the whole crew gets one attack.
+  const rival = { ...me, name: 'rival' };
+  const berth: Board = {
+    ...board,
+    ships: {
+      ...board.ships,
+      ship2: { id: 'ship2', vertexId: 'S', ownerId: rival.name },
+    },
+    soldiers: {
+      gun: troop('gun', { type: 'cannon' }),
+      mate: troop('mate'),
+      pal: troop('pal'),
+      enemy: troop('enemy', { owner: rival.name, aboardShipId: 'ship2' }),
+    },
+  };
+  const sent: string[][] = [];
+  const actions = boardActions({
+    board: berth, room: { ...room, board: berth, players: [me, rival] }, me,
+    selection: { type: 'ship', id: 'ship1' }, selectedSoldierIds: ['gun', 'mate', 'pal'], coachKey: null,
+    emit: { ...emit, startAttack: (ids, at, defender) => sent.push([...ids, at, defender!]) },
+  });
+  const attack = actions.find((a) => a.key === 'attack');
+  expect(attack?.label).toBe('Attack with 3');
+  expect(attack?.check.allowed).toBe(true);
+  attack?.choices?.[0].run?.();
+  expect(sent).toEqual([['gun', 'mate', 'pal', 'S', 'rival']]);
+  // One combined menu — not a second infantry-only copy.
+  expect(actions.filter((a) => a.key === 'attack')).toHaveLength(1);
+});
+
+it('offers the crew attack even when only soldiers are picked', () => {
+  const rival = { ...me, name: 'rival' };
+  const berth: Board = {
+    ...board,
+    ships: {
+      ...board.ships,
+      ship2: { id: 'ship2', vertexId: 'S', ownerId: rival.name },
+    },
+    soldiers: {
+      gun: troop('gun', { type: 'cannon' }),
+      mate: troop('mate'),
+      pal: troop('pal'),
+      enemy: troop('enemy', { owner: rival.name, aboardShipId: 'ship2' }),
+    },
+  };
+  const sent: string[][] = [];
+  const actions = boardActions({
+    board: berth, room: { ...room, board: berth, players: [me, rival] }, me,
+    selection: { type: 'ship', id: 'ship1' }, selectedSoldierIds: ['mate', 'pal'], coachKey: null,
+    emit: { ...emit, startAttack: (ids, at, defender) => sent.push([...ids, at, defender!]) },
+  });
+  const attack = actions.find((a) => a.key === 'attack');
+  expect(attack?.label).toBe('Attack with 2');
+  attack?.choices?.[0].run?.();
+  expect(sent).toEqual([['mate', 'pal', 'S', 'rival']]);
+  // No cannon picked: exactly one menu, the infantry-only one.
+  expect(actions.filter((a) => a.key === 'attack')).toHaveLength(1);
+});

@@ -51,13 +51,14 @@ export const soldierActions = (
   // A land selection can pick individual sprites. A ship commands its crew —
   // the toggle covers soldiers only, cannons are picked via cannonActions.
   const soldierIds = actableIds.filter((id) => board.soldiers[id]?.type !== 'cannon');
-  // Whether any picked cannon can join an attack — then `cannonActions`'
-  // combined bubble covers this vertex and the infantry-only menu here would
-  // be a second, weaker copy of the same offer.
-  const pickedIds = onLand
-    ? input.selectedSoldierIds.filter((id) => actableIds.includes(id))
-    : [];
-  const infantryOnlyPicked = () => pickedIds.every((id) => board.soldiers[id]?.type !== 'cannon');
+  // Whether any picked cannon joins the attack — on land the pick list holds
+  // both kinds; a ship selection's pick list also carries the crew cannons,
+  // so check the picked ids directly. Then `cannonActions`' combined bubble
+  // covers this vertex and the infantry-only menu here would be a second,
+  // weaker copy of the same offer.
+  const noCannonPicked = input.selectedSoldierIds.every(
+    (id) => board.soldiers[id]?.type !== 'cannon'
+  );
   if ((onLand || onShip) && soldierIds.length >= 2) {
     const allSelected = group.length === soldierIds.length;
     actions.push({
@@ -160,10 +161,10 @@ export const soldierActions = (
   }
 
   // Attack: the shared per-defender menu (healthy picks fight; injured stay).
-  // When a picked cannon can join, `cannonActions` offers the combined
-  // cannon + infantry bubble instead — offering both would be two identical
-  // menus.
-  if (onLand && infantryOnlyPicked()) {
+  // A ship's crew fights from the ship's own vertex. When a picked cannon is
+  // selected, `cannonActions` offers the combined cannon + infantry bubble
+  // instead — offering both would be two identical menus.
+  if ((onLand || onShip) && noCannonPicked) {
     const attack = attackMenu(input, vertex, rules, group);
     if (attack) actions.push(attack);
   }

@@ -72,8 +72,8 @@ Ships stack: up to 2 of them may share one water vertex, any mix of owners. Each
 Carries at most 4 slots of troops — a cannon takes 2 slots. Boarding and landing each cost the soldier's action and happen only on the ship's own coast vertex — a ship in open sea can't load or unload.
 Wind Movement: each ship moves ceil(this turn's dice roll / 2) during each player's own Action phase — a rolled 7 still gives 4. Moving the ship doesn't use the troops' actions.
 An empty ship belongs to whoever sails or boards it. A ship with troops aboard answers only to its owner, and other players can't board it.
-Troops aboard can be attacked like any troops on that vertex, but they must land before they can capture or start a fight.
-If cannon aboard, it can attack (naval artillery, 1 intersection from the ship's vertex). Station rules apply — and a stationed cannon aboard blocks the whole ship from sailing or settling until it unstations.
+Troops aboard can be attacked like any troops on that vertex. A ship's crew can start a fight from the ship's own vertex; troops must land before they capture or start a fight anywhere else.
+A cannon aboard can also fire as naval artillery (1 intersection from the ship's vertex). Station rules apply — and a stationed cannon aboard blocks the whole ship from sailing or settling until it unstations.
 A Knight spawned where your troops are all aboard a ship joins them aboard.
 Can be turned into a settlement on its own or an adjacent coast vertex with 1 wheat and 1 ore. The distance rule applies. No free garrison soldier. A ship stacked on the target doesn't block the settlement — your hull is spent and any other ship there stays anchored.
 The Admiral: own the largest fleet (at least 3 ships, strictly more than every rival — the holder keeps it on a tie). Worth 1 victory point, and each ship the holder owns gets +1 movement per Action phase.
