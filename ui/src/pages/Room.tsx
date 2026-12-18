@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
+import { Smartphone } from 'lucide-react';
 import { useGameActions, useGameState } from '../contexts/GameContext';
 import { useSocket } from '../contexts/SocketContext';
 import WaitingRoom from '../containers/WaitingRoom';
@@ -7,6 +8,46 @@ import VictoryOverlay from '../containers/VictoryOverlay';
 import GameIcon from '../components/ui/GameIcon';
 import { readSavedSession, saveSession, clearSavedSession } from '../utils/session';
 import Button from '../components/ui/Button';
+
+// Limit the prompt to phone-sized touch viewports, not narrow desktop windows or tablets.
+const PORTRAIT_PHONE = '(orientation: portrait) and (pointer: coarse) and (width < 600px)';
+
+function RotatePhonePrompt() {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current!;
+    const portrait = window.matchMedia(PORTRAIT_PHONE);
+    const sync = () => {
+      // A native modal blocks keyboard and pointer access even to controls
+      // portaled to <body>, without unmounting the live game.
+      if (portrait.matches) dialog.showModal();
+      else dialog.close();
+    };
+
+    sync();
+    portrait.addEventListener('change', sync);
+    return () => portrait.removeEventListener('change', sync);
+  }, []);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="rotate-phone-title"
+      aria-describedby="rotate-phone-instructions"
+      onCancel={(event) => event.preventDefault()}
+      className="fixed inset-0 m-0 h-dvh w-full max-h-none max-w-none overflow-y-auto bg-canvas p-0 text-ink"
+    >
+      <div className="safe-inset flex min-h-full">
+        <div className="m-auto flex w-full max-w-xs flex-col items-center gap-2 p-6 text-center">
+          <Smartphone aria-hidden="true" size={44} className="mb-3 rotate-90 text-ink-soft" />
+          <h1 id="rotate-phone-title" className="text-2xl font-bold">Rotate your phone</h1>
+          <p id="rotate-phone-instructions" className="text-ink-soft">Turn it sideways to play.</p>
+        </div>
+      </div>
+    </dialog>
+  );
+}
 
 /**
  * The room shell: whatever state the room is in, this picks the surface —
@@ -23,10 +64,18 @@ const RoomPage: React.FC<{ error: string | null; onCustomizeGame?: () => void }>
     return <p className="text-center text-ink-faint">Loading game...</p>;
   }
 
-  // Spectating (no seat): a started game renders read-only; if the room was
-  // reset back to the lobby, offer to join it as a new player.
+  if (gameRoom.gameStatus !== 'waiting') {
+    return (
+      <>
+        <Game />
+        {gameRoom.gameStatus === 'finished' && <VictoryOverlay />}
+        <RotatePhonePrompt />
+      </>
+    );
+  }
+
+  // Spectating (no seat): if the room went back to waiting, offer to join.
   if (!currentPlayer) {
-    if (gameRoom.gameStatus !== 'waiting') return gameRoom.gameStatus === 'finished' ? <><Game /><VictoryOverlay /></> : <Game />;
     return (
       <div className="flex items-center justify-center min-h-dvh w-full p-4">
         <div className="parchment-card p-6 pt-7 w-full max-w-[420px] text-center flex flex-col gap-3">
@@ -61,23 +110,7 @@ const RoomPage: React.FC<{ error: string | null; onCustomizeGame?: () => void }>
     );
   }
 
-  // Waiting room: players gather, pick their color, then the host starts the game.
-  if (gameRoom.gameStatus === 'waiting') {
-    return <WaitingRoom error={error} onCustomizeGame={onCustomizeGame} />;
-  }
-
-  // Game over: the first player to reach WIN_VP victory points wins.
-  // Shown as an overlay on top of the board (the board stays visible behind).
-  if (gameRoom.gameStatus === 'finished') {
-    return (
-      <>
-        <Game />
-        <VictoryOverlay />
-      </>
-    );
-  }
-
-  return <Game />;
+  return <WaitingRoom error={error} onCustomizeGame={onCustomizeGame} />;
 };
 
 export default RoomPage;
