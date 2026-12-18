@@ -1,7 +1,6 @@
 import { BattleBar } from '../battle/BattleScene';
 import { CannonBar } from '../battle/CannonScene';
 import DevCardPrompt from '../DevCardPrompt';
-import DiceDisplay from '../DiceDisplay';
 import DiscardPrompt from '../DiscardPrompt';
 import NoticeRail from '../NoticeRail';
 import StealPrompt from '../StealPrompt';
@@ -18,13 +17,12 @@ function layer(active: boolean) {
 }
 
 export default function PendingActionSurfaces({ presentation }: { presentation: PendingPresentation }) {
-  const { notices, dice, discard, steal, wallGate, development, foreground } = presentation;
+  const { notices, discard, steal, wallGate, development, foreground } = presentation;
   // A resolved gate's result lingers on screen after the room clears it.
   const gateHeld = useWallGateShown() && foreground === null;
   return (
     <>
       <NoticeRail notices={notices} />
-      <DiceDisplay dice={dice} />
       {/* Battles and cannon shots are drawn on the board; these bars only span the bottom. */}
       <div {...layer(foreground === 'battle')}><BattleBar /></div>
       <div {...layer(foreground === 'cannon')}><CannonBar /></div>

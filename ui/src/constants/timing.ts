@@ -23,9 +23,8 @@ export const BUILD_PUFF_MS = 620;
     with a soft pop, like DragOverlays' settle. */
 export const POP_SPRING = { type: 'spring' as const, stiffness: 520, damping: 24 };
 
-/** ms per card flight: a quick hop from source to tray, not a replay that
-    outlasts the next action. */
-export const GAIN_DURATION = 600;
+/** ms per resource gain flight from its source to the hand tray. */
+export const GAIN_DURATION = 800;
 /** ms offset between successive cards. */
 export const GAIN_STAGGER = 70;
 /** ms per card flight for the spend (build) animation. */

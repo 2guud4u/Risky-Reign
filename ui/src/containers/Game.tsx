@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { useGameActions, useGameState } from '../contexts/GameContext';
+import { GameRoomPresentation, useGameActions, useGameState } from '../contexts/GameContext';
 import { useSocket } from '../contexts/SocketContext';
 import BoardView from './BoardView';
 import PendingActionSurfaces from './game/PendingActionSurfaces';
+import DiceDisplay from './DiceDisplay';
 import { presentPendingActions } from './game/pendingPresentation';
 import ResourceGainLayer from '../components/ResourceGainLayer';
 import ResourceSpendLayer from '../components/ResourceSpendLayer';
@@ -17,7 +18,7 @@ import PlayersButton from '../components/board/PlayersButton';
 import ChatButton from '../components/board/ChatButton';
 import TutorialCoach from './TutorialCoach';
 import { setTutorialHints, useTutorialHints } from '../utils/tutorial';
-import { GAME_HEX_SIZE, shipStepsForTurn } from 'common';
+import { GAME_HEX_SIZE, shipStepsForTurn, type PublicGameRoom } from 'common';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
 import GearMenu from '../components/ui/GearMenu';
@@ -33,13 +34,23 @@ import { WallGateHoldProvider } from './WallGatePrompt';
 import RobberFightNotice from './game/RobberFightNotice';
 import VictoryOverlay from './VictoryOverlay';
 
+/** Counts rolls: bumps each time the dice reset to unrolled, so each turn's throw gets its own id. */
+function useRollEpoch(empty: boolean): number {
+  const [epoch, setEpoch] = useState(0);
+  const [prevEmpty, setPrevEmpty] = useState(empty);
+  if (empty !== prevEmpty) {
+    setPrevEmpty(empty);
+    if (empty) setEpoch(epoch + 1);
+  }
+  return epoch;
+}
 
 /**
  * The game screen: the board fills the whole window. Map controls (trade,
  * players, build bubbles, resources) sit on top of it; modals and overlays
  * (battle, prompts, turn status, dice) float above everything.
  */
-const GameScreen: React.FC = () => {
+const GameScreen: React.FC<{ rollId: string; unrevealedRoll: PublicGameRoom['roll'] | null }> = ({ rollId, unrevealedRoll }) => {
   const { gameRoom, currentPlayer } = useGameState();
   // While dice are in the air the corner pill would spoil the result.
   const { busy: diceBusy } = useDiceTray();
@@ -345,27 +356,53 @@ const GameScreen: React.FC = () => {
       {/* Robber-fight verdict, held until the fight's dice land. */}
       <RobberFightNotice />
 
+      <DiceDisplay
+        rollId={rollId}
+        dice={unrevealedRoll ? { ...pending.dice, roll: unrevealedRoll, mode: 'result' } : pending.dice}
+      />
       <PendingActionSurfaces presentation={pending} />
       {gameRoom.gameStatus === 'finished' && <VictoryOverlay />}
     </div>
   );
 };
 
-/** The 3D dice overlay spans the whole game screen, above every modal. The
- *  battle and cannon scenes share their state between the board and their
- *  bottom bars; the board frames its focus above whichever bar is up. */
+function GamePresentation() {
+  const live = useGameState();
+  const { gameRoom } = live;
+  const { isUnsettled } = useDiceTray();
+  const roll = gameRoom?.roll ?? null;
+  const complete = !!roll && roll.die1 !== null && roll.die2 !== null;
+  const epoch = useRollEpoch(!roll || (roll.die1 === null && roll.die2 === null));
+  const rollId = `turn-dice:${epoch}`;
+  const [beforeResult, setBeforeResult] = useState<typeof live | null>(null);
+  const playing = gameRoom?.gameStatus === 'playing';
+  const awaitingValues = playing && gameRoom.turnState.phase === 'Dice' && !complete;
+  const held = playing && complete && isUnsettled(rollId) && beforeResult?.gameRoom?.id === gameRoom.id
+    ? beforeResult
+    : null;
+
+  // Keep the board, notices, phase and hand on the same pre-result snapshot.
+  // Only the dice need the live values so they can land on the server's faces.
+  if (awaitingValues && beforeResult !== live) setBeforeResult(live);
+  else if (!awaitingValues && !held && beforeResult) setBeforeResult(null);
+
+  return (
+    <GameRoomPresentation value={held ?? live}>
+      <FocusBarProvider>
+        <WallGateHoldProvider>
+          <BattleSceneProvider>
+            <CannonSceneProvider>
+              <GameScreen rollId={rollId} unrevealedRoll={held ? roll : null} />
+            </CannonSceneProvider>
+          </BattleSceneProvider>
+        </WallGateHoldProvider>
+      </FocusBarProvider>
+    </GameRoomPresentation>
+  );
+}
+
 const Game: React.FC = () => (
-  <DiceTrayProvider>
-    <FocusBarProvider>
-      <WallGateHoldProvider>
-        <BattleSceneProvider>
-          <CannonSceneProvider>
-            <GameScreen />
-          </CannonSceneProvider>
-        </BattleSceneProvider>
-      </WallGateHoldProvider>
-    </FocusBarProvider>
-  </DiceTrayProvider>
+  <DiceTrayProvider><GamePresentation /></DiceTrayProvider>
 );
 
 export default Game;

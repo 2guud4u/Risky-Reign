@@ -245,7 +245,7 @@ export function applyFireRangedShot(
 ): void {
   const board = room.board!;
   room.turnState.soldiersActedThisTurn.push(soldierId);
-  room.turnState.undoLog = [];
+  room.turnState.undoLog.length = 0;
   if (chained) {
     player.resources = subtractPrice(player.resources, {
       Wood: 0, Brick: 0, Sheep: 0, Wheat: 0, Ore: 1,
@@ -427,7 +427,7 @@ export function applyFireWallShot(
   }
   room.turnState.soldiersActedThisTurn.push(soldierId);
   // A shot is final: neither it nor anything before it can be undone.
-  room.turnState.undoLog = [];
+  room.turnState.undoLog.length = 0;
   room.cannonShot = {
     kind: 'wall',
     cannonId: soldierId,
@@ -439,26 +439,6 @@ export function applyFireWallShot(
     threshold,
     breached: explosive,
   };
-}
-
-/**
- * The shooter's dismiss check on a resolved wall shot: everyone has seen the
- * breach die, and the caller is its shooter.
- */
-export function canDismissWallShot(room: GameRoom, player: Player): BuildCheck {
-  const shot = room.cannonShot;
-  if (!shot || shot.kind !== 'wall') return fail('No wall shot to dismiss');
-  if (!shot.explosive && shot.roll === null) return fail('The shot has not resolved yet');
-  if (shot.dismissed) return fail('That shot is already dismissed');
-  if (shot.shooterName !== player.name) return fail('Only the shooter dismisses the shot');
-  return pass;
-}
-
-/** Mark a resolved wall shot dismissed — the board unfreezes. */
-export function applyDismissWallShot(room: GameRoom): void {
-  const shot = room.cannonShot;
-  if (!shot || shot.kind !== 'wall') return;
-  shot.dismissed = true;
 }
 
 /**

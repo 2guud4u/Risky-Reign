@@ -12,17 +12,6 @@ import type { PendingPresentation } from './game/pendingPresentation';
 /** The side length (px) of the giant flat dice (reduced motion / no WebGL). */
 const GIANT_DICE_SIZE = 120;
 
-/** Counts rolls: bumps each time the dice reset to unrolled, so each turn's throw gets its own id. */
-function useRollEpoch(empty: boolean): number {
-  const [epoch, setEpoch] = useState(0);
-  const [prevEmpty, setPrevEmpty] = useState(empty);
-  if (empty !== prevEmpty) {
-    setPrevEmpty(empty);
-    if (empty) setEpoch(epoch + 1);
-  }
-  return epoch;
-}
-
 /**
  * The turn-dice surface. During the Dice phase the turn player grabs the two
  * 3D dice and throws them (or taps them); everyone else watches the throw.
@@ -31,7 +20,7 @@ function useRollEpoch(empty: boolean): number {
  * Without 3D (reduced motion, no WebGL) the giant flat dice are clicked
  * instead, one click per die.
  */
-const DiceDisplay: React.FC<{ dice: PendingPresentation['dice'] }> = ({ dice }) => {
+const DiceDisplay: React.FC<{ dice: PendingPresentation['dice']; rollId: string }> = ({ dice, rollId }) => {
   const { rollDice } = useSocket();
   const reduce = useReducedMotion();
   const tray = useDiceTray();
@@ -40,9 +29,8 @@ const DiceDisplay: React.FC<{ dice: PendingPresentation['dice'] }> = ({ dice }) 
   const { gameRoom } = useGameState();
   const { die1, die2 } = roll;
   const bothRolled = die1 !== null && die2 !== null;
-  const epoch = useRollEpoch(die1 === null && die2 === null);
   // Hold the result while the throw is in the air.
-  const revealed = bothRolled && !tray.busy;
+  const revealed = bothRolled && !tray.inFlight.has(rollId);
   // Wind: how many vertices any ship can sail this turn — ceil(dice/2), the
   // same allowance the server grants each ship (Rules.md "Wind Movement").
   const wind = revealed ? shipStepsForTurn(roll) : null;
@@ -85,7 +73,7 @@ const DiceDisplay: React.FC<{ dice: PendingPresentation['dice'] }> = ({ dice }) 
     >
       {throwing && (
         <DiceRoll
-          id={`turn-dice:${epoch}`}
+          id={rollId}
           values={[die1, die2]}
           looks={TURN_DICE_LOOKS}
           canThrow={canRoll}

@@ -49,8 +49,9 @@ import { BATTLE_BOARD_SCALE } from './BattleScene';
  *    at the wall. A Single shot sits pending while the shooter owes the
  *    breach die (the server rolls at the deadline or on disconnect) and the
  *    board freezes — then the cannon fires, and everyone sees BREACHED /
- *    HELD until the shooter dismisses it. An Explosive shot never rolls: it
- *    fires straight away with its guaranteed breach.
+ *    HELD until the server clears the shot (WALL_SHOT_REVEAL_MS). An
+ *    Explosive shot never rolls: it fires straight away with its guaranteed
+ *    breach.
  */
 
 /** Smallest board span the cannon camera shows: the targets' neighbourhood stays readable. */
@@ -747,10 +748,9 @@ const WALL_PANEL_CANNON_H = 72;
 /** Painted wall in the wall panel. */
 const WALL_PANEL_WALL_H = 56;
 
-/** The wall shot: pending die for a Single shot, the verdict once resolved,
- *  dismissed by the shooter. */
+/** The wall shot: the pending die for a Single shot, then the verdict until
+ *  the server clears it after the reveal window. */
 const WallBar: React.FC<{ scene: WallScene }> = ({ scene }) => {
-  const { continueCannonShot } = useSocket();
   const { shot, me, colorFor } = scene;
   const pending = !shot.explosive && shot.roll === null;
   const isShooter = shot.shooterName === me;
@@ -758,7 +758,6 @@ const WallBar: React.FC<{ scene: WallScene }> = ({ scene }) => {
   // waits for the cannon's replay too.
   const resolved = scene.landed && !scene.replay;
   const breached = resolved && shot.breached;
-  const dismissed = shot.dismissed === true;
   const banner = shot.explosive
     ? { text: 'EXPLOSIVE SHOT — the wall falls', cls: 'bg-clay-pale text-clay-deep' }
     : shot.breached
@@ -844,13 +843,12 @@ const WallBar: React.FC<{ scene: WallScene }> = ({ scene }) => {
                 Waiting for {shot.shooterName} to roll the breach die…
               </p>
             ))}
-          {resolved && !dismissed && isShooter && (
-            <Button variant="confirm" onClick={() => continueCannonShot()} className="w-full">
-              Continue
-            </Button>
-          )}
-          {resolved && !dismissed && !isShooter && (
-            <p className="m-0 text-sm text-ink-soft text-center">Waiting for {shot.shooterName} to continue…</p>
+          {resolved && (
+            <p className="m-0 text-sm text-ink-soft text-center">
+              {isShooter
+                ? "The wall is breached — the board clears itself in a moment."
+                : `Waiting for ${shot.shooterName} to clear the wall.`}
+            </p>
           )}
         </div>
       </div>

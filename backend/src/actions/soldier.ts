@@ -1,6 +1,6 @@
 /**
  * Soldier actions: moving a garrisoned soldier, healing one, capturing a
- * settlement/city with a group, and fighting the robber 1v1. The check half
+ * settlement/city, and fighting the robber 1v1. The check half
  * comes from common's validators; the apply half (per-turn tracking, undo
  * entries, road transfers, heal payment, battle creation) lives here.
  * fightRobber only creates the robber-fight BattleState — its outcome is
@@ -102,30 +102,13 @@ export const SOLDIER_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
       const check = canCaptureSettlementAt(board, turnState, currentPlayer.name, soldierId, vertexId);
       if (!check.allowed) return fail(check.reason ?? 'Cannot capture this settlement');
 
-      // Transfer the settlement/city to the acting player, recording the
-      // previous owner so the capture can be undone this phase. Also
-      // transfer to the capturer the road(s) sandwiched between the captured
-      // vertex and their other settlements/cities (Rules.md "capture
-      // settlement/city"), recording the previous road owners for undo.
-      const vertex = board.vertices[vertexId];
-      const settlement = vertex?.settlementId ? board.settlements[vertex.settlementId] : undefined;
-      if (settlement) {
-        const roadTransfers = captureRoadTransfers(board, currentPlayer.name, vertexId);
-        turnState.undoLog.push({
-          kind: 'captureSettlement',
-          settlementId: settlement.id,
-          originalOwnerId: settlement.ownerId,
-          soldierId,
-          roadTransfers,
-        });
-        settlement.ownerId = currentPlayer.name;
-        for (const t of roadTransfers) {
-          const road = board.roads[t.roadId];
-          if (road) road.ownerId = currentPlayer.name;
-        }
-      }
+      const settlement = board.settlements[board.vertices[vertexId].settlementId!];
+      const roads = captureRoadTransfers(board, currentPlayer.name, vertexId);
+      settlement.ownerId = currentPlayer.name;
+      for (const road of roads) road.ownerId = currentPlayer.name;
 
-      // The capturing soldier spends its one action per Action phase (Rules.md line 30).
+      // A capture is final, like a battle or cannon shot.
+      turnState.undoLog.length = 0;
       turnState.soldiersActedThisTurn.push(soldierId);
     },
   },
@@ -182,6 +165,7 @@ export const SOLDIER_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
       // rolls their soldier, and the robber's die is auto-rolled. The outcome
       // is applied when the round resolves (see the rollBattleDie handler).
       room.battleState = createRobberBattleState(room, currentPlayer.name, soldierId, vertexId);
+      turnState.undoLog.length = 0;
       // Auto-roll the robber's die.
       room.battleState.states['Robber'].soldiers[0].rollNum = rollDie();
       // The fight consumes the soldier's action for this phase.
@@ -190,24 +174,12 @@ export const SOLDIER_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
   },
 }, ['moveSoldier', 'captureSettlement', 'healSoldier', 'fightRobber']);
 
-export const SOLDIER_UNDO: Pick<UndoRules, 'moveSoldier' | 'captureSettlement'> = {
+export const SOLDIER_UNDO: Pick<UndoRules, 'moveSoldier'> = {
   moveSoldier: {
     phase: 'Action',
     reverse: (room, board, _player, entry) => {
       const soldier = board.soldiers[entry.soldierId];
       if (soldier) soldier.vertexId = entry.originalVertexId;
-      refundSoldierAction(room.turnState, entry.soldierId);
-    },
-  },
-  captureSettlement: {
-    phase: 'Action',
-    reverse: (room, board, _player, entry) => {
-      const settlement = board.settlements[entry.settlementId];
-      if (settlement) settlement.ownerId = entry.originalOwnerId;
-      for (const transfer of entry.roadTransfers ?? []) {
-        const road = board.roads[transfer.roadId];
-        if (road) road.ownerId = transfer.originalOwnerId;
-      }
       refundSoldierAction(room.turnState, entry.soldierId);
     },
   },

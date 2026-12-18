@@ -1,4 +1,4 @@
-import { Board, VertexId } from '../types/Board';
+import type { Board, EdgeId, HexId, VertexId } from '../types/Board';
 import { playerRoadEdgeIds, playerSettlementVertexIds } from './placement';
 
 /**
@@ -7,17 +7,26 @@ import { playerRoadEdgeIds, playerSettlementVertexIds } from './placement';
  * count as water (ringless custom maps are sea beyond their edge).
  *
  * - land vertex: >= 1 land hex (any vertex troops can stand on)
- * - coast vertex: exactly 1 land hex (also water — ships may occupy it)
+ * - coast vertex: exactly 1 land hex (eligible for trade docks)
  * - sea vertex: 0 land hexes (water only)
- * Ships live on water vertices (coast or sea); soldiers live on land
- * vertices and cross to ships via embark.
+ * - shore vertex: 1 or 2 land hexes (ships and troops can both occupy it)
+ * Ships live on shore or sea vertices; soldiers live on land vertices.
  */
+
+function countLandHexes(board: Board, hexIds: readonly HexId[]): number {
+  let count = 0;
+  for (const id of hexIds) {
+    const hex = board.hexes[id];
+    if (hex && hex.terrain !== 'Water') count++;
+  }
+  return count;
+}
 
 /** Number of existing non-water hexes touching the vertex (0-3). */
 export function landHexCount(board: Board, vertexId: VertexId): number {
   const v = board.vertices[vertexId];
   if (!v) return 0;
-  return v.hexIds.filter((id) => board.hexes[id] && board.hexes[id].terrain !== 'Water').length;
+  return countLandHexes(board, v.hexIds);
 }
 
 /** True when the vertex touches at least one land hex (troops/buildings live here). */
@@ -25,7 +34,7 @@ export function isLandVertex(board: Board, vertexId: VertexId): boolean {
   return landHexCount(board, vertexId) >= 1;
 }
 
-/** True when the vertex touches exactly one land hex — the coastline. */
+/** True when the vertex touches exactly one land hex, as required by trade docks. */
 export function isCoastVertex(board: Board, vertexId: VertexId): boolean {
   return landHexCount(board, vertexId) === 1;
 }
@@ -35,9 +44,22 @@ export function isSeaVertex(board: Board, vertexId: VertexId): boolean {
   return landHexCount(board, vertexId) === 0;
 }
 
-/** True when a ship may occupy the vertex: coast or open sea. */
+/** True when a ship may occupy the vertex: anything but fully inland. */
 export function isWaterVertex(board: Board, vertexId: VertexId): boolean {
-  return landHexCount(board, vertexId) <= 1;
+  const vertex = board.vertices[vertexId];
+  return !!vertex && countLandHexes(board, vertex.hexIds) < 3;
+}
+
+/** True when ships and troops can transfer at the same vertex. */
+export function isShoreVertex(board: Board, vertexId: VertexId): boolean {
+  const land = landHexCount(board, vertexId);
+  return land > 0 && land < 3;
+}
+
+/** True when at least one side of the edge is water, including off-map sea. */
+export function isWaterEdge(board: Board, edgeId: EdgeId): boolean {
+  const edge = board.edges[edgeId];
+  return !!edge && countLandHexes(board, edge.hexIds) < 2;
 }
 
 /** Vertices adjacent to `vertexId` via any board edge (road or not). */

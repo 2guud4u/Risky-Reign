@@ -235,6 +235,75 @@ test("open wall gate: attack, capture and cannon fire are refused for everyone",
   assert.equal(snap(room), before);
 });
 
+test("battle commits prior movement but leaves later movement undoable", () => {
+  const room = freshRoom();
+  const [a, b] = inlandPath(room, 2);
+  road(room, "A", a, b);
+  const earlier = soldier(room, "A", a);
+  const later = soldier(room, "A", a);
+  const attacker = soldier(room, "A", a);
+  const attack = { soldierIds: [attacker.id], targetVertexId: a };
+  const move = (troop) =>
+    run(room, "moveSoldier", "A", { soldierId: troop.id, targetVertexId: b });
+
+  assert.equal(move(earlier).error, undefined);
+  assert.ok(run(room, "startAttack", "A", attack).error);
+  assert.equal(run(room, "undoBuild", "A").error, undefined);
+  assert.equal(earlier.vertexId, a);
+  assert.equal(move(earlier).error, undefined);
+
+  const defender = soldier(room, "B", a);
+  assert.equal(run(room, "startAttack", "A", attack).error, undefined);
+  assert.equal(run(room, "undoBuild", "A").error, "A battle is in progress");
+  withRoll(6, () => run(room, "rollBattleDie", "A", { soldierId: attacker.id }));
+  withRoll(1, () => run(room, "rollBattleDie", "B", { soldierId: defender.id }));
+  BATTLE_ACTIONS.exitBattle.open(room);
+  assert.equal(room.battleState, null);
+
+  assert.equal(move(later).error, undefined);
+  assert.equal(run(room, "undoBuild", "A").error, undefined);
+  assert.equal(later.vertexId, a);
+  assert.equal(run(room, "undoBuild", "A").error, "Nothing to undo");
+  assert.equal(earlier.vertexId, b);
+});
+
+test("a resolved robber fight commits prior movement even if the soldier loses", () => {
+  const room = freshRoom();
+  const [a, b] = inlandPath(room, 2);
+  common.placeRobber(room.board, room.board.vertices[a].hexIds[0]);
+  road(room, "A", a, b);
+  const walker = soldier(room, "A", a);
+  const fighter = soldier(room, "A", a);
+
+  assert.equal(run(room, "moveSoldier", "A", { soldierId: walker.id, targetVertexId: b }).error, undefined);
+  assert.equal(withRoll(6, () =>
+    run(room, "fightRobber", "A", { soldierId: fighter.id, vertexId: a })).error, undefined);
+  withRoll(1, () => run(room, "rollBattleDie", "A", { soldierId: fighter.id }));
+  BATTLE_ACTIONS.exitBattle.open(room);
+
+  assert.equal(room.battleState, null);
+  assert.equal(room.board.soldiers[fighter.id], undefined);
+  assert.equal(run(room, "undoBuild", "A").error, "Nothing to undo");
+  assert.equal(walker.vertexId, b);
+});
+
+test("capturing a settlement commits the capture and prior movement", () => {
+  const room = freshRoom();
+  const [a, b] = inlandPath(room, 2);
+  const building = settlement(room, "B", a);
+  const path = road(room, "B", a, b);
+  const capturer = soldier(room, "A", a);
+  const walker = soldier(room, "A", a);
+
+  assert.equal(run(room, "moveSoldier", "A", { soldierId: walker.id, targetVertexId: b }).error, undefined);
+  assert.equal(run(room, "captureSettlement", "A", { soldierId: capturer.id, vertexId: a }).error, undefined);
+
+  assert.equal(run(room, "undoBuild", "A").error, "Nothing to undo");
+  assert.equal(walker.vertexId, b);
+  assert.equal(building.ownerId, "A");
+  assert.equal(path.ownerId, "A");
+});
+
 // ── wall gate ───────────────────────────────────────────────────────────
 test("wall owner cannot roll before the crosser has guessed", () => {
   const room = freshRoom();
@@ -419,7 +488,12 @@ test("an offline Cannon victim does not take a connected shooter's roll before t
 });
 
 test("cannon shots and wall attacks cannot be undone (nor anything before them)", () => {
-  for (const shoot of ["cannonAttack", "cannonSplash", "cannonAttackWall"]) {
+  for (const [shoot, explosive] of [
+    ["cannonAttack"],
+    ["cannonSplash"],
+    ["cannonAttackWall", false],
+    ["cannonAttackWall", true],
+  ]) {
     const room = freshRoom();
     const [v, w] = inlandPath(room, 2);
     const cannon = soldier(room, "A", v, { type: "cannon", stationed: true });
@@ -441,7 +515,7 @@ test("cannon shots and wall attacks cannot be undone (nor anything before them)"
         ? { soldierId: cannon.id, targetSoldierId: target.id }
         : shoot === "cannonSplash"
           ? { soldierId: cannon.id, vertexId: w }
-          : { soldierId: cannon.id, edgeId: edgeBetween(room, v, w).id };
+          : { soldierId: cannon.id, edgeId: edgeBetween(room, v, w).id, explosive };
     assert.equal(
       withRoll(4, () => run(room, shoot, "A", payload)).error,
       undefined,
@@ -536,10 +610,39 @@ test("a wall shot freezes the board from fire through the reveal", () => {
   );
   withRoll(4, () => run(room, "rollWallShot", "A"));
   // The breach stays on the table through its reveal — the board waits it
-  // out, same as a wall gate's resolve.
+  // out, same as a wall gate's resolve. Nobody dismisses it: no seat can
+  // leave the breach bar up.
   assert.equal(
     run(room, "moveSoldier", "A", { soldierId: mover.id, targetVertexId: step }).error,
     "A wall breach is in progress",
+  );
+  assert.equal(room.cannonShot.kind, "wall");
+  assert.equal(room.cannonShot.breached, true);
+});
+
+test("the breach bar clears itself once its reveal window has run", (t) => {
+  const start = 10_000;
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: start });
+  const room = freshRoom();
+  store.putRoom(room.id, room);
+  t.after(() => store.removeRoom(room.id));
+  const io = { to: () => ({ emit: () => {} }) };
+  const [v, w] = inlandPath(room, 2);
+  const cannon = soldier(room, "A", v, { type: "cannon", stationed: true });
+  const edge = edgeBetween(room, v, w);
+  road(room, "B", v, w, true);
+  // Explosive, so the breach lands on fire and the reveal window starts at
+  // once: this test never depends on the deadline roll's own sequencing.
+  run(room, "cannonAttackWall", "A", { soldierId: cannon.id, edgeId: edge.id, explosive: true });
+  assert.equal(room.cannonShot.breached, true);
+  publishRoomUpdate(io, room);
+  // The reveal window clears the record on its own: no seat has to dismiss
+  // it, so the bar can never wedge the board.
+  t.mock.timers.tick(common.WALL_SHOT_REVEAL_MS);
+  assert.equal(room.cannonShot, null);
+  assert.equal(
+    run(room, "moveSoldier", "A", { soldierId: cannon.id, targetVertexId: w }).error === "A wall breach is in progress",
+    false,
   );
 });
 
@@ -560,6 +663,109 @@ test("shooter silent: the cannon-shot timer rolls the breach die for them", (t) 
 });
 
 // ── ships ───────────────────────────────────────────────────────────────
+// Two land hexes share a dry edge; one endpoint touches the third hex,
+// and the other touches off-map sea.
+function mixedShoreRoom(thirdTerrain = "Water") {
+  const room = freshRoom();
+  room.board = common.generateBoard([
+    { coord: { q: 0, r: 0, s: 0 }, terrain: "Wood", rollNumber: 4 },
+    { coord: { q: 1, r: 0, s: -1 }, terrain: "Brick", rollNumber: 8 },
+    { coord: { q: 0, r: 1, s: -1 }, terrain: thirdTerrain, rollNumber: null },
+  ], { docks: [] });
+  const dry = Object.values(room.board.edges).find((e) =>
+    e.hexIds.length === 2 && e.hexIds.every((id) => ["Wood", "Brick"].includes(room.board.hexes[id].terrain)),
+  );
+  const ends = [dry.vertexAId, dry.vertexBId];
+  const mixed = ends.find((id) => room.board.vertices[id].hexIds.length === 3);
+  return { room, mixed, rim: ends.find((id) => id !== mixed) };
+}
+
+test("one sail takes the water route to a two-land shore, locks only that hull, and undoes in full", () => {
+  const { room, mixed, rim } = mixedShoreRoom();
+  const vessel = ship(room, "A", rim);
+  const spare = ship(room, "A", rim);
+  const crew = soldier(room, "A", rim, { aboardShipId: vessel.id });
+  const sail = (shipId, vertexId) => run(room, "moveShip", "A", { shipId, vertexId }).error;
+  const plan = () => common.planShipSail(room, "A", vessel.id).paths;
+  room.turnState.shipSteps[vessel.id] = 4;
+  assert.equal(plan().has(mixed), false);
+  assert.match(sail(vessel.id, mixed), /no open water route/i);
+  assert.equal(vessel.vertexId, rim);
+
+  // The direct edge is dry; the shortest detour takes five edges.
+  room.turnState.shipSteps[vessel.id] = 6;
+  const route = plan().get(mixed);
+  assert.equal(route.length, 5);
+  assert.equal(sail(vessel.id, mixed), undefined);
+  assert.equal(vessel.vertexId, mixed);
+  assert.equal(crew.vertexId, mixed);
+  assert.match(sail(vessel.id, route.at(-2)), /already sailed/i);
+  assert.equal(
+    run(room, "disembarkSoldier", "A", { soldierId: crew.id, vertexId: mixed }).error,
+    "The ship must wait a turn before disembarking",
+  );
+  assert.equal(run(room, "undoBuild", "A").error, undefined);
+  assert.equal(vessel.vertexId, rim);
+  assert.equal(crew.vertexId, rim);
+  assert.equal(room.turnState.shipSteps[vessel.id], 6);
+  assert.equal(sail(vessel.id, mixed), undefined);
+  room.turnState.shipSteps[spare.id] = 1;
+  assert.equal(sail(spare.id, route[0]), undefined);
+});
+
+test("an empty ship can sail to the ringless shore, and reload and Undo restore its owner and full wind", () => {
+  const { room, mixed, rim } = mixedShoreRoom();
+  const vessel = ship(room, "B", mixed);
+  room.turnState.shipSteps[vessel.id] = 5;
+  assert.equal(run(room, "moveShip", "A", { shipId: vessel.id, vertexId: rim }).error, undefined);
+  assert.equal(vessel.vertexId, rim);
+  assert.equal(vessel.ownerId, "A");
+
+  const reloaded = deserialize("R", serialize(room), SNAPSHOT_VERSION);
+  assert.equal(run(reloaded, "undoBuild", "A").error, undefined);
+  assert.equal(reloaded.board.ships[vessel.id].vertexId, mixed);
+  assert.equal(reloaded.board.ships[vessel.id].ownerId, "B");
+  assert.equal(run(reloaded, "moveShip", "A", { shipId: vessel.id, vertexId: rim }).error, undefined);
+});
+
+test("sailing cannot route through full stacks or to a vertex surrounded by land", () => {
+  const { room, mixed, rim } = mixedShoreRoom();
+  const vessel = ship(room, "A", rim);
+  room.turnState.shipSteps[vessel.id] = 6;
+  for (const exit of neighbors(room, rim).filter((id) => id !== mixed)) {
+    ship(room, "B", exit);
+    ship(room, "C", exit);
+  }
+  assert.match(run(room, "moveShip", "A", { shipId: vessel.id, vertexId: mixed }).error, /no open water route/i);
+
+  const inland = mixedShoreRoom("Sheep");
+  const hull = ship(inland.room, "A", inland.rim);
+  inland.room.turnState.shipSteps[hull.id] = 6;
+  assert.match(
+    run(inland.room, "moveShip", "A", { shipId: hull.id, vertexId: inland.mixed }).error,
+    /touch water/i,
+  );
+});
+
+test("ships can build, board, unload and settle where two land hexes meet water", () => {
+  const { room, mixed, rim } = mixedShoreRoom();
+  phase(room, "Build");
+  road(room, "A", mixed, rim);
+  assert.equal(run(room, "buildShip", "A", { vertexId: mixed }).error, undefined);
+  const [vessel] = Object.values(room.board.ships);
+  assert.equal(vessel.vertexId, mixed);
+  phase(room, "Action");
+  const crew = soldier(room, "A", mixed);
+  assert.equal(run(room, "embarkSoldier", "A", { soldierId: crew.id, shipId: vessel.id }).error, undefined);
+  assert.equal(crew.aboardShipId, vessel.id);
+  room.turnState.soldiersActedThisTurn = [];
+  assert.equal(run(room, "disembarkSoldier", "A", { soldierId: crew.id, vertexId: mixed }).error, undefined);
+  assert.equal(crew.aboardShipId, null);
+  assert.equal(run(room, "undoBuild", "A").error, undefined);
+  assert.equal(run(room, "convertShipToSettlement", "A", { shipId: vessel.id, vertexId: mixed }).error, undefined);
+  assert.equal(room.board.settlements[room.board.vertices[mixed].settlementId].ownerId, "A");
+});
+
 test("every player gets ship steps in their own Action phase", () => {
   const room = freshRoom();
   room.turnMode = { build: "around", action: "around" };
@@ -808,7 +1014,7 @@ test("ship conversion: sails with all wind spent, then settles for exactly 1 bri
   assert.equal(
     run(room, "convertShipToSettlement", "A", { shipId: sh.id, vertexId: sea })
       .error,
-    "Ships settle on coast vertices",
+    "Ships settle where land meets water",
   );
   assert.equal(
     run(room, "convertShipToSettlement", "A", { shipId: sh.id, vertexId: coast })
@@ -978,7 +1184,7 @@ test("ship conversion: a rival troop on foot blocks even when the hull could oth
   assert.equal(
     run(room, "convertShipToSettlement", "A", { shipId: sh.id, vertexId: coast })
       .error,
-    "Enemy troops occupy this coast vertex",
+    "Enemy troops occupy this shore vertex",
   );
   // The hull and its crew are untouched.
   assert.equal(room.board.ships[sh.id]?.vertexId, coast);
@@ -1029,7 +1235,7 @@ test("ship conversion: refuses Build phase, wrong actor, ships disabled, wrong v
     return run(room, "convertShipToSettlement", "A", { shipId: sh.id, vertexId: sea })
       .error;
   };
-  assert.equal(seaCase(), "Ships settle on coast vertices");
+  assert.equal(seaCase(), "Ships settle where land meets water");
 
   // A different adjacent coast vertex is refused (exact-hull rule).
   const adjacentCase = () => {
@@ -1120,7 +1326,7 @@ test("ship conversion: refuses Build phase, wrong actor, ships disabled, wrong v
   assert.equal(missingWheatCase(), "Not enough resources (1 brick, 1 wheat)");
 });
 
-test("ship conversion: round-trips through a v6 snapshot and undoes on the reloaded room", () => {
+test("ship conversion: round-trips through a snapshot and undoes on the reloaded room", () => {
   const { room, coast, sea, sh, acted, fresh } = sailAndSettleRoom();
   // Sail from open sea onto the coast (all wind spent), then settle.
   assert.equal(run(room, "moveShip", "A", { shipId: sh.id, vertexId: coast }).error, undefined);
@@ -1187,7 +1393,7 @@ test("ship conversion: a v5 snapshot's Build-phase conversion undoes with the ol
   });
 
   const json = serialize(room);
-  const reloaded = deserialize("R", json, SNAPSHOT_VERSION - 1);
+  const reloaded = deserialize("R", json, 5);
   assert.equal(run(reloaded, "undoBuild", "A").error, undefined);
   // Restored at the old origin, exact refund of 1 wheat + 1 ore, no brick.
   const hull = reloaded.board.ships[vessel.id];
@@ -1386,6 +1592,18 @@ test("snapshot v2 → v3 strips stray road ids from vertex.roadIds and drops the
   assert.deepEqual(out.turnState.undoLog, []);
 });
 
+test("resuming a v6 Action phase cannot undo potentially pre-combat movement", () => {
+  const room = freshRoom();
+  const [a, b] = inlandPath(room, 2);
+  road(room, "A", a, b);
+  const walker = soldier(room, "A", a);
+  assert.equal(run(room, "moveSoldier", "A", { soldierId: walker.id, targetVertexId: b }).error, undefined);
+
+  const reloaded = deserialize("R", serialize(room), 6);
+  assert.equal(run(reloaded, "undoBuild", "A").error, "Nothing to undo");
+  assert.equal(reloaded.board.soldiers[walker.id].vertexId, b);
+});
+
 test("a saved v3 battle keeps the opponents from its last resolved round", () => {
   const room = freshRoom();
   const [vertexId] = inlandPath(room, 2);
@@ -1518,7 +1736,7 @@ test("The Admiral’s ships get +1 sail step when an Action phase opens", () => 
   assert.equal(room.turnState.shipSteps[rival.id], 4); // no bonus for B's ship
 });
 
-test("undoing a sail refunds against the Admiral allowance", () => {
+test("undoing a sail restores wind granted before the Admiral title changes hands", () => {
   const room = freshRoom();
   keepAlive(room);
   const [c, w] = coastPair(room);
@@ -1527,7 +1745,7 @@ test("undoing a sail refunds against the Admiral allowance", () => {
     room,
     (v) => common.isWaterVertex(room.board, v) && v !== c && v !== w,
   );
-  ship(room, "A", third[0]);
+  const lost = ship(room, "A", third[0]);
   ship(room, "A", third[1]);
   common.applyBonuses(room);
   room.turnState.shipSteps[sh.id] = 5; // as granted: ceil(7/2) + 1
@@ -1535,9 +1753,12 @@ test("undoing a sail refunds against the Admiral allowance", () => {
     run(room, "moveShip", "A", { shipId: sh.id, vertexId: w }).error,
     undefined,
   );
-  assert.equal(room.turnState.shipSteps[sh.id], 4);
+  assert.equal(room.turnState.shipSteps[sh.id], 0);
+  delete room.board.ships[lost.id];
+  common.applyBonuses(room);
+  assert.ok(!room.bonuses.hasAdmiral.A);
   assert.equal(run(room, "undoBuild", "A").error, undefined);
-  assert.equal(room.turnState.shipSteps[sh.id], 5); // refunded to the Admiral allowance, not 4
+  assert.equal(room.turnState.shipSteps[sh.id], 5);
 });
 
 // ── The Great Wall ──────────────────────────────────────────────────────

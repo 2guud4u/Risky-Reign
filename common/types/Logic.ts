@@ -43,19 +43,17 @@ export interface TurnState {
   soldiersHealedThisTurn: string[];
   /** Players who already fought the robber this Action phase (once per player per phase). */
   robberFoughtThisPhase: string[];
-  /** Remaining ship movement steps per ship id this Action phase (reset to ceil(roll/2)). */
+  /** Wind allowance for each ship's current Action phase, zero once spent. */
   shipSteps: Record<string, number>;
-  /** Ship IDs that sailed this Action phase; their crew cannot disembark the same turn. */
+  /** Ship IDs that sailed this Action phase; they cannot sail again or unload crew. */
   shipsMoved: string[];
-  /** Undoable actions taken by the acting player this phase (cleared on every advance). */
+  /** Undoable actions since the last combat action or phase advance. */
   undoLog: UndoEntry[];
 }
 
 /**
  * One undoable action by the acting player. Each entry captures exactly what
- * is needed to reverse that action. The log is cleared on every `advanceTurn`,
- * so it holds only the current acting player's current-phase actions — which
- * is precisely the "lock out once my turn ends" rule.
+ * is needed to reverse that action.
  */
 export type UndoEntry =
   | {
@@ -91,16 +89,6 @@ export type UndoEntry =
       soldierId: string;
       /** The vertex the soldier was on before the move (restored on undo). */
       originalVertexId: string;
-    }
-  | {
-      kind: 'captureSettlement';
-      settlementId: string;
-      /** The owner before the capture (restored on undo). */
-      originalOwnerId: string;
-      /** The soldier that performed the capture (its action is refunded on undo). */
-      soldierId: string;
-      /** Roads that transferred to the capturer (ownership restored on undo). */
-      roadTransfers: { roadId: string; originalOwnerId: string }[];
     }
   | {
       kind: 'upgradeCannon';
@@ -141,10 +129,12 @@ export type UndoEntry =
   | {
       kind: 'moveShip';
       shipId: string;
-      /** Ship position before the step (restored on undo). */
+      /** Ship position before the sail (restored on undo). */
       originalVertexId: string;
-      /** Owner before the step — an empty ship flips to the mover. */
+      /** Owner before the sail — an empty ship flips to the mover. */
       originalOwnerId: string;
+      /** Wind consumed by the sail; absent in saved single-hop undo entries. */
+      originalSteps?: number;
     }
   | {
       kind: 'embarkSoldier';

@@ -14,6 +14,7 @@ import {
   RESOURCES,
   rollDie,
   WALL_GATE_REVEAL_MS,
+  WALL_SHOT_REVEAL_MS,
   WALL_SHOT_ROLL_MS,
 } from 'common';
 import type { GameRoom, Player, PublicGameRoom, PublicPlayer, ResourceCount, WallGateState } from 'common';
@@ -25,7 +26,7 @@ import { advanceTurn } from './turn';
 
 const WALL_GATE_ROLL_MS = 30_000;
 type CannonShot = NonNullable<GameRoom['cannonShot']>;
-type CannonStep = 'pending' | 'reveal';
+type CannonStep = 'pending' | 'reveal' | 'wallReveal';
 type WallGateStep = 'guess' | 'roll' | 'reveal';
 
 /** Settle immediate work, then save and send one update per viewer. */
@@ -99,8 +100,13 @@ function syncPhaseTimer(io: GameServer, room: GameRoom, now: number): void {
   });
 }
 
+/**
+ * Where a shot stands: a die still owed (`pending`), a wall shot whose breach
+ * has landed and is waiting out its reveal (`wallReveal`), or a ranged duel's
+ * resolved `reveal` the shooter dismisses (continueCannonShot).
+ */
 function cannonStep(shot: CannonShot): CannonStep {
-  if (shot.kind === 'wall') return !shot.explosive && shot.roll === null ? 'pending' : 'reveal';
+  if (shot.kind === 'wall') return !shot.explosive && shot.roll === null ? 'pending' : 'wallReveal';
   return shot.cannonRoll === null || shot.victims.some((v) => v.roll === null) ? 'pending' : 'reveal';
 }
 
@@ -156,9 +162,10 @@ function syncCannonShotTimer(io: GameServer, room: GameRoom, blocked: boolean): 
     disarmRoomTimer(id, 'cannonShot');
     return;
   }
-  // A resolved shot waits for its shooter to dismiss it
-  // (continueCannonShot); only the owed-dice deadline is timed.
   const step = cannonStep(shot);
+  // A duel's resolved reveal waits for its shooter to dismiss it
+  // (continueCannonShot); a wall shot clears itself after its reveal window,
+  // so no seat can leave the breach bar up.
   if (step === 'reveal' || !canRunCombatTimer(room, step !== 'pending')) {
     disarmRoomTimer(id, 'cannonShot');
     return;
@@ -166,9 +173,16 @@ function syncCannonShotTimer(io: GameServer, room: GameRoom, blocked: boolean): 
   const armed = armedRoomTimer(id, 'cannonShot') as { shot: CannonShot; step: CannonStep } | undefined;
   if (armed?.shot === shot && armed.step === step) return;
 
-  armRoomTimer(id, 'cannonShot', WALL_SHOT_ROLL_MS, { shot, step }, () => {
+  const delay = step === 'wallReveal' ? WALL_SHOT_REVEAL_MS : WALL_SHOT_ROLL_MS;
+  armRoomTimer(id, 'cannonShot', delay, { shot, step }, () => {
     const current = getRoom(id);
     if (current?.cannonShot !== shot || !canRunCombatTimer(current, step !== 'pending') || cannonStep(shot) !== step) {
+      return;
+    }
+    if (step === 'wallReveal') {
+      // The breach die has landed and everyone has read BREACHED / HELD.
+      current.cannonShot = null;
+      publishRoomUpdate(io, current);
       return;
     }
     if (!rollOwedCannonDice(current, shot)) return;

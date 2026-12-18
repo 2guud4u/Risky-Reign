@@ -65,6 +65,9 @@ export const ExplosiveShotPrice: Price = { Wood: 0, Brick: 0, Sheep: 0, Wheat: 0
  * input windows, shortened for a one-side prompt).
  */
 export const WALL_SHOT_ROLL_MS = 10_000;
+/** How long a resolved wall shot stays on the table so everyone reads
+ *  BREACHED / HELD before the server clears it (the wall gate's reveal). */
+export const WALL_SHOT_REVEAL_MS = 3_000;
 /** Wall-gate roll needed for a cannon to breach a wall (4+ on a d6). */
 export const CANNON_WALL_HIT = 4;
 

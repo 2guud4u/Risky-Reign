@@ -8,7 +8,7 @@ import {
   WallPrice,
   RoadPrice,
   canKnightSpawnAt,
-  isCoastVertex,
+  isShoreVertex,
   knightSpawnPending,
 } from 'common';
 import { emitEffect } from '../../effects';
@@ -107,9 +107,9 @@ export const vertexBuildActions = (input: BoardActionsInput, vertex: VertexNode,
     });
   }
 
-  // Ships anchor on coast vertices touched by your road or settlement; the
+  // Ships anchor on shore vertices touched by your road or settlement; the
   // check itself gates the flag, phase, reachability and the 1w+1s cost.
-  if (room.shipsEnabled && phase === 'Build' && isCoastVertex(input.board, vertex.id) && !settlement) {
+  if (room.shipsEnabled && phase === 'Build' && isShoreVertex(input.board, vertex.id) && !settlement) {
     actions.push({
       key: 'ship',
       icon: 'ship',

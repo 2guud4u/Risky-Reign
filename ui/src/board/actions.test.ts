@@ -16,7 +16,7 @@ const board = {
     C: { id: 'C', position: { x: 60, y: 0 }, roadIds: ['SC'], hexIds: ['H', 'H2'], settlementId: null },
   },
   edges: {
-    SC: { id: 'SC', vertexAId: 'S', vertexBId: 'C', roadId: null },
+    SC: { id: 'SC', vertexAId: 'S', vertexBId: 'C', hexIds: ['H'], roadId: null },
   },
   hexes: {
     H: { id: 'H', terrain: 'Hills', token: 6, robber: false },
@@ -184,7 +184,7 @@ it('plots one sail per destination: shortest path, hops within the wind', () => 
     },
     soldiers: {},
   };
-  // A crewed ship (the crew rides along — sailing without crew is refused).
+  // Crew and empty hulls both use the same routes.
   const crewed = {
     ...coast,
     soldiers: { mate: troop('mate', { vertexId: 'S', aboardShipId: 'ship1' }) },
@@ -241,7 +241,7 @@ it('refuses a sail-in only once the vertex holds two ships', () => {
     },
     edges: {
       ...board.edges,
-      SW: { ...board.edges.SC, id: 'SW', vertexAId: 'S', vertexBId: 'W' },
+      SW: { ...board.edges.SC, id: 'SW', vertexAId: 'S', vertexBId: 'W', hexIds: [] },
     },
     // A crew aboard so the ship is crewed (the test targets the stack cap).
     soldiers: { mate: troop('mate', { vertexId: 'S', aboardShipId: 'ship1' }) },
@@ -364,9 +364,14 @@ it('commands the selected ship’s cannon, not a cannon at the same dock', () =>
   expect(actions.find((a) => a.key === 'embark')).toBeUndefined();
 });
 
-it('carries the covered vertex’s options into the ship selection', () => {
+it('offers ship building at a covered two-land shore vertex', () => {
   const dock: Board = {
     ...board,
+    vertices: {
+      ...board.vertices,
+      S: { ...board.vertices.S, hexIds: ['H', 'H3', 'H2'] },
+    },
+    hexes: { ...board.hexes, H3: { ...board.hexes.H, id: 'H3' } },
     edges: { SC: { ...board.edges.SC, roadId: 'road' } },
     roads: { road: { id: 'road', edgeId: 'SC', builtAt: 0, ownerId: me.name, isWall: false } },
     soldiers: { docked: troop('docked', { aboardShipId: null }) },
@@ -382,11 +387,12 @@ it('carries the covered vertex’s options into the ship selection', () => {
   const build = boardActions({
     board: dock,
     room: { ...room, board: dock, turnState: { ...room.turnState, phase: 'Build' } },
-    me,
+    me: { ...me, resources: { Wood: 1, Sheep: 1, Brick: 0, Wheat: 0, Ore: 0 } },
     selection: { type: 'ship', id: 'ship1' }, selectedSoldierIds: ['docked'], coachKey: null,
     emit,
   });
   expect(build.find((a) => a.key === 'settlement')).toBeDefined();
+  expect(build.find((a) => a.key === 'ship')?.check.allowed).toBe(true);
 });
 
 it('upgrades only as many picked soldiers as the hand can pay for', () => {

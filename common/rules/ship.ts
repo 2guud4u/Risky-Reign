@@ -1,12 +1,10 @@
 /**
  * Ship rules — the full rule, not just the check half.
  *
- * Ships live on water vertices (coast = 1 land hex, sea = 0), possibly over a
- * settlement, and stack: up to MAX_SHIPS_PER_VERTEX of them share one vertex,
- * any mix of owners. They move stepwise along adjacent water vertices during
- * their owner's Action phase, spending `turnState.shipSteps[shipId]` — set by
- * the server whenever an Action phase opens to `shipStepsForTurn(roll)`.
- * Troops board and land only on the ship's own coast vertex and ride it
+ * Ships share shore or sea vertices in stacks of up to MAX_SHIPS_PER_VERTEX,
+ * even over settlements. During an Action phase, a ship can spend its wind
+ * on one sail along a route of adjacent water edges.
+ * Troops board and land only on the ship's own shore vertex and ride it
  * (`aboardShipId`). An empty ship belongs to whoever sails or boards it; a
  * crewed ship answers only to its owner and can't be boarded by others.
  */
@@ -22,9 +20,9 @@ import { addPrice, subtractPrice } from '../utils/trade';
 import { rollTotal } from '../utils/dice';
 import { playerSettlementVertexIds } from '../utils/placement';
 import {
-  adjacentVertexIds,
   coastVertexReachable,
-  isCoastVertex,
+  isShoreVertex,
+  isWaterEdge,
   isWaterVertex,
 } from '../utils/water';
 import { boardBusy } from './pending';
@@ -40,8 +38,7 @@ export function shipStepsForTurn(roll: RollResult): number {
 
 /**
  * Sailing allowance granted to `ship` when an Action phase opens: the dice
- * steps plus The Admiral's +1 per ship the holder owns. Undoing a sail
- * refunds against the same allowance, so a granted bonus step is never lost.
+ * steps plus The Admiral's +1 per ship the holder owns.
  */
 export function sailAllowance(room: GameRoom, roll: RollResult, ship: { ownerId: string }): number {
   return shipStepsForTurn(roll) + (room.bonuses?.hasAdmiral?.[ship.ownerId] ? 1 : 0);
@@ -98,9 +95,8 @@ export function shipStackCheck(board: Board, vertexId: VertexId): BuildCheck {
 }
 
 /**
- * Build check: Build phase, your turn, a coast vertex (touches exactly one
- * land hex) that one of your roads or settlements touches, with room on its
- * ship stack and no settlement, and you can pay 1 wood + 1 sheep.
+ * Build phase, your turn, a shore vertex touched by one of your roads or
+ * settlements, room on its ship stack, no settlement, and 1 wood + 1 sheep.
  */
 export function canBuildShip(room: GameRoom, player: Player, vertexId: VertexId): BuildCheck {
   if (!room.shipsEnabled) return fail('Ships are disabled in this game');
@@ -110,7 +106,7 @@ export function canBuildShip(room: GameRoom, player: Player, vertexId: VertexId)
   const board = room.board;
   const vertex = board?.vertices[vertexId];
   if (!board || !vertex) return fail('Vertex not found');
-  if (!isCoastVertex(board, vertexId)) return fail('Ships are built on coast vertices');
+  if (!isShoreVertex(board, vertexId)) return fail('Ships are built where land meets water');
   if (vertex.settlementId !== null) return fail('A settlement already stands there');
   const stack = shipStackCheck(board, vertexId);
   if (!stack.allowed) return stack;
@@ -132,10 +128,12 @@ export function applyBuildShip(
   room.turnState.undoLog.push({ kind: 'buildShip', shipId });
 }
 
-type SailingRoom = Pick<GameRoom, 'shipsEnabled' | 'turnState' | 'board'>;
+type SailingRoom = Pick<GameRoom, 'shipsEnabled' | 'turnState' | 'board' | 'battleState' | 'wallGate' | 'cannonShot'>;
 
 function sailingShip(room: SailingRoom, playerName: string, shipId: string):
   { board: Board; ship: ShipObj; steps: number } | { reason: string } {
+  const busy = boardBusy(room);
+  if (busy) return { reason: busy };
   if (!room.shipsEnabled) return { reason: 'Ships are disabled in this game' };
   const turn = room.turnState;
   if (turn.player !== playerName) return { reason: 'Not your turn' };
@@ -143,15 +141,17 @@ function sailingShip(room: SailingRoom, playerName: string, shipId: string):
   const board = room.board;
   const ship = board?.ships[shipId];
   if (!board || !ship) return { reason: 'Ship not found' };
-  if (ship.ownerId !== playerName && troopsAboard(board, shipId).length > 0)
+  const crew = troopsAboard(board, shipId);
+  if (ship.ownerId !== playerName && crew.length > 0)
     return { reason: 'Only the owner can move a crewed ship' };
   // A stationed cannon aboard blocks the whole ship: it is emplaced, so the
   // ship cannot sail (or settle) until the cannon unstations.
-  const stationedAboard = troopsAboard(board, shipId).some(
+  const stationedAboard = crew.some(
     (s) => s.type === 'cannon' && s.stationed
   );
   if (stationedAboard)
     return { reason: 'Unstation the cannon aboard before moving the ship' };
+  if (turn.shipsMoved?.includes(shipId)) return { reason: 'This ship has already sailed this phase' };
   const steps = turn.shipSteps?.[shipId] ?? 0;
   if (steps <= 0) return { reason: 'This ship has no movement left this phase' };
   return { board, ship, steps };
@@ -159,22 +159,44 @@ function sailingShip(room: SailingRoom, playerName: string, shipId: string):
 
 function sailDestinationCheck(board: Board, vertexId: VertexId): BuildCheck {
   if (!board.vertices[vertexId]) return fail('Vertex not found');
-  if (!isWaterVertex(board, vertexId)) return fail('Ships can only sail to sea or coast vertices');
+  if (!isWaterVertex(board, vertexId)) return fail('Ships can only sail to vertices that touch water');
   return shipStackCheck(board, vertexId);
 }
 
-/** Validate one hop — the ship must move to an adjacent water vertex with room on its stack. */
+/** Validate a single sail to a destination within the ship's wind. */
 export function canMoveShip(room: SailingRoom, player: Pick<Player, 'name'>, shipId: string, vertexId: VertexId): BuildCheck {
   const start = sailingShip(room, player.name, shipId);
   if ('reason' in start) return fail(start.reason);
-  if (!adjacentVertexIds(start.board, start.ship.vertexId).includes(vertexId))
-    return fail('Ships move one adjacent vertex at a time');
-  return sailDestinationCheck(start.board, vertexId);
+  if (vertexId === start.ship.vertexId) return fail('Choose a different vertex to sail to');
+  const destination = sailDestinationCheck(start.board, vertexId);
+  if (!destination.allowed) return destination;
+  return sailPredecessors(start.board, start.ship.vertexId, start.steps, vertexId).has(vertexId)
+    ? pass
+    : fail('No open water route to that vertex within this ship’s wind');
+}
+
+/** Breadth-first search; a vertex's first predecessor gives its shortest route. */
+function sailPredecessors(board: Board, origin: VertexId, wind: number, stopAt?: VertexId) {
+  const parents = new Map<VertexId, VertexId>([[origin, origin]]);
+  const queue = [{ at: origin, left: wind }];
+  for (let i = 0; i < queue.length; i++) {
+    const { at, left } = queue[i];
+    for (const edgeId of board.vertices[at].roadIds) {
+      if (!isWaterEdge(board, edgeId)) continue;
+      const { vertexAId, vertexBId } = board.edges[edgeId];
+      const next = vertexAId === at ? vertexBId : vertexAId;
+      if (parents.has(next) || !isWaterVertex(board, next) || !shipStackCheck(board, next).allowed) continue;
+      parents.set(next, at);
+      if (next === stopAt) return parents;
+      if (left > 1) queue.push({ at: next, left: left - 1 });
+    }
+  }
+  return parents;
 }
 
 /** Shortest legal hop list to each reachable destination, and why none are offered. */
 export function planShipSail(
-  room: SailingRoom & Pick<GameRoom, 'battleState' | 'wallGate' | 'cannonShot'>,
+  room: SailingRoom,
   playerName: string,
   shipId: string,
 ): {
@@ -182,23 +204,22 @@ export function planShipSail(
   paths: Map<VertexId, VertexId[]>;
 } {
   const paths = new Map<VertexId, VertexId[]>();
-  const busy = boardBusy(room);
-  if (busy) return { check: fail(busy), paths };
   const start = sailingShip(room, playerName, shipId);
   if ('reason' in start) return { check: fail(start.reason), paths };
 
   const { board, ship, steps } = start;
-  const queue: { at: VertexId; path: VertexId[] }[] = [{ at: ship.vertexId, path: [] }];
-  for (let i = 0; i < queue.length; i++) {
-    const { at, path } = queue[i];
-    for (const next of adjacentVertexIds(board, at)) {
-      if (next === ship.vertexId || paths.has(next) || !sailDestinationCheck(board, next).allowed) continue;
-      const extended = [...path, next];
-      paths.set(next, extended);
-      if (extended.length < steps) queue.push({ at: next, path: extended });
+  const parents = sailPredecessors(board, ship.vertexId, steps);
+  for (const destination of parents.keys()) {
+    if (destination === ship.vertexId) continue;
+    const path = [destination];
+    while (true) {
+      const parent = parents.get(path[path.length - 1])!;
+      if (parent === ship.vertexId) break;
+      path.push(parent);
     }
+    paths.set(destination, path.reverse());
   }
-  const check = paths.size > 0 ? pass : fail('No open water vertex next to this ship');
+  const check = paths.size > 0 ? pass : fail('No open water route from this vertex');
   return { check, paths };
 }
 
@@ -216,18 +237,18 @@ export function applyMoveShip(room: GameRoom, player: Player, shipId: string, ve
     shipId,
     originalVertexId: ship.vertexId,
     originalOwnerId: ship.ownerId,
+    originalSteps: room.turnState.shipSteps[shipId],
   });
   ship.vertexId = vertexId;
   ship.ownerId = player.name; // an empty ship changes hands; the owner's stays
   moveCrewWithShip(board, shipId);
-  room.turnState.shipSteps[shipId] = (room.turnState.shipSteps[shipId] ?? 0) - 1;
-  // Record the sail so the crew cannot disembark this same turn.
-  if (!room.turnState.shipsMoved.includes(shipId)) room.turnState.shipsMoved.push(shipId);
+  room.turnState.shipSteps[shipId] = 0;
+  room.turnState.shipsMoved.push(shipId);
 }
 
 /**
- * Embark check: Action phase; one of your soldiers (action still free)
- * standing on the ship's own coast vertex boards it. The ship must be yours
+ * Embark check: Action phase; one of your soldiers with an action free
+ * standing on the ship's own shore vertex boards it. The ship must be yours
  * or empty — boarding an empty ship claims it.
  */
 export function canEmbarkSoldier(
@@ -258,6 +279,7 @@ export function canEmbarkSoldier(
   if (ship.ownerId !== player.name && troopsAboard(board, shipId).length > 0)
     return fail('You can’t board another player’s crewed ship');
   if (soldier.vertexId !== ship.vertexId) return fail('Soldiers board from the ship’s own vertex');
+  if (!isShoreVertex(board, ship.vertexId)) return fail('Troops board where land meets water');
   const capacity = canBoardCapacity(board, soldier, shipId);
   if (!capacity.allowed) return capacity;
   return pass;
@@ -287,7 +309,7 @@ export function applyEmbarkSoldier(
 
 /**
  * Disembark check: Action phase; your aboard soldier lands on the ship's own
- * vertex, which must be a coast vertex (a ship in open sea can't unload).
+ * vertex, which must touch both land and water (a ship at sea can't unload).
  * Landing onto a settlement is fine — capturing it is a separate action.
  */
 export function canDisembarkSoldier(
@@ -313,7 +335,7 @@ export function canDisembarkSoldier(
   if (!ship) return fail('Ship not found');
   if (!board.vertices[vertexId]) return fail('Vertex not found');
   if (vertexId !== ship.vertexId) return fail('Soldiers land on the ship’s own vertex');
-  if (!isCoastVertex(board, vertexId)) return fail('The ship must be at the coast to unload');
+  if (!isShoreVertex(board, vertexId)) return fail('The ship must touch land and water to unload');
   // A ship that sailed this turn keeps its crew aboard: disembarking on the
   // same turn it moved is not allowed.
   if ((turn.shipsMoved ?? []).includes(ship.id))
@@ -337,12 +359,11 @@ export function applyDisembarkSoldier(
 }
 
 /**
- * Convert check: Action phase, your turn, your crewed ship settles on its own
- * coast vertex (touching exactly one land hex) for 1 brick + 1 wheat — no
- * road, no garrison. The ship must carry at least one troop (a stationed
- * cannon aboard blocks settling until unstationed); an enemy soldier standing
- * on the coast vertex blocks it, while friendly troops and other hulls stacked
- * there do not.
+ * Convert check: Action phase, your turn, your ship settles on its own
+ * shore vertex for 1 brick + 1 wheat — no road, no garrison. The ship
+ * must carry at least one troop (a stationed cannon aboard blocks settling);
+ * an enemy soldier on the shore blocks it, while friendly troops and other
+ * hulls stacked there do not.
  */
 export function canConvertShipToSettlement(
   room: GameRoom,
@@ -361,7 +382,7 @@ export function canConvertShipToSettlement(
   const vertex = board.vertices[vertexId];
   if (!vertex) return fail('Vertex not found');
   if (vertexId !== ship.vertexId) return fail('A ship can only settle on its own vertex');
-  if (!isCoastVertex(board, vertexId)) return fail('Ships settle on coast vertices');
+  if (!isShoreVertex(board, vertexId)) return fail('Ships settle where land meets water');
   const crew = troopsAboard(board, shipId);
   if (crew.length === 0) return fail('At least one troop must be aboard to settle the ship');
   // A stationed cannon aboard blocks settling too: the cannon is emplaced and
@@ -384,7 +405,7 @@ export function canConvertShipToSettlement(
   const enemyOnFoot = Object.values(board.soldiers).some(
     (s) => s.vertexId === vertexId && s.owner !== player.name && s.aboardShipId === null,
   );
-  if (enemyOnFoot) return fail('Enemy troops occupy this coast vertex');
+  if (enemyOnFoot) return fail('Enemy troops occupy this shore vertex');
   if (!canAfford(player.resources, ShipSettlePrice))
     return fail('Not enough resources (1 brick, 1 wheat)');
   return pass;
@@ -451,13 +472,16 @@ export const SHIP_UNDO: Pick<UndoRules, 'buildShip' | 'moveShip' | 'embarkSoldie
       ship.ownerId = entry.originalOwnerId;
       // Anyone who has left the ship since the move stays where they are.
       moveCrewWithShip(board, entry.shipId);
-      const { shipSteps } = room.turnState;
-      shipSteps[entry.shipId] = Math.min(
+      const { shipSteps, undoLog } = room.turnState;
+      // Old saves recorded single hops without the original allowance.
+      shipSteps[entry.shipId] = entry.originalSteps ?? Math.min(
         sailAllowance(room, room.roll, ship),
         (shipSteps[entry.shipId] ?? 0) + 1,
       );
-      // Undoing the sail restores the crew's ability to disembark.
-      room.turnState.shipsMoved = room.turnState.shipsMoved.filter((id) => id !== entry.shipId);
+      // Old saves could contain several hops by one ship in the same phase.
+      if (entry.originalSteps !== undefined || !undoLog.some((e) => e.kind === 'moveShip' && e.shipId === entry.shipId)) {
+        room.turnState.shipsMoved = room.turnState.shipsMoved.filter((id) => id !== entry.shipId);
+      }
     },
   },
   embarkSoldier: {

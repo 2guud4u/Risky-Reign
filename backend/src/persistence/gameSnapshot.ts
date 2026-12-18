@@ -13,7 +13,7 @@ import { DEV_PRESET } from '../devPreset';
  * a `migrate` arm when a rules change alters what must be persisted.
  */
 
-export const SNAPSHOT_VERSION = 6;
+export const SNAPSHOT_VERSION = 7;
 
 /** Persistent player: identity + game state + seat token (kept so a live
     socket's saved token still re-attaches after a server restart). Runtime
@@ -113,6 +113,8 @@ export function fromSnapshot(id: string, snap: GameSnapshot): GameRoom {
  * v5 → v6 records the ship conversion's paid price and phase on its undo
  * entry, so a conversion saved in the old Build phase can still be undone
  * after upgrading — refunding exactly what was paid back then.
+ * v6 → v7 drops the saved Action-phase undo log: captures are no longer
+ * reversible, and a battle that already closed left no undo boundary.
  */
 export function migrate(snapshot: unknown, fromVersion: number): GameSnapshot {
   if (fromVersion === SNAPSHOT_VERSION) return snapshot as GameSnapshot;
@@ -159,6 +161,9 @@ export function migrate(snapshot: unknown, fromVersion: number): GameSnapshot {
       entry.phase ??= 'Build';
       entry.paidPrice ??= { Wood: 0, Brick: 0, Sheep: 0, Wheat: 1, Ore: 1 };
     }
+  }
+  if (fromVersion <= 6 && snap.turnState?.phase === 'Action') {
+    snap.turnState.undoLog = [];
   }
   return snap;
 }

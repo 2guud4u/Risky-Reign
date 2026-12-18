@@ -1,4 +1,4 @@
-import { Board, VertexId } from '../types/Board';
+import { Board, RoadObj, VertexId } from '../types/Board';
 import { TurnState, ResourceCount, BuildCheck, ResourceKey } from '../types/Logic';
 import { canAfford } from './logic';
 import { SoldierPrice, HealSoldierResources } from '../Constant';
@@ -162,14 +162,13 @@ export function canCaptureSettlementAt(
  * a junction (an empty vertex with 3+ roads) or a dead end. Each chain is
  * judged on its own: it transfers unless one of its ends is another player's
  * building, whoever owned the roads on it. Walls are just roads here. Roads
- * the capturer already owns are left as-is. Returns the roads to transfer
- * with their current owners (so a capture undo can restore them).
+ * the capturer already owns are left as-is.
  */
 export function captureRoadTransfers(
   board: Board,
   capturingPlayer: string,
   capturedVertexId: string
-): { roadId: string; originalOwnerId: string }[] {
+): RoadObj[] {
   const roadEdgesAt = (vertexId: string) =>
     (board.vertices[vertexId]?.roadIds ?? []).filter((edgeId) => {
       const edge = board.edges[edgeId];
@@ -215,10 +214,10 @@ export function captureRoadTransfers(
     }
   }
 
-  const out: { roadId: string; originalOwnerId: string }[] = [];
+  const out: RoadObj[] = [];
   for (const roadId of reached) {
     const road = board.roads[roadId];
-    if (road && road.ownerId !== capturingPlayer) out.push({ roadId, originalOwnerId: road.ownerId });
+    if (road.ownerId !== capturingPlayer) out.push(road);
   }
   return out;
 }

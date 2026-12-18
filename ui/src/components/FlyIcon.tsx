@@ -28,8 +28,9 @@ export function toScreen(
 
 /**
  * Resolve the resource anchor point: the center of the fanned card for
- * `resource` (falling back to the whole "Your Resources" section when that
- * card isn't on screen), then the Cards tab header, then the screen center.
+ * `resource` (falling back to the whole hand section when that card isn't
+ * dealt — count 0 renders no card), then the pull tab while the hand is
+ * collapsed, then the screen center.
  */
 export function resolveResourceAnchor(
   onResolve: (center: { x: number; y: number }) => void,
@@ -47,13 +48,19 @@ export function resolveResourceAnchor(
     }
   }
   const section = document.querySelector('[data-resource-section]');
-  if (section) {
+  if (section && section.getAttribute('aria-hidden') !== 'true') {
     onResolve(centerOf(section));
     return;
   }
-  const tab = document.querySelector('[data-cards-tab]');
+  // Collapsed or combat-hidden: the section sits below the viewport, so fly
+  // to the pull tab (the one part of the hand still on screen) instead.
+  const tab = document.querySelector('[data-hand-pull-tab]');
   if (tab) {
     onResolve(centerOf(tab));
+    return;
+  }
+  if (section) {
+    onResolve(centerOf(section));
     return;
   }
   onResolve({ x: window.innerWidth / 2, y: window.innerHeight / 2 });

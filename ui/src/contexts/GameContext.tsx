@@ -46,6 +46,9 @@ const SelectionContext = createContext<SelectionValue | undefined>(undefined);
 const ChromeContext = createContext<ChromeValue | undefined>(undefined);
 const GameActionsContext = createContext<GameActionsValue | undefined>(undefined);
 
+/** Override what the game screen presents without changing the socket's live room state. */
+export const GameRoomPresentation = RoomStateContext.Provider;
+
 export const GameRoomProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [gameRoom, setGameRoom] = useState<PublicGameRoom | null>(null);
   const [currentPlayer, setCurrentPlayer] = useState<PublicPlayer | null>(null);

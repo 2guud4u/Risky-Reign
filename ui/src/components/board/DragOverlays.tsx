@@ -13,9 +13,9 @@ import {
 import type { TroopArtKind } from '../../utils/garrisonFormation';
 import { TROOP_SPRITES } from '../../utils/tintedArt';
 import { TintedSprite } from '../TintedSprite';
-import { robberFigureImage } from '../../utils/hex';
+import { hexPointsAt, robberFigureImage } from '../../utils/hex';
 import { DragSettle, SoldierDragState } from '../../types/board';
-import type { CrewDragState } from '../../hooks/useBoardGestures';
+import type { CrewDragState, DropCandidate } from '../../hooks/useBoardGestures';
 import type { SoldierMoveTarget } from '../../board/selectors';
 import { C } from '../../theme';
 
@@ -80,6 +80,20 @@ const SettleGhost: React.FC<{ settle: DragSettle; onDone: () => void }> = ({ set
   );
 };
 
+const ActiveDropMarker = ({ drop }: { drop: DropCandidate }) => {
+  const { x, y } = drop.position;
+  const Shape = drop.kind === 'robber' ? 'polygon' : 'circle';
+  const geometry = drop.kind === 'robber'
+    ? { points: hexPointsAt(x, y, PROJ_SIZE), strokeLinejoin: 'round' as const }
+    : { cx: x, cy: y, r: DROP_TARGET_RING_R };
+  return (
+    <g aria-hidden="true" pointerEvents="none" data-active-drop-id={drop.id} fill="none">
+      <Shape {...geometry} stroke={C['ink']} strokeWidth={10} />
+      <Shape {...geometry} stroke={drop.kind === 'wallGate' ? C['gold.soft'] : C['board.checkSoft']} strokeWidth={6} />
+    </g>
+  );
+};
+
 /**
  * Drag feedback overlays: valid drop-target rings for a soldier drag, and the
  * ghost (soldier sprite or robber image) that follows the cursor, plus
@@ -91,6 +105,7 @@ export const DragOverlays: React.FC<{
   /** Active crew drag (drives the ghost; the drop target is the ship's vertex). */
   crewDrag: CrewDragState | null;
   targets: readonly SoldierMoveTarget[];
+  activeDrop: DropCandidate | null;
   /** True while the robber is being dragged. */
   robberDrag: boolean;
   /** Receives the cursor-following ghost: the gesture moves it directly,
@@ -104,7 +119,7 @@ export const DragOverlays: React.FC<{
   vertices: Record<string, VertexNode>;
   /** Owner name -> chosen color (tints the soldier ghost). */
   colorOf: (ownerName: string) => string | undefined;
-}> = ({ drag, crewDrag, targets, robberDrag, ghostRef, settle, onSettleDone, vertices, colorOf }) => {
+}> = ({ drag, crewDrag, targets, activeDrop, robberDrag, ghostRef, settle, onSettleDone, vertices, colorOf }) => {
   const reduce = useReducedMotion();
   // The robber ghost: the figure's center follows the cursor, at the standing
   // robber's drawn size — so the ghost sits exactly under the finger that
@@ -143,6 +158,8 @@ export const DragOverlays: React.FC<{
           </g>
         );
       })}
+
+      {activeDrop && <ActiveDropMarker drop={activeDrop} />}
 
       {/* Drag ghost following the cursor: the dragged troop's own sprite, or
           the robber. Its position is written by the gesture, not by React. */}

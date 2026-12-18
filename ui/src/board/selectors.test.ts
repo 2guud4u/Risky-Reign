@@ -10,13 +10,17 @@ const board = {
   vertices: {
     S: { id: 'S', position: { x: 0, y: 0 }, roadIds: ['SC'], hexIds: ['H'], settlementId: null },
     C: { id: 'C', position: { x: 60, y: 0 }, roadIds: ['SC', 'CD'], hexIds: [], settlementId: null },
-    D: { id: 'D', position: { x: 120, y: 0 }, roadIds: ['CD'], hexIds: [], settlementId: null },
+    D: { id: 'D', position: { x: 120, y: 0 }, roadIds: ['CD'], hexIds: ['H', 'L', 'W'], settlementId: null },
   },
   edges: {
-    SC: { id: 'SC', vertexAId: 'S', vertexBId: 'C', roadId: null },
-    CD: { id: 'CD', vertexAId: 'C', vertexBId: 'D', roadId: null },
+    SC: { id: 'SC', vertexAId: 'S', vertexBId: 'C', hexIds: [], roadId: null },
+    CD: { id: 'CD', vertexAId: 'C', vertexBId: 'D', hexIds: ['W'], roadId: null },
   },
-  hexes: { H: { id: 'H', terrain: 'Hills', token: 6, robber: false } },
+  hexes: {
+    H: { id: 'H', terrain: 'Hills', token: 6, robber: false },
+    L: { id: 'L', terrain: 'Wood', token: 8, robber: false },
+    W: { id: 'W', terrain: 'Water', token: null, robber: false },
+  },
   soldiers: { mate: { id: 'mate', owner: 'me', injured: false, type: 'infantry', stationed: false, vertexId: 'S', aboardShipId: 'ship1' } },
   ships: { ship1: { id: 'ship1', vertexId: 'S', ownerId: 'me' } },
   settlements: {},
@@ -45,7 +49,7 @@ describe('sailSnapTarget', () => {
     // Pointer between C and D, nearer C: C wins.
     const snap = sailSnapTarget(room, me.name, 'ship1', { x: 70, y: 5 }, 40);
     expect(snap?.vertexId).toBe('C');
-    // Pointer near D: D wins.
+    // D touches two land hexes and water, two hops from the ship.
     expect(sailSnapTarget(room, me.name, 'ship1', { x: 115, y: 0 }, 40)?.vertexId).toBe('D');
   });
 

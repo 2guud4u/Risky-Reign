@@ -30,8 +30,7 @@ import { freezeWhileBusy } from './boardFreeze';
 const fail = (error: string) => ({ error });
 
 export const BATTLE_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
-  // Begin an attack on a vertex (or a robber fight): creates the battle
-  // state and moves the room into battle.
+  // Begin an attack on a vertex and commit the actions that led to it.
   startAttack: {
     run: (
       room: GameRoom,
@@ -57,8 +56,8 @@ export const BATTLE_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
       const check = canStartBattle(room, currentPlayer.name, soldierIds, targetVertexId, defenderName);
       if (!check.allowed) return fail(check.reason ?? 'Cannot start a battle here');
 
-      // Create the battle state and move to the battle phase.
       room.battleState = createBattleState(room, currentPlayer.name, soldierIds, targetVertexId, defenderName);
+      turnState.undoLog.length = 0;
 
       // Track the soldiers as having acted (Rules.md line 30).
       for (const sid of soldierIds) {

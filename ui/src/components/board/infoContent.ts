@@ -164,12 +164,12 @@ export function buildInfoEntries({ flags, turnMode }: InfoContext): InfoEntry[] 
       value: { kind: 'price', price: ShipPrice },
       keywords: 'boat sail wind crew board land',
       bullets: [
-        'Build it on a coast vertex touched by one of your roads or settlements.',
-        'Each of your Action phases it catches wind of ⌈roll ÷ 2⌉ and spends it all on one sail to any water vertex within that many hops. It needs at least one crew aboard.',
+        'Build it where land meets water, at a vertex touched by one of your roads or settlements.',
+        'Sail once per Action phase, up to ⌈roll ÷ 2⌉ edges, plus one if you hold The Admiral. Every edge must border water, including sea beyond the map. Undo reverses the whole sail.',
         `Carries **${SHIP_CAPACITY} slots**${cannons ? ' (a cannon takes 2)' : ''}. Up to ${MAX_SHIPS_PER_VERTEX} ships can share a vertex.`,
-        'Troops board or land only at the ship’s coast vertex, and each costs that troop its action. At open sea they can’t move.',
+        'Troops board or land at the ship’s own vertex, where land meets water. Either costs the troop its action. The crew cannot unload in the phase the ship sailed.',
         'Boarding an empty ship claims it. A crewed ship answers only to its owner.',
-        `In your Action phase, settle it into a settlement at its own coast vertex (${priceWords(ShipSettlePrice)}): no road needed, no enemy troops on land, normal settlement spacing. The crew lands without spending an action and no new soldier spawns.${cannons ? ' A stationed cannon aboard must unstation first.' : ''}`,
+        `In your Action phase, settle it at its own shore vertex (${priceWords(ShipSettlePrice)}): no road needed, no enemy troops on land, normal settlement spacing. The crew lands without spending an action and no new soldier spawns.${cannons ? ' A stationed cannon aboard must unstation first.' : ''}`,
         'Troops aboard can be attacked, but can’t capture or start fights until they land.',
       ],
     }),
@@ -338,8 +338,8 @@ export function buildInfoEntries({ flags, turnMode }: InfoContext): InfoEntry[] 
     },
     ...only<InfoEntry>(
       ships,
-      costRow('ship', 'ship', 'Ship', 'Build, on a coast vertex your road or settlement touches.', ShipPrice, 'boat'),
-      costRow('ship-settle', 'settlement', 'Settle ship', 'Action. Turns your crewed ship into a settlement at its coast vertex.', ShipSettlePrice),
+      costRow('ship', 'ship', 'Ship', 'Build at a shore vertex your road or settlement touches.', ShipPrice, 'boat'),
+      costRow('ship-settle', 'settlement', 'Settle ship', 'Action. Turns your crewed ship into a settlement where land meets water.', ShipSettlePrice),
     ),
     ...only<InfoEntry>(walls, costRow('wall', 'wall', 'Wall', 'Build. Upgrades one of your roads.', WallPrice)),
     ...only<InfoEntry>(

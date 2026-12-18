@@ -5,10 +5,13 @@ import type { PublicGameRoom, PublicPlayer } from 'common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameRoomProvider, useGameActions, useGameState } from '../../contexts/GameContext';
 import { SocketProvider } from '../../contexts/SocketContext';
-import PendingActionSurfaces from './PendingActionSurfaces';
+import DiceDisplay from '../DiceDisplay';
 import { presentPendingActions } from './pendingPresentation';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+
+// Use Motion's JS path; Happy DOM rejects canceled native animations.
+vi.hoisted(() => { Reflect.deleteProperty(Element.prototype, 'animate'); });
 
 const socket = vi.hoisted(() => ({ on: vi.fn(), emit: vi.fn(), close: vi.fn() }));
 vi.mock('socket.io-client', () => ({ io: () => socket }));
@@ -37,7 +40,7 @@ function Snapshot({ room, player }: { room: PublicGameRoom; player: PublicPlayer
     setGameRoom(room);
     setCurrentPlayer(player);
   }, [room, player, setGameRoom, setCurrentPlayer]);
-  return gameRoom && <PendingActionSurfaces presentation={presentPendingActions(gameRoom, player)} />;
+  return gameRoom && <DiceDisplay dice={presentPendingActions(gameRoom, player).dice} rollId="test-turn" />;
 }
 
 let host: HTMLDivElement;
@@ -50,7 +53,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  root.unmount();
+  act(() => root.unmount());
   host.remove();
 });
 

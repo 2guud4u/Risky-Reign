@@ -7,6 +7,7 @@ Clockwise to persons turn
 Knocked out: a player with no settlements, no cities, and no alive soldiers (injured soldiers count as alive) is knocked out — they get no more turns and can't act, but can still spectate. The last player standing wins.
 Wheat can be played for an extra movement
 Specific Battle rules
+Battles, robber fights, captures, and cannon shots are final. Once you commit one, you can't undo it or anything you did before it that phase. You can still undo reversible actions made afterward.
 When attacking, you choose how many soldiers to attack with. Defender defend with whatever is on the defending turf. The attacker can continue attack as long as they have soldier but soldier amount is locked.
 When battling in turf with a mix between injured and full health soldiers, only the full health soldiers fight. Once they are all gone the battle ends — the injured defenders do not fight on and stay injured. Attacking them is a separate fight that needs a new action.
 When cannon splash attack on own tile, canon itself is immune but ally troops can still get hit
@@ -52,8 +53,7 @@ Upgrade a healthy soldier to a cannon on your settlement/city with 1 rock and 1 
 Actions: ranged attack, wall attack, station, unstation, move — each costs the cannon's one action per phase. Fire opens a shot-type menu before aiming.
 Can only move while unstationed. Can only attack while stationed.
 Ranged attack: stationed — Fire offers Single shot (aim by direction, one compass chip per valid target) or Chain shot (1 rock: aim at a vertex one intersection away or the cannon's own vertex, the cannon immune). Firing opens a duel panel like a battle: the shooter rolls the cannon's die and each targeted soldier's owner rolls that die. The game immediately rolls only the dice owed by disconnected players. Connected players can still roll until the original 10-second deadline, when the game rolls any remaining dice. The shot resolves when every die is in — win = margin rules on the target, ties go to the cannon, lose = nothing happens. The resolved shot replays over the board like a fight and stays until the shooter dismisses it (Continue).
-Wall attack: stationed next to a wall — Single shot rolls 4+ (5+ against a Great Wall holder's wall) to break it back into a road; Explosive shot pays 1 rock and breaks it outright, no die. A fired wall shot is committed: the board waits on the table while the breach die is owed, then until the shooter dismisses the resolved shot.
-Shots are final: a ranged attack, chain shot or wall attack can't be undone, and neither can anything you did before it that phase.
+Wall attack: stationed next to a wall — Single shot rolls 4+ (5+ against a Great Wall holder's wall) to break it back into a road; Explosive shot pays 1 rock and breaks it outright, no die. A fired wall shot is committed: the board waits on the table while the breach die is owed, and the resolved shot then stays on for a 3-second reveal that everyone reads before the server clears it.
 Melee: a cannon in a normal battle pairs by its roll like any other troop — highest against highest. It wins its ties (no home field advantage) and dies on ANY lost roll — cannons are never injured.
 On a ship: a cannon can station aboard and fire at targets 1 intersection from the ship's vertex (naval artillery).
 

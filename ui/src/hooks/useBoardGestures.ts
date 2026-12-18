@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import type { BoardUIState, PixelCoord } from 'common';
-import { isCoastVertex } from 'common';
+import { canDisembarkSoldier } from 'common';
+import { asDomain } from '../board/actions/types';
 import { movableSoldierIds, robberPlacementTargets, robberTargets, soldierMovesFrom } from '../board/selectors';
+import type { SoldierMoveTarget } from '../board/selectors';
 import type { TroopArtKind } from '../utils/garrisonFormation';
 import { DROP_THRESHOLD_FRACTION, PAN_THRESHOLD, PROJ_SIZE } from '../constants';
 import { useGameActions, useGameState, useSelection } from '../contexts/GameContext';
@@ -22,6 +24,27 @@ type Piece =
   | { kind: 'crew'; crew: CrewDragState }
   | { kind: 'robber'; mode: RobberMove; fromHexId: string };
 
+export type DropCandidate = {
+  kind: 'robber' | 'soldier' | 'wallGate' | 'crew';
+  id: string;
+  position: PixelCoord;
+};
+
+type PreparedDrop = { candidates: readonly DropCandidate[] } & (
+  | { kind: 'robber'; origin: PixelCoord | undefined }
+  | ({ kind: 'soldier'; targets: SoldierMoveTarget[] } & SoldierDragState)
+  | ({ kind: 'crew'; landing: PixelCoord; denial: string | null } & CrewDragState)
+);
+type Drag = {
+  piece: Piece;
+  prepare: (piece: Piece) => PreparedDrop | null;
+  prepared: PreparedDrop | null;
+};
+const NO_SOLDIER_TARGETS: readonly SoldierMoveTarget[] = [];
+const candidatePosition = (candidate: DropCandidate) => candidate.position;
+const resolveDrop = (drop: PreparedDrop | null, at: PixelCoord) =>
+  drop ? nearestWithin(drop.candidates, at, DROP_RADIUS, candidatePosition) : null;
+
 /** A crew member dragged off a ship: the ship it rides and its landing vertex. */
 export interface CrewDragState {
   soldierId: string;
@@ -34,7 +57,7 @@ export interface CrewDragState {
 }
 type Contact = GestureTouch & { id: number; type: string };
 type Gesture =
-  | { kind: 'piece'; contact: Contact; piece: Piece; moved: boolean }
+  | { kind: 'piece'; contact: Contact; piece: Piece; drag: Drag | null }
   | { kind: 'board'; contact: Contact; pan: PanGesture | null }
   | { kind: 'pinch'; first: Contact; second: Contact; pinch: PinchGesture };
 
@@ -86,9 +109,55 @@ export function useBoardGestures(
     setSelectedObject(null);
   }, [robber, moveRobber, moveRobberAfterWin, setSelectedObject]);
 
+  const prepareDrop = useCallback((piece: Piece): PreparedDrop | null => {
+    if (!board) return null;
+    if (piece.kind === 'robber') {
+      if (!base || piece.mode !== robber?.mode || piece.fromHexId !== robber.fromHexId) return null;
+      const candidates: DropCandidate[] = [];
+      for (const id of robber.ids) {
+        const position = base.hexes[id]?.position;
+        if (position) candidates.push({ kind: 'robber', id, position });
+      }
+      return { kind: 'robber', candidates, origin: base.hexes[piece.fromHexId]?.position };
+    }
+    if (!gameRoom || !currentPlayer || currentPlayer.eliminated) return null;
+    if (piece.kind === 'crew') {
+      const { soldierId, shipId, landingVertexId } = piece.crew;
+      const soldier = board.soldiers[soldierId];
+      const ship = board.ships[shipId];
+      const landing = board.vertices[landingVertexId]?.position;
+      if (soldier?.aboardShipId !== shipId || ship?.vertexId !== landingVertexId || !landing) return null;
+      const { asRoom, asMe } = asDomain(gameRoom, currentPlayer);
+      const check = canDisembarkSoldier(asRoom, asMe, soldierId, landingVertexId);
+      return {
+        kind: 'crew', ...piece.crew, art: troopArtKind(soldier), landing,
+        candidates: check.allowed ? [{ kind: 'crew', id: landingVertexId, position: landing }] : [],
+        denial: check.reason,
+      };
+    }
+    const { soldierId, fromVertexId } = piece.soldier;
+    if (!movable.has(soldierId) || board.soldiers[soldierId]?.vertexId !== fromVertexId) return null;
+    const targets = soldierMovesFrom(gameRoom, currentPlayer.name, fromVertexId, [soldierId]);
+    const candidates: DropCandidate[] = [];
+    for (const { vertexId: id, kind } of targets) {
+      const position = board.vertices[id]?.position;
+      if (kind !== 'blocked' && position) candidates.push({ kind: kind === 'wallGate' ? kind : 'soldier', id, position });
+    }
+    return { kind: 'soldier', ...piece.soldier, candidates, targets };
+  }, [base, board, currentPlayer, gameRoom, movable, robber]);
+
   const gesture = useRef<Gesture | null>(null);
   const consumedClick = useRef(false);
-  const [drag, setDrag] = useState<{ piece: Piece } | null>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const [activeDrop, setActiveDrop] = useState<DropCandidate | null>(null);
+  const lastDrop = useRef<DropCandidate | null>(null);
+  const updateActiveDrop = useCallback((next: DropCandidate | null) => {
+    const previous = lastDrop.current;
+    if (next === previous || (next && previous && next.kind === previous.kind && next.id === previous.id &&
+        next.position.x === previous.position.x && next.position.y === previous.position.y)) return;
+    lastDrop.current = next;
+    setActiveDrop(next);
+  }, []);
   // The dragged piece's ghost follows the pointer outside React: the gesture
   // writes its position straight onto the element.
   const ghostEl = useRef<SVGGElement | null>(null);
@@ -104,9 +173,17 @@ export function useBoardGestures(
   const [settle, setSettle] = useState<DragSettle | null>(null);
   const soldierDrag = drag?.piece.kind === 'soldier' ? drag.piece.soldier : null;
   const crewDrag = drag?.piece.kind === 'crew' ? drag.piece.crew : null;
-  const targets = useMemo(() => soldierDrag && gameRoom && playerName
-    ? soldierMovesFrom(gameRoom, playerName, soldierDrag.fromVertexId, [soldierDrag.soldierId])
-    : [], [gameRoom, playerName, soldierDrag]);
+  // Reuse the synchronous preparation from the first move until the rule inputs change.
+  const preparedDrop = useMemo(() => {
+    if (!drag) return null;
+    return drag.prepare === prepareDrop ? drag.prepared : prepareDrop(drag.piece);
+  }, [drag, prepareDrop]);
+  const targets = preparedDrop?.kind === 'soldier' ? preparedDrop.targets : NO_SOLDIER_TARGETS;
+  const clearDrag = useCallback(() => {
+    dragAt.current = null;
+    setDrag(null);
+    updateActiveDrop(null);
+  }, [updateActiveDrop]);
   const clearSettle = useCallback(() => setSettle(null), []);
 
   const { locked } = viewport;
@@ -133,7 +210,7 @@ export function useBoardGestures(
     consumedClick.current = false;
     const contact = { id: e.pointerId, type: e.pointerType, clientX: e.clientX, clientY: e.clientY };
     if (piece) {
-      gesture.current = { kind: 'piece', contact, piece, moved: false };
+      gesture.current = { kind: 'piece', contact, piece, drag: null };
     } else {
       // Map controls such as a Dock or sail ring are mouse click targets.
       // A touch can still pan off them, as it can off any other board art.
@@ -176,12 +253,20 @@ export function useBoardGestures(
     if (!gesture.current) return;
     gesture.current = null;
     consumedClick.current = true;
-    setDrag(null);
-  }, []);
+    clearDrag();
+  }, [clearDrag]);
   // A lock landing mid-gesture ends that gesture.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (locked) cancel();
   }, [locked, cancel]);
+
+  useLayoutEffect(() => {
+    const active = gesture.current;
+    const at = dragAt.current;
+    if (drag && drag.prepare !== prepareDrop && at && active?.kind === 'piece' && active.drag === drag) {
+      updateActiveDrop(resolveDrop(preparedDrop, at));
+    }
+  }, [drag, prepareDrop, preparedDrop, updateActiveDrop]);
 
   const onPointerLeave = useCallback((e: ReactPointerEvent) => {
     const active = gesture.current;
@@ -195,7 +280,10 @@ export function useBoardGestures(
     }
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const dropFor = (liveDrag: Drag) => liveDrag === drag ? preparedDrop
+      : liveDrag.prepare === prepareDrop ? liveDrag.prepared : prepareDrop(liveDrag.piece);
+
     const move = (e: PointerEvent) => {
       const active = gesture.current;
       if (!active) return;
@@ -218,16 +306,17 @@ export function useBoardGestures(
       if (Math.hypot(e.clientX - active.contact.clientX, e.clientY - active.contact.clientY) >= PAN_THRESHOLD) {
         consumedClick.current = true;
       }
-      if (active.kind !== 'piece' || (!active.moved && !consumedClick.current)) return;
+      if (active.kind !== 'piece' || (!active.drag && !consumedClick.current)) return;
       const at = mouseToSvgPoint(e, svgRef.current);
       if (!at) return;
       dragAt.current = at;
-      if (active.moved) {
+      if (active.drag) {
         placeGhost();
       } else {
-        active.moved = true;
-        setDrag({ piece: active.piece });
+        active.drag = { piece: active.piece, prepare: prepareDrop, prepared: prepareDrop(active.piece) };
+        setDrag(active.drag);
       }
+      updateActiveDrop(resolveDrop(dropFor(active.drag), at));
     };
 
     const release = (e: PointerEvent) => {
@@ -240,54 +329,40 @@ export function useBoardGestures(
       }
       if (active.contact.id !== e.pointerId) return;
       gesture.current = null;
-      if (active.kind !== 'piece' || !active.moved) return;
-      setDrag(null);
+      if (active.kind !== 'piece' || !active.drag) return;
+      clearDrag();
       const from = mouseToSvgPoint(e, svgRef.current);
       if (!from || !board) return;
-      const piece = active.piece;
-      if (piece.kind === 'robber') {
-        if (piece.mode !== robber?.mode || piece.fromHexId !== robber.fromHexId || !base) return;
-        const id = nearestWithin(robber.ids, from, DROP_RADIUS, (hexId) => base.hexes[hexId]?.position ?? null);
-        if (id) selectRobberTarget(id);
-        // The ghost is figure-centered, so it must land on the standing robber's
-        // figure center (not the hex center) — no pop when the real robber takes over.
-        const landing = base.hexes[id ?? robber.fromHexId]?.position;
+      const drop = dropFor(active.drag);
+      if (!drop) return;
+      const target = resolveDrop(drop, from);
+      if (drop.kind === 'robber') {
+        if (target) selectRobberTarget(target.id);
+        // The ghost is figure-centered, so settle at the standing robber's figure center.
+        const landing = target?.position ?? drop.origin;
         if (landing) setSettle({ kind: 'robber', from, to: robberFigureCenter(landing.x, landing.y, PROJ_SIZE) });
         return;
       }
-      if (piece.kind === 'crew') {
-        const { soldierId, shipId, landingVertexId, ownerName } = piece.crew;
-        const soldier = board.soldiers[soldierId];
-        if (!soldier || soldier.aboardShipId !== shipId) return;
-        // The only legal drop is the ship's own coast vertex; anywhere else
-        // (open water, another vertex) is refused with the rule's reason.
-        const ship = board.ships[shipId];
-        const at = nearestWithin([landingVertexId], from, DROP_RADIUS, (id) => board.vertices[id]?.position ?? null);
-        if (at === landingVertexId && ship && isCoastVertex(board, ship.vertexId)) {
-          disembarkSoldier(soldierId, landingVertexId);
-        } else if (at) {
-          showToast('The ship must be at the coast to unload');
+      const { soldierId, ownerName, art } = drop;
+      let to: PixelCoord | null;
+      if (drop.kind === 'crew') {
+        if (target) disembarkSoldier(soldierId, target.id);
+        else if (drop.denial && Math.hypot(from.x - drop.landing.x, from.y - drop.landing.y) <= DROP_RADIUS) {
+          showToast(drop.denial);
         }
-        const to = board.vertices[landingVertexId]?.position;
-        if (to) setSettle({ kind: 'soldier', from, to, color: currentPlayer?.name === ownerName ? currentPlayer.color : undefined, art: troopArtKind(soldier) });
-        return;
+        to = drop.landing;
+      } else {
+        const vertexAt = (id: string) => board.vertices[id]?.position ?? null;
+        if (target) {
+          moveSoldier(soldierId, target.id);
+          // Crossing is pending, so don't show an optimistic landing.
+          if (target.kind === 'wallGate') return;
+        } else if (nearestWithin(Object.keys(board.vertices), from, DROP_RADIUS, vertexAt)) {
+          showToast('Soldiers can only move along a road');
+        }
+        to = target?.position ?? vertexAt(drop.fromVertexId);
       }
-      const { soldierId, fromVertexId, ownerName } = piece.soldier;
-      if (!gameRoom || !playerName || !movable.has(soldierId) || board.soldiers[soldierId]?.vertexId !== fromVertexId) return;
-      const vertexAt = (id: string) => board.vertices[id]?.position ?? null;
-      const target = nearestWithin(
-        soldierMovesFrom(gameRoom, playerName, fromVertexId, [soldierId]),
-        from, DROP_RADIUS, (choice) => choice.kind === 'blocked' ? null : vertexAt(choice.vertexId),
-      );
-      if (target) {
-        moveSoldier(soldierId, target.vertexId);
-        // Crossing is pending, so don't show an optimistic landing.
-        if (target.kind === 'wallGate') return;
-      } else if (nearestWithin(Object.keys(board.vertices), from, DROP_RADIUS, vertexAt)) {
-        showToast('Soldiers can only move along a road');
-      }
-      const to = vertexAt(target?.vertexId ?? fromVertexId);
-      if (to) setSettle({ kind: 'soldier', from, to, color: currentPlayer?.name === ownerName ? currentPlayer.color : undefined, art: piece.soldier.art });
+      if (to) setSettle({ kind: 'soldier', from, to, color: currentPlayer?.name === ownerName ? currentPlayer.color : undefined, art });
     };
 
     const cancelContact = (e: PointerEvent) => {
@@ -312,7 +387,7 @@ export function useBoardGestures(
       window.removeEventListener('blur', cancel);
       window.removeEventListener('keydown', escape);
     };
-  }, [base, board, cancel, currentPlayer, disembarkSoldier, gameRoom, movable, moveSoldier, panTo, pinchTo, placeGhost, playerName, robber, selectRobberTarget, setSelectedObject, showToast, startPan, svgRef]);
+  }, [board, cancel, clearDrag, currentPlayer, disembarkSoldier, drag, moveSoldier, panTo, pinchTo, placeGhost, prepareDrop, preparedDrop, selectRobberTarget, setSelectedObject, showToast, startPan, svgRef, updateActiveDrop]);
 
   return {
     viewport,
@@ -330,6 +405,7 @@ export function useBoardGestures(
       drag: soldierDrag,
       crewDrag,
       targets,
+      activeDrop,
       robberDrag: drag?.piece.kind === 'robber',
       ghostRef,
       settle,

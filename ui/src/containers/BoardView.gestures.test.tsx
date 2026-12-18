@@ -2,10 +2,16 @@ import React, { useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MotionGlobalConfig } from 'motion/react';
 import type { Board, PublicGameRoom, PublicPlayer, SoldierObj } from 'common';
+import { domainToPresentation } from 'common';
 import BoardView from './BoardView';
-import { GameRoomProvider, useGameActions } from '../contexts/GameContext';
+import { GameRoomProvider, useChrome, useGameActions } from '../contexts/GameContext';
 import { SocketProvider, useSocket } from '../contexts/SocketContext';
+import { FOCUS_DURATION_MS, PROJ_SIZE } from '../constants';
+import type { BoardPendingActions } from './game/pendingPresentation';
+import { C } from '../theme';
+import { hexPointsAt } from '../utils/hex';
 
 const socket = vi.hoisted(() => ({ on: vi.fn(), emit: vi.fn(), close: vi.fn() }));
 vi.mock('socket.io-client', () => ({ io: () => socket }));
@@ -17,11 +23,18 @@ function soldier(id: string, owner: string, vertexId: string): SoldierObj {
 const board: Board = {
   hexes: {}, settlements: {}, ships: {},
   vertices: {
-    a: { id: 'a', position: { x: 120, y: 120 }, hexIds: [], roadIds: ['ab'], settlementId: null, port: null },
+    a: { id: 'a', position: { x: 120, y: 120 }, hexIds: [], roadIds: ['ab', 'ac'], settlementId: null, port: null },
     b: { id: 'b', position: { x: 220, y: 120 }, hexIds: [], roadIds: ['ab'], settlementId: null, port: null },
+    c: { id: 'c', position: { x: 220, y: 200 }, hexIds: [], roadIds: ['ac'], settlementId: null, port: null },
   },
-  edges: { ab: { id: 'ab', vertexAId: 'a', vertexBId: 'b', hexIds: [], roadId: 'road' } },
-  roads: { road: { id: 'road', edgeId: 'ab', builtAt: 0, ownerId: 'me', isWall: false } },
+  edges: {
+    ab: { id: 'ab', vertexAId: 'a', vertexBId: 'b', hexIds: [], roadId: 'road' },
+    ac: { id: 'ac', vertexAId: 'a', vertexBId: 'c', hexIds: [], roadId: 'secondRoad' },
+  },
+  roads: {
+    road: { id: 'road', edgeId: 'ab', builtAt: 0, ownerId: 'me', isWall: false },
+    secondRoad: { id: 'secondRoad', edgeId: 'ac', builtAt: 0, ownerId: 'me', isWall: false },
+  },
   soldiers: { mine: soldier('mine', 'me', 'a'), theirs: soldier('theirs', 'opponent', 'b') },
   metadata: { id: 'board', version: 1, generator: 'test', lastUpdated: 0 },
 };
@@ -29,11 +42,45 @@ const me = { name: 'me', color: '#227766' } as PublicPlayer;
 const opponent = { name: 'opponent', color: '#aa4455' } as PublicPlayer;
 const room = {
   id: 'room', board, players: [me, opponent], gameStatus: 'playing',
+  discards: {},
   turnState: { player: 'me', phase: 'Action', soldiersActedThisTurn: [], soldiersHealedThisTurn: [], soldiersCreatedThisTurn: [] },
 } as unknown as PublicGameRoom;
 
-function BoardInRoom({ snapshot = room }: { snapshot?: PublicGameRoom }) {
+const robberBoard: Board = {
+  ...board,
+  hexes: {
+    origin: { id: 'origin', coord: { q: 0, r: 0, s: 0 }, terrain: 'Wood', rollNumber: 6, robber: true },
+    adjacent: { id: 'adjacent', coord: { q: 1, r: -1, s: 0 }, terrain: 'Brick', rollNumber: 4, robber: false },
+    distant: { id: 'distant', coord: { q: 2, r: -2, s: 0 }, terrain: 'Sheep', rollNumber: 5, robber: false },
+    desert: { id: 'desert', coord: { q: 0, r: -1, s: 1 }, terrain: 'Desert', rollNumber: null, robber: false },
+  },
+};
+const robberHexes = domainToPresentation(robberBoard, PROJ_SIZE).hexes;
+const placementRoom: PublicGameRoom = { ...room, board: robberBoard, robberMove: { player: me.name, reason: 'seven' } };
+const wonRobberRoom: PublicGameRoom = { ...room, board: robberBoard, robberDefeatedBy: { playerName: me.name, fromHexId: 'origin' } };
+const wallGate = {
+  soldierId: 'mine', edgeId: 'ab', targetVertexId: 'b', crosserName: me.name, wallOwnerName: opponent.name,
+  guess: null, roll: null,
+};
+const crewBoard: Board = {
+  ...board,
+  hexes: {
+    origin: { ...robberBoard.hexes.origin, robber: false },
+    adjacent: robberBoard.hexes.adjacent,
+    distant: { ...robberBoard.hexes.distant, terrain: 'Water', rollNumber: null },
+  },
+  vertices: { ...board.vertices, a: { ...board.vertices.a, hexIds: ['origin', 'adjacent', 'distant'] } },
+  ships: { ship: { id: 'ship', vertexId: 'a', ownerId: me.name } },
+  soldiers: { ...board.soldiers, crew: { ...soldier('crew', me.name, 'a'), aboardShipId: 'ship' } },
+};
+const crewRoom: PublicGameRoom = { ...room, shipsEnabled: true, board: crewBoard };
+
+function BoardInRoom({ snapshot = room, robberMove = null }: {
+  snapshot?: PublicGameRoom;
+  robberMove?: BoardPendingActions['robberMove'];
+}) {
   const { setGameRoom, setCurrentPlayer } = useGameActions();
+  const { toast } = useChrome();
   const { socket: connection, joinRoom } = useSocket();
   useEffect(() => {
     if (connection) joinRoom(me.name, room.id);
@@ -42,7 +89,7 @@ function BoardInRoom({ snapshot = room }: { snapshot?: PublicGameRoom }) {
     setGameRoom(snapshot);
     setCurrentPlayer(me);
   }, [snapshot, setGameRoom, setCurrentPlayer]);
-  return <BoardView hexSize={60} />;
+  return <><BoardView hexSize={60} pending={{ knightSpawn: false, robberMove }} /><output>{toast}</output></>;
 }
 
 function pointer(target: EventTarget, type: string, x: number, y: number, id = 1, pointerType = 'mouse') {
@@ -58,12 +105,16 @@ describe('board gestures', () => {
   let container: HTMLElement;
   let root: Root;
   let svg: SVGSVGElement;
+  let originalManualTiming: typeof MotionGlobalConfig.useManualTiming;
 
-  const show = (snapshot?: PublicGameRoom) => act(() => root.render(
-    <GameRoomProvider><SocketProvider><BoardInRoom snapshot={snapshot} /></SocketProvider></GameRoomProvider>,
+  const show = (snapshot?: PublicGameRoom, robberMove?: BoardPendingActions['robberMove']) => act(() => root.render(
+    <GameRoomProvider><SocketProvider><BoardInRoom snapshot={snapshot} robberMove={robberMove} /></SocketProvider></GameRoomProvider>,
   ));
   beforeEach(() => {
     vi.useFakeTimers();
+    // Keep real settle elements without Happy DOM's rejected native animation cancellations.
+    originalManualTiming = MotionGlobalConfig.useManualTiming;
+    MotionGlobalConfig.useManualTiming = true;
     socket.emit.mockClear();
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -78,14 +129,45 @@ describe('board gestures', () => {
 
   afterEach(() => {
     act(() => root.unmount());
+    MotionGlobalConfig.useManualTiming = originalManualTiming;
     container.remove();
     vi.useRealTimers();
   });
 
   const badge = (color: string) => svg.querySelector(`g > circle[fill="${color}"]`)!.parentElement!;
   const moves = () => socket.emit.mock.calls.filter(([event]) => event === 'moveSoldier').map(([, data]) => data);
+  const robberActions = () => socket.emit.mock.calls.filter(([event]) => event === 'moveRobber' || event === 'moveRobberAfterWin');
+  const crewActions = () => socket.emit.mock.calls.filter(([event]) => event === 'disembarkSoldier');
+  const marker = () => svg.querySelector('[data-active-drop-id]');
+  const settleGhost = () => svg.querySelector('g[style*="pointer-events: none"][style*="opacity:"]');
+  const expectMarker = (id: string, shape: 'circle' | 'polygon', front = C['board.checkSoft']) => {
+    const markers = svg.querySelectorAll('[data-active-drop-id]');
+    expect(markers).toHaveLength(1);
+    const [active] = markers;
+    expect(active.getAttribute('data-active-drop-id')).toBe(id);
+    expect(active.getAttribute('pointer-events')).toBe('none');
+    expect(active.getAttribute('aria-hidden')).toBe('true');
+    expect(active.getAttribute('fill')).toBe('none');
+    const strokes = [...active.children];
+    expect(strokes.map((stroke) => [
+      stroke.localName, stroke.getAttribute('stroke-width'), stroke.getAttribute('stroke'), stroke.getAttribute('stroke-dasharray'),
+    ])).toEqual([[shape, '10', C['ink'], null], [shape, '6', front, null]]);
+    return strokes;
+  };
+  const robberPointer = (type: 'pointerdown' | 'pointermove' | 'pointerup', id: string) => {
+    const { x, y } = robberHexes[id].position;
+    const target = type === 'pointerdown' ? svg.querySelector('[aria-label="Robber actions"]')! : svg;
+    pointer(target, type, x, y);
+  };
   // One frame, then the rest that commits a moved view to the viewBox.
   const frame = () => act(() => vi.advanceTimersByTime(200));
+  const selectCrew = () => {
+    const title = [...svg.querySelectorAll('title')].find((node) => node.textContent === 'Ship — click for ship actions')!;
+    const hull = title.parentElement!;
+    act(() => hull.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })));
+    act(() => vi.advanceTimersByTime(FOCUS_DURATION_MS + 32));
+    return hull.querySelector('g[style*="cursor: grab"]')!;
+  };
 
   it('pans instead of moving an opponent’s soldier when pressed on its count badge', () => {
     const start = svg.getAttribute('viewBox');
@@ -102,15 +184,155 @@ describe('board gestures', () => {
     const start = svg.getAttribute('viewBox');
     pointer(badge(me.color), 'pointerdown', 120, 140, 1, 'touch');
     pointer(svg, 'pointermove', 180, 120, 1, 'touch');
+    expectMarker('b', 'circle');
     pointer(svg, 'pointerdown', 250, 260, 2, 'touch');
     pointer(svg, 'pointermove', 380, 310, 2, 'touch');
+    expectMarker('b', 'circle');
+    pointer(svg, 'pointercancel', 380, 310, 2, 'touch');
+    expectMarker('b', 'circle');
+    pointer(svg, 'pointerdown', 250, 260, 2, 'touch');
     pointer(svg, 'pointerup', 380, 310, 2, 'touch');
     frame();
+    expectMarker('b', 'circle');
     expect(svg.getAttribute('viewBox')).toBe(start);
     expect(moves()).toEqual([]);
     pointer(svg, 'pointermove', 220, 120, 1, 'touch');
     pointer(svg, 'pointerup', 220, 120, 1, 'touch');
     expect(moves()).toEqual([{ roomId: 'room', soldierId: 'mine', targetVertexId: 'b' }]);
+    expect(marker()).toBeNull();
+  });
+
+  it.each([[175, 'b'], [174, null]] as const)('snaps at x=%i only within the inclusive 45-unit radius', (x, target) => {
+    pointer(badge(me.color), 'pointerdown', 120, 140);
+    expect(marker()).toBeNull();
+    pointer(svg, 'pointermove', x, 120);
+    if (target) {
+      const strokes = expectMarker(target, 'circle');
+      expect(strokes.map((stroke) => [stroke.getAttribute('cx'), stroke.getAttribute('cy'), stroke.getAttribute('r')]))
+        .toEqual([['220', '120', '16'], ['220', '120', '16']]);
+      expect(svg.querySelector('circle[stroke-dasharray="4,3"][cx="220"][cy="120"]')).not.toBeNull();
+    } else expect(marker()).toBeNull();
+    expect(moves()).toEqual([]);
+    pointer(svg, 'pointerup', x, 120);
+    expect(moves()).toEqual(target ? [{ roomId: 'room', soldierId: 'mine', targetVertexId: target }] : []);
+    expect(marker()).toBeNull();
+  });
+
+  it('previews the first road on a tie but picks the actual release destination', () => {
+    pointer(badge(me.color), 'pointerdown', 120, 140);
+    pointer(svg, 'pointermove', 220, 160);
+    expectMarker('b', 'circle');
+    expect(moves()).toEqual([]);
+    pointer(svg, 'pointerup', 220, 200);
+    expect(moves()).toEqual([{ roomId: 'room', soldierId: 'mine', targetVertexId: 'c' }]);
+    expect(marker()).toBeNull();
+    expect(settleGhost()).not.toBeNull();
+  });
+
+  it('uses the release coordinates even before the first drag render commits', () => {
+    act(() => {
+      pointer(badge(me.color), 'pointerdown', 120, 140);
+      pointer(svg, 'pointermove', 220, 120);
+      pointer(svg, 'pointerup', 220, 200);
+    });
+    expect(moves()).toEqual([{ roomId: 'room', soldierId: 'mine', targetVertexId: 'c' }]);
+    expect(marker()).toBeNull();
+  });
+
+  it('does not move to a previewed destination when released off-target', () => {
+    pointer(badge(me.color), 'pointerdown', 120, 140);
+    pointer(svg, 'pointermove', 220, 120);
+    expectMarker('b', 'circle');
+    pointer(svg, 'pointerup', 174, 120);
+    expect(marker()).toBeNull();
+    expect(moves()).toEqual([]);
+  });
+
+  it('repositions and invalidates a stationary preview when the room changes', () => {
+    pointer(badge(me.color), 'pointerdown', 120, 140);
+    pointer(svg, 'pointermove', 220, 120);
+    expectMarker('b', 'circle');
+    const shifted: PublicGameRoom = {
+      ...room,
+      board: { ...board, vertices: { ...board.vertices, b: { ...board.vertices.b, position: { x: 230, y: 120 } } } },
+    };
+    show(shifted);
+    expect(expectMarker('b', 'circle').map((stroke) => stroke.getAttribute('cx'))).toEqual(['230', '230']);
+    show({ ...shifted, turnState: { ...shifted.turnState, soldiersActedThisTurn: ['mine'] } });
+    expect(marker()).toBeNull();
+    pointer(svg, 'pointerup', 220, 120);
+    expect(moves()).toEqual([]);
+  });
+
+  it.each(['Escape', 'pointercancel', 'pointerout', 'blur'] as const)('clears the preview and cancels the drop on %s', (event) => {
+    pointer(badge(me.color), 'pointerdown', 120, 140);
+    pointer(svg, 'pointermove', 220, 120);
+    expectMarker('b', 'circle');
+    if (event === 'Escape') act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: event })));
+    else if (event === 'blur') act(() => window.dispatchEvent(new Event(event)));
+    else pointer(svg, event, 220, 120);
+    expect(marker()).toBeNull();
+    pointer(svg, 'pointerup', 220, 120);
+    expect(moves()).toEqual([]);
+  });
+
+  it('previews either valid robber placement hex but rejects the origin and desert', () => {
+    show(placementRoom, 'place');
+    robberPointer('pointerdown', 'origin');
+    expect(marker()).toBeNull();
+    robberPointer('pointermove', 'adjacent');
+    const { x, y } = robberHexes.adjacent.position;
+    const points = hexPointsAt(x, y, PROJ_SIZE);
+    expect(expectMarker('adjacent', 'polygon').map((stroke) => [
+      stroke.getAttribute('points'), stroke.getAttribute('stroke-linejoin'),
+    ])).toEqual([[points, 'round'], [points, 'round']]);
+    robberPointer('pointermove', 'origin');
+    expect(marker()).toBeNull();
+    robberPointer('pointermove', 'distant');
+    expectMarker('distant', 'polygon');
+    robberPointer('pointermove', 'desert');
+    expect(marker()).toBeNull();
+    expect(robberActions()).toEqual([]);
+    robberPointer('pointerup', 'distant');
+    expect(robberActions()).toEqual([['moveRobber', { roomId: 'room', hexId: 'distant' }]]);
+    expect(marker()).toBeNull();
+  });
+
+  it('only previews eligible adjacent hexes after defeating the robber', () => {
+    show(wonRobberRoom, 'afterWin');
+    robberPointer('pointerdown', 'origin');
+    robberPointer('pointermove', 'distant');
+    expect(marker()).toBeNull();
+    robberPointer('pointermove', 'desert');
+    expect(marker()).toBeNull();
+    robberPointer('pointermove', 'adjacent');
+    expectMarker('adjacent', 'polygon');
+    expect(robberActions()).toEqual([]);
+    robberPointer('pointerup', 'adjacent');
+    expect(robberActions()).toEqual([['moveRobberAfterWin', { roomId: 'room', hexId: 'adjacent' }]]);
+    expect(marker()).toBeNull();
+  });
+
+  it('still places the robber by clicking a dashed hex', () => {
+    show(placementRoom, 'place');
+    const { x, y } = robberHexes.adjacent.position;
+    const dashed = svg.querySelector(`polygon[stroke-dasharray="6,4"][points="${hexPointsAt(x, y, PROJ_SIZE)}"]`)!;
+    pointer(dashed, 'pointerdown', x, y);
+    pointer(dashed, 'pointerup', x, y);
+    act(() => dashed.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })));
+    expect(robberActions()).toEqual([['moveRobber', { roomId: 'room', hexId: 'adjacent' }]]);
+    expect(marker()).toBeNull();
+  });
+
+  it('cancels the robber preview if a Wall gate locks the viewport mid-drag', () => {
+    show(placementRoom, 'place');
+    robberPointer('pointerdown', 'origin');
+    robberPointer('pointermove', 'adjacent');
+    expectMarker('adjacent', 'polygon');
+    show({ ...placementRoom, wallGate }, 'place');
+    expect(marker()).toBeNull();
+    robberPointer('pointerup', 'adjacent');
+    expect(robberActions()).toEqual([]);
   });
 
   it('marks an enemy Wall and requests a crossing without showing a landed soldier', () => {
@@ -118,17 +340,60 @@ describe('board gestures', () => {
       ...room, wallsEnabled: true,
       board: {
         ...board,
-        roads: { road: { ...board.roads.road, isWall: true, ownerId: opponent.name } },
+        roads: { ...board.roads, road: { ...board.roads.road, isWall: true, ownerId: opponent.name } },
         soldiers: { ...board.soldiers, mine: { ...board.soldiers.mine, injured: true } },
       },
     });
     pointer(badge(me.color), 'pointerdown', 120, 140);
     pointer(svg, 'pointermove', 220, 120);
     expect(svg.textContent).toContain('Wall gate');
+    expectMarker('b', 'circle', C['gold.soft']);
     expect(moves()).toEqual([]);
     pointer(svg, 'pointerup', 220, 120);
     expect(moves()).toEqual([{ roomId: 'room', soldierId: 'mine', targetVertexId: 'b' }]);
-    expect(svg.querySelector(`circle[fill="${me.color}"][pointer-events="none"]`)).toBeNull();
+    expect(marker()).toBeNull();
+    expect(settleGhost()).toBeNull();
+  });
+
+  it('previews crew disembarking only at their ship’s two-land shore vertex', () => {
+    show(crewRoom);
+    pointer(selectCrew(), 'pointerdown', 120, 60);
+    expect(marker()).toBeNull();
+    pointer(svg, 'pointermove', 220, 120);
+    expect(marker()).toBeNull();
+    pointer(svg, 'pointermove', 120, 120);
+    expectMarker('a', 'circle');
+    expect(crewActions()).toEqual([]);
+    pointer(svg, 'pointerup', 120, 120);
+    expect(crewActions()).toEqual([['disembarkSoldier', { roomId: 'room', soldierId: 'crew', vertexId: 'a' }]]);
+    expect(marker()).toBeNull();
+  });
+
+  it.each<[string, PublicGameRoom, string]>([
+    ['in open water', {
+      ...crewRoom,
+      board: { ...crewBoard, vertices: board.vertices },
+    }, 'The ship must touch land and water to unload'],
+    ['after sailing', {
+      ...crewRoom,
+      turnState: { ...crewRoom.turnState, shipsMoved: ['ship'] },
+    }, 'The ship must wait a turn before disembarking'],
+  ])('does not preview disembark %s and explains the denial only on a landing attempt', (_label, denied, reason) => {
+    show(denied);
+    const crew = selectCrew();
+    pointer(crew, 'pointerdown', 120, 60);
+    pointer(svg, 'pointermove', 120, 120);
+    expect(marker()).toBeNull();
+    expect(crewActions()).toEqual([]);
+    expect(container.querySelector('output')!.textContent).toBe('');
+    pointer(svg, 'pointerup', 166, 120);
+    expect(container.querySelector('output')!.textContent).toBe('');
+    pointer(crew, 'pointerdown', 120, 60);
+    pointer(svg, 'pointermove', 120, 120);
+    pointer(svg, 'pointerup', 165, 120);
+    expect(marker()).toBeNull();
+    expect(crewActions()).toEqual([]);
+    expect(container.querySelector('output')!.textContent).toBe(reason);
   });
 
   it('zooms with two empty-board touches, then pans with the remaining finger', () => {

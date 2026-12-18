@@ -17,7 +17,7 @@ const board = {
     dock: { id: 'dock', position: { x: 0, y: 0 }, roadIds: ['path'], hexIds: ['land'], settlementId: null },
     hill: { id: 'hill', position: { x: 60, y: 0 }, roadIds: ['path'], hexIds: ['land'], settlementId: null },
   },
-  edges: { path: { id: 'path', vertexAId: 'dock', vertexBId: 'hill', roadId: 'road' } },
+  edges: { path: { id: 'path', vertexAId: 'dock', vertexBId: 'hill', hexIds: ['land'], roadId: 'road' } },
   roads: { road: { id: 'road', edgeId: 'path', ownerId: 'me', builtAt: 0, isWall: false } },
   hexes: {
     land: { id: 'land', terrain: 'Hills', robber: false },

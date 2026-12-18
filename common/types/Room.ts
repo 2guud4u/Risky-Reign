@@ -166,8 +166,8 @@ export interface CannonDuelShot {
  * shooter owes the breach roll (`rollWallShot`; the server rolls for them
  * after WALL_SHOT_ROLL_MS or instantly on disconnect) and the board freezes
  * like a wall gate. Once rolled, or for a guaranteed Explosive shot, the
- * record lingers so everyone sees BREACHED / HELD until the shooter dismisses
- * it (continueCannonShot).
+ * record lingers until the server clears it after WALL_SHOT_REVEAL_MS, so
+ * everyone sees BREACHED / HELD before the bar goes away.
  */
 export interface CannonWallShot {
   kind: 'wall';
@@ -187,7 +187,6 @@ export interface CannonWallShot {
   threshold: number;
   /** Whether the wall fell (already applied to the road when roll lands). */
   breached: boolean;
-  /** True once the shooter has dismissed the resolved record (board unfreezes). */
   /** Set once the shooter dismisses a resolved wall shot; the board unfreezes. */
   dismissed?: boolean;
 }

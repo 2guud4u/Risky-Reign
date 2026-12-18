@@ -79,6 +79,7 @@ export const shipActions = (
   const crew = troopsAboard(board, ship.id);
   const mine = ship.ownerId === me.name;
   const wind = room.turnState?.shipSteps?.[ship.id] ?? 0;
+  const sailed = room.turnState?.shipsMoved?.includes(ship.id);
 
   // Sail: enter the pick-mode — BoardView snaps the pointer to the closest
   // legal destination within the ship's wind and one click commits the sail.
@@ -87,9 +88,9 @@ export const shipActions = (
       key: 'sail',
       icon: 'ship',
       label: 'Sail',
-      costText: wind > 0
-        ? `Wind ${wind} · hover a water vertex, click to sail`
-        : 'Already sailed this phase',
+      costText: sailed ? 'Already sailed this phase' : wind > 0
+        ? `Wind ${wind} · Select a reachable water vertex`
+        : 'No wind this phase',
       check: planShipSail(room, me.name, ship.id).check,
       run: () => emit.setSailingShipId(ship.id),
       family: 'movement',
@@ -98,7 +99,7 @@ export const shipActions = (
   }
 
   // Convert to settlement: one Action-phase leaf — the ship settles on its
-  // own coast vertex, gated by the shared check.
+  // own shore vertex, gated by the shared check.
   if (room.shipsEnabled && phase === 'Action' && mine) {
     actions.push({
       key: 'convert',

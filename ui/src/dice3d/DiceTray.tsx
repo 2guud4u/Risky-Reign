@@ -75,6 +75,10 @@ class DiceStore {
 
   getSnapshot = () => this.snapshot;
 
+  // Includes offered dice: a watching client must gate the arriving result
+  // before DiceRoll's layout effect hands the values to the engine.
+  isUnsettled = (id: string): boolean => this.entries.get(id)?.live === true;
+
   sync(spec: DiceRollSpec): void {
     const known = allKnown(spec.values);
     let e = this.entries.get(spec.id);
@@ -269,11 +273,13 @@ export const DiceTrayProvider: React.FC<{ children: React.ReactNode }> = ({ chil
  * `inFlight`: ids of the rolls in the air (thrown, or values known and not
  *   settled yet) — hide those results only.
  * `throwNow(id)`: tap path for a surface's own roll button.
+ * `isUnsettled(id)`: also counts offered dice, before a complete result
+ *   reaches this store.
  */
-export function useDiceTray(): Snapshot & { throwNow: (id: string) => void } {
+export function useDiceTray(): Snapshot & Pick<DiceStore, 'isUnsettled' | 'throwNow'> {
   const store = useContext(DiceTrayContext);
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
-  return { ...snap, throwNow: store.throwNow };
+  return { ...snap, isUnsettled: store.isUnsettled, throwNow: store.throwNow };
 }
 
 /** Registers one roll with the tray for as long as it is rendered. Synced

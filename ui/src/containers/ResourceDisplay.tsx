@@ -9,7 +9,7 @@ import GameIcon from '../components/ui/GameIcon';
 import Button from '../components/ui/Button';
 import { PriceText, priceLabel } from '../utils/price';
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import { C } from '../theme';
+
 
 /**
  * One fanned resource card. The card body is keyed by count, so every count
@@ -47,15 +47,20 @@ const ResourceCard: React.FC<{
       // motion element's inline transform can't be overridden by classes.
       whileHover={reduce ? undefined : { y: -6 }}
       transition={POP_SPRING}
-      className="flex flex-col items-center justify-center w-[52px] h-[74px] rounded-lg border-2 border-ink-faint/45 bg-canvas-raised shadow-card -ml-3.5 first:ml-0"
+      className="relative flex flex-col items-center justify-center w-[56px] h-[80px] rounded-md border border-ink-faint/60 bg-white shadow-card -ml-4 first:ml-0"
       data-resource-card={resource}
       style={{ rotate: tilt, transformOrigin: 'bottom center' }}
       title={`${resource}: ${count}`}
     >
-      <span className="text-ink leading-none">
-        <GameIcon name={RESOURCE_ICONS[resource]} size={24} />
+      {/* Poker-card face: rank-style count top-left, big centered art,
+          mirrored count bottom-right. */}
+      <span className="absolute top-1 left-1.5 text-sm font-extrabold leading-none text-ink">
+        {count}
       </span>
-      <span className="mt-1 px-1.5 py-px rounded-md bg-ink text-white text-xs font-extrabold leading-tight">
+      <span className="flex items-center justify-center w-full h-full pt-1 text-ink leading-none">
+        <GameIcon name={RESOURCE_ICONS[resource]} size={30} />
+      </span>
+      <span className="absolute bottom-1 right-1.5 text-sm font-extrabold leading-none text-ink rotate-180">
         {count}
       </span>
     </motion.div>
@@ -73,6 +78,9 @@ const ResourceDisplay: React.FC = () => {
     () => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches,
   );
   const [choice, setChoice] = useState<{ hand: string; item: 'buy' | number } | null>(null);
+  // Index of the dev card that just refused a tap (can't be played): drives
+  // the one-shot red shake. Bumped per tap so repeat taps replay it.
+  const [noShake, setNoShake] = useState<{ index: number; tick: number } | null>(null);
   const me = currentPlayer;
   // A battle, cannon shot or wall gate draws its own bottom bar over the
   // board; the hand tray steps aside so the two never stack.
@@ -107,6 +115,7 @@ const ResourceDisplay: React.FC = () => {
       {!combatOpen && (
         <Button
           variant="unstyled"
+          data-hand-pull-tab="true"
           onClick={() => {
             setCollapsed(!collapsed);
             setChoice(null);
@@ -119,52 +128,51 @@ const ResourceDisplay: React.FC = () => {
         </Button>
       )}
 
-      {/* Wood tray: warm brown base + horizontal grain + knots. */}
-      <div
-        className="relative flex items-end gap-4 px-4 pt-2.5 pb-2 rounded-t-2xl"
-        style={{
-          background:
-            'radial-gradient(ellipse 10px 26px at 22% 40%, rgba(70,40,15,.4), transparent 60%),' +
-            'radial-gradient(ellipse 8px 20px at 74% 60%, rgba(70,40,15,.3), transparent 60%),' +
-            'repeating-linear-gradient(to bottom, rgba(0,0,0,.10) 0 1px, transparent 1px 9px),' +
-            `linear-gradient(to bottom, ${C['wood.from']}, ${C['wood.to']})`,
-          boxShadow: 'var(--tw-shadow, 0 4px 12px rgba(45,37,32,.12)), inset 0 2px 0 rgba(255,255,255,.15)',
-        }}
-      >
-        {/* Resource cards, fanned like a physical hand: dealt in left to
-            right, springing up when a count rises and dipping when it drops. */}
-        <div className="flex items-end" data-resource-cards="true">
-          {RESOURCES.map((resource, i) => (
-            <ResourceCard
-              key={resource}
-              resource={resource}
-              count={me.resources[resource] ?? 0}
-              tilt={i % 2 === 0 ? -4 : 4}
-              delay={i * 60}
-            />
-          ))}
-        </div>
-
-        <div className="self-stretch w-px my-1 bg-canvas-raised/20" />
-
-        {/* Dev cards: tap a playable card to reveal its Play chip. */}
-        <div className="flex items-end gap-1.5">
-          {me.developmentCards.length === 0 && (
-            <div className="w-14 h-[68px] flex items-center justify-center rounded-lg border-2 border-dashed border-white/40 text-xs text-white/70 text-center px-1">
-              No dev cards
-            </div>
-          )}
-          {me.developmentCards.map((card, i) => {
+      {/* The hand: one fan of poker cards held over the board — no tray.
+          Resource cards (white faces, corner indices) then development
+          cards, each tilted progressively outward from the center so the
+          whole hand reads as a real grip. Resources you don't hold are not
+          dealt; dev cards render one per card held (two Knights = two). */}
+      <div className="relative flex items-end" data-resource-cards="true">
+        {(() => {
+          const held = RESOURCES.filter((resource) => (me.resources[resource] ?? 0) > 0);
+          const devCount = me.developmentCards.length;
+          // The Buy card is the last card of the hand: a card back that
+          // flips to the cost + confirm on first tap, buys on the second.
+          const total = held.length + devCount + 1;
+          const mid = (total - 1) / 2;
+          let index = 0;
+          const cards: React.ReactNode[] = [];
+          for (const resource of held) {
+            cards.push(
+              <ResourceCard
+                key={resource}
+                resource={resource}
+                count={me.resources[resource] ?? 0}
+                tilt={(index - mid) * 5}
+                delay={index * 60}
+              />,
+            );
+            index++;
+          }
+          for (let i = 0; i < devCount; i++) {
+            const card = me.developmentCards[i];
             const meta = DEVELOPMENT_CARD_META[card];
             const lockedThisTurn = !playableIndexes.includes(i);
             const playable = isMyTurn && !lockedThisTurn && !playBlock;
             const selected = open === i;
-            return (
+            cards.push(
               <Button
                 key={`${card}-${i}`}
                 variant="unstyled"
-                disabled={!playable}
+                // Not disabled: a card you can't play yet must still answer a
+                // tap with the red shake, so it stays clickable and explains
+                // itself through the animation.
                 onClick={() => {
+                  if (!playable) {
+                    setNoShake({ index: i, tick: (noShake?.tick ?? 0) + 1 });
+                    return;
+                  }
                   if (selected) {
                     playDevelopmentCard(i);
                     setChoice(null);
@@ -173,74 +181,103 @@ const ResourceDisplay: React.FC = () => {
                   setChoice({ hand, item: i });
                 }}
                 title={`${meta.label}${lockedThisTurn ? ' — playable next turn' : playBlock ? ` — ${playBlock}` : playable ? ' — tap to select, tap again to play' : ''}`}
-                className={`relative flex flex-col items-center justify-center w-14 h-[68px] rounded-lg border-2 shadow-card transition-transform ${
+                className={`relative flex flex-col items-center justify-center w-[56px] h-[80px] rounded-md border bg-white shadow-card transition-transform -ml-4 ${
                   selected ? '-translate-y-2 ring-2 ring-gold' : ''
-                } ${lockedThisTurn ? 'opacity-50' : 'hover:-translate-y-1.5'} bg-gold-pale border-gold-soft`}
+                } hover:-translate-y-1.5 border-gold-soft ${noShake?.index === i ? 'card-no' : ''}`}
+                style={{ rotate: `${(index - mid) * 5}deg`, transformOrigin: 'bottom center' }}
+                onAnimationEnd={() => setNoShake((s) => (s?.index === i ? null : s))}
               >
                 {selected && playable && (
                   <span className="absolute -top-5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-gold-deep text-white text-2xs font-extrabold whitespace-nowrap pointer-events-none">
                     Play
                   </span>
                 )}
-                <GameIcon name={DEV_CARD_ICONS[card]} size={22} />
-                <span className="mt-0.5 text-2xs font-bold text-gold-deep">{meta.label}</span>
-              </Button>
-            );
-          })}
-          {/* Buy tile: first tap expands to the cost + confirm; second buys. */}
-          <Button
-            variant="unstyled"
-            onClick={() => {
-              if (!buyOpen) {
-                setChoice({ hand, item: 'buy' });
-                return;
-              }
-              setChoice(null);
-              if (buyCheck.allowed) drawDevelopmentCard();
-            }}
-            aria-expanded={buyOpen}
-            aria-label={buyOpen && buyCheck.allowed ? 'Confirm: Buy development card' : 'Buy development card'}
-            title={buyOpen ? (buyCheck.allowed ? `Buy for ${priceLabel(DevelopmentCardPrice)} — tap again` : buyCheck.reason ?? "Can't buy") : `Buy a development card (${priceLabel(DevelopmentCardPrice)})`}
-            className={`flex flex-col items-center justify-center gap-0.5 rounded-lg border-2 text-xs font-bold transition-[background-color,border-color,color] duration-fast ${
-              buyOpen ? 'w-auto px-2 h-[68px]' : 'w-14 h-[68px]'
-            } ${
-              buyOpen
-                ? buyCheck.allowed
-                  ? 'bg-gold border-gold-deep text-white border-solid'
-                  : 'bg-canvas-raised/80 border-ink-faint/50 border-dashed text-ink-soft'
-                : 'border-dashed border-white/60 text-white/85 cursor-pointer hover:bg-canvas-raised/10'
-            }`}
-          >
-            {buyOpen ? (
-              buyCheck.allowed ? (
-                <>
-                  <span><PriceText price={DevelopmentCardPrice} size={12} /></span>
-                  <span className="text-2xs opacity-90">tap to buy</span>
-                </>
-              ) : (
-                <span className="text-2xs leading-tight text-center px-1 max-w-[140px]">
-                  {buyCheck.reason ?? "Can't buy"}
+                {/* Poker-card face: corner rank mark, centered art,
+                    mirrored bottom-right rank mark. */}
+                <span className="absolute top-1 left-1.5 text-2xs font-extrabold leading-none text-gold-deep">
+                  {meta.label.charAt(0)}
                 </span>
-              )
-            ) : (
-              <>
-                <span className="leading-none"><GameIcon name="cards" size={18} /></span>
-                <span>Buy card</span>
-              </>
-            )}
-          </Button>
-        </div>
-
-        {/* Free roads from a played Road Building card — pinned above the tray's right edge. */}
-        {me.freeRoadsLeft > 0 && (
-          <div
-            className="absolute bottom-full right-3 mb-1.5 px-2 py-0.5 rounded-md bg-canvas-raised text-xs font-extrabold text-moss shadow-card"
-            title="Free roads from Road Building card"
-          >
-            <GameIcon name="road" size={12} className="inline -mt-0.5" /> {me.freeRoadsLeft} free road{me.freeRoadsLeft > 1 ? 's' : ''}
-          </div>
-        )}
+                <span className="flex items-center justify-center w-full h-full pt-1 text-ink leading-none">
+                  <GameIcon name={DEV_CARD_ICONS[card]} size={28} />
+                </span>
+                <span className="absolute bottom-1 right-1.5 text-2xs font-extrabold leading-none text-gold-deep rotate-180">
+                  {meta.label.charAt(0)}
+                </span>
+              </Button>,
+            );
+            index++;
+          }
+          // Buy card: full-size card back, last in the fan.
+          cards.push(
+            <Button
+              key="buy"
+              variant="unstyled"
+              onClick={() => {
+                if (!buyOpen) {
+                  setChoice({ hand, item: 'buy' });
+                  return;
+                }
+                setChoice(null);
+                if (buyCheck.allowed) drawDevelopmentCard();
+              }}
+              aria-expanded={buyOpen}
+              aria-label={buyOpen && buyCheck.allowed ? 'Confirm: Buy development card' : 'Buy development card'}
+              title={buyOpen ? (buyCheck.allowed ? `Buy for ${priceLabel(DevelopmentCardPrice)} — tap again` : buyCheck.reason ?? "Can't buy") : `Buy a development card (${priceLabel(DevelopmentCardPrice)})`}
+              className={`relative flex flex-col items-center justify-center gap-0.5 rounded-md border text-xs font-bold transition-[background-color,border-color,color,width] duration-fast -ml-4 ${
+                buyOpen ? 'w-auto px-2 h-[80px]' : 'w-[56px] h-[80px]'
+              } ${
+                buyOpen
+                  ? buyCheck.allowed
+                    ? 'bg-gold border-gold-deep text-white border-solid shadow-card'
+                    : 'bg-white border-ink-faint/60 border-dashed text-ink-soft shadow-card'
+                  : // Card back: gold-pale face, inner frame + corner pips,
+                    // the printed back of a playing card.
+                    'bg-gold-pale border-gold-soft border-solid shadow-card cursor-pointer hover:-translate-y-1.5'
+              }`}
+              style={{ rotate: `${(index - mid) * 5}deg`, transformOrigin: 'bottom center' }}
+            >
+              {buyOpen ? (
+                buyCheck.allowed ? (
+                  <>
+                    <span><PriceText price={DevelopmentCardPrice} size={12} /></span>
+                    <span className="text-2xs opacity-90">tap to buy</span>
+                  </>
+                ) : (
+                  <span className="text-2xs leading-tight text-center px-1 max-w-[140px]">
+                    {buyCheck.reason ?? "Can't buy"}
+                  </span>
+                )
+              ) : (
+                <>
+                  {/* The buy card's face is one big plus: add a card to your
+                      hand. Corner pips echo it at the indices. */}
+                  <span className="absolute inset-1 rounded-sm border border-gold-soft/70 pointer-events-none" />
+                  <span className="absolute top-1 left-1.5 text-2xs font-extrabold text-gold-deep leading-none">+</span>
+                  <span className="absolute bottom-1 right-1.5 text-2xs font-extrabold text-gold-deep leading-none rotate-180">+</span>
+                  <span className="flex items-center justify-center w-full h-full text-gold-deep leading-none" aria-hidden>
+                    <svg width="26" height="26" viewBox="0 0 26 26" fill="none">
+                      <path d="M13 3v20M3 13h20" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
+                    </svg>
+                  </span>
+                </>
+              )}
+            </Button>,
+          );
+          return cards;
+        })()}
       </div>
+
+
+      {/* Free roads from a played Road Building card — pinned above the
+          hand's right edge. */}
+      {me.freeRoadsLeft > 0 && (
+        <div
+          className="absolute bottom-full right-3 mb-1.5 px-2 py-0.5 rounded-md bg-canvas-raised text-xs font-extrabold text-moss shadow-card"
+          title="Free roads from Road Building card"
+        >
+          <GameIcon name="road" size={12} className="inline -mt-0.5" /> {me.freeRoadsLeft} free road{me.freeRoadsLeft > 1 ? 's' : ''}
+        </div>
+      )}
     </div>
   );
 };

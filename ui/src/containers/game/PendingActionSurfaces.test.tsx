@@ -1,12 +1,16 @@
 import { act, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PublicGameRoom, PublicPlayer } from 'common';
 import { GameRoomProvider, useGameActions, useGameState } from '../../contexts/GameContext';
+import DiceDisplay from '../DiceDisplay';
 import PendingActionSurfaces from './PendingActionSurfaces';
 import { presentPendingActions } from './pendingPresentation';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+
+// Use Motion's JS path; Happy DOM rejects canceled native animations.
+vi.hoisted(() => { Reflect.deleteProperty(Element.prototype, 'animate'); });
 
 const seat = (name: string, wood: number) => ({
   name,
@@ -36,7 +40,9 @@ function Snapshot({ room, player }: { room: PublicGameRoom; player: PublicPlayer
     setGameRoom(room);
     setCurrentPlayer(player);
   }, [room, player, setGameRoom, setCurrentPlayer]);
-  return gameRoom && <PendingActionSurfaces presentation={presentPendingActions(gameRoom, currentPlayer)} />;
+  if (!gameRoom) return null;
+  const presentation = presentPendingActions(gameRoom, currentPlayer);
+  return <><DiceDisplay dice={presentation.dice} rollId="test-turn" /><PendingActionSurfaces presentation={presentation} /></>;
 }
 
 describe('pending action surfaces', () => {
@@ -66,7 +72,7 @@ describe('pending action surfaces', () => {
     return Array.from(host.querySelectorAll('button')).find((button) => !button.closest('[inert]') && find(button));
   }
 
-  it('hands the rolling seat straight from the second die to the required discard', () => {
+  it('hands the rolling seat straight from the second flat die to the required discard', () => {
     show(beforeSeven, roller);
     expect(activeButton((b) => b.getAttribute('aria-label') === 'Roll this die')).toBeDefined();
 

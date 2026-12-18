@@ -202,6 +202,50 @@ body {
         opacity: 0.2;
     }
 }
+
+/* A dev card that can't be played right now: tapping it shakes the card and
+   flashes a red error ring — the refusal is felt, not hidden. One-shot per
+   tap (the class is re-applied by the component on each click). */
+.card-no {
+    animation: card-no 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+@keyframes card-no {
+    0%,
+    100% {
+        transform: translateX(0);
+        box-shadow: 0 4px 12px rgba(45, 37, 32, 0.14);
+    }
+    15%,
+    45%,
+    75% {
+        transform: translateX(-4px);
+        box-shadow: 0 0 0 3px rgba(229, 52, 42, 0.55), 0 4px 12px rgba(45, 37, 32, 0.14);
+    }
+    30%,
+    60%,
+    90% {
+        transform: translateX(4px);
+        box-shadow: 0 0 0 3px rgba(229, 52, 42, 0.55), 0 4px 12px rgba(45, 37, 32, 0.14);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .card-no {
+        animation: card-no-still 420ms ease-out;
+    }
+
+    @keyframes card-no-still {
+        0%,
+        100% {
+            box-shadow: 0 4px 12px rgba(45, 37, 32, 0.14);
+        }
+        30%,
+        70% {
+            box-shadow: 0 0 0 3px rgba(229, 52, 42, 0.55), 0 4px 12px rgba(45, 37, 32, 0.14);
+        }
+    }
+}
 /* ── Card surface ──────────────────────────────────────────────────────
    Flat raised cream for in-game modals and small floating cards. */
 .stone-card {
@@ -460,26 +504,23 @@ body {
     background: rgb(120 113 108 / 0.8);
 }
 /* ── Scrollbars (app-wide) ─────────────────────────────────────────────
-   Slim, rounded, warm-ink thumb on a transparent track. Standard
-   properties first; the WebKit block covers older Safari. */
+   Slim, rounded, cream thumb on a transparent track. Standard properties
+   first; the WebKit block covers older Safari. */
 * {
     scrollbar-width: thin;
-    scrollbar-color: rgb(92 82 72 / 0.38) transparent;
+    scrollbar-color: rgb(245 245 220 / 0.6) theme("colors.canvas.DEFAULT");
 }
 *::-webkit-scrollbar {
     width: 8px;
     height: 8px;
 }
 *::-webkit-scrollbar-track {
-    background: transparent;
+    background: theme("colors.canvas.DEFAULT");
 }
 *::-webkit-scrollbar-thumb {
-    background: rgb(92 82 72 / 0.38);
-    border-radius: 9999px;
-    border: 2px solid transparent;
-    background-clip: content-box;
+    background-color: rgb(245 245 220 / 0.6);
+    border-radius: 4px;
 }
 *::-webkit-scrollbar-thumb:hover {
-    background: rgb(92 82 72 / 0.6);
-    background-clip: content-box;
+    background-color: rgb(245 245 220 / 0.85);
 }
