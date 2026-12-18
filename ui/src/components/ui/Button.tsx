@@ -48,8 +48,11 @@ const variantClass: Record<Variant, string> = {
 };
 
 const sizeClass: Record<Size, string> = {
-  sm: 'px-2.5 py-1 text-xs rounded-md',
-  md: 'px-3.5 py-2 text-md rounded-md',
+  // min-h-11 (44px) on coarse pointers: the primary audience plays on phones,
+  // and 24-32px targets miss the touch bar. Visual density is unchanged on
+  // fine pointers.
+  sm: 'px-2.5 py-1 text-xs rounded-md pointer-coarse:min-h-11',
+  md: 'px-3.5 py-2 text-md rounded-md pointer-coarse:min-h-11',
   lg: 'px-5 py-3 text-base rounded-lg',
 };
 

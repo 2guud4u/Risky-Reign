@@ -103,7 +103,7 @@ const BoardEditorPage: React.FC<BoardEditorProps> = ({ roomBoard, onRefreshMap, 
       />
       <div className="w-full max-w-[1200px] flex gap-4 flex-col lg:flex-row">
         {/* Canvas */}
-        <div className="flex-1 h-[650px] border border-ink-faint/50 rounded-lg overflow-hidden bg-canvas-sunken">
+        <div className="flex-1 h-[650px] border border-white/20 rounded-lg overflow-hidden bg-panel-warm">
           <BoardEditorCanvas
             roomBoardRevision={roomBoardRevision}
             map={map}
@@ -134,6 +134,8 @@ const BoardEditorPage: React.FC<BoardEditorProps> = ({ roomBoard, onRefreshMap, 
         {/* Toolbar: tabbed palettes share the column; Save Board sits below. */}
         <div className="w-full lg:w-[300px] flex flex-col gap-4">
           <TabBar
+            surface="night"
+            idPrefix="board-tools"
             tabs={[
               { key: 'terrain', label: 'Terrain' },
               { key: 'numbers', label: 'Numbers' },

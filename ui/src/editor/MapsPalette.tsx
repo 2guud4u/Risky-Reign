@@ -30,13 +30,13 @@ const MapsPalette: React.FC<MapsPaletteProps> = ({
   );
 
   return (
-    <div className="p-3 border border-ink-faint/50 rounded-lg bg-canvas-raised">
+    <div className="p-3 border border-white/20 rounded-lg bg-panel-warm">
       <div className="flex items-center justify-between mb-2">
         <div className="flex flex-col">
-          <h3 className="text-md font-semibold text-ink-soft">Maps</h3>
-          <p className="text-xs text-ink-faint">Prebuilt boards — load one, tweak it, Save Board.</p>
+          <h3 className="text-md font-semibold text-white">Maps</h3>
+          <p className="text-xs text-white/60">Prebuilt boards — load one, tweak it, Save Board.</p>
         </div>
-        <label className="flex items-center gap-1 text-xs text-ink-soft cursor-pointer whitespace-nowrap">
+        <label className="flex items-center gap-1 text-xs text-white/80 cursor-pointer whitespace-nowrap">
           <input
             type="checkbox"
             checked={favsOnly}
@@ -51,7 +51,7 @@ const MapsPalette: React.FC<MapsPaletteProps> = ({
         {GENERATORS.map(({ kind, label }) =>
           pendingReplacement?.choice === kind ? (
             <div key={kind} className="flex-1 flex items-center gap-1.5">
-              <span className="text-xs text-ink-soft">Replace draft?</span>
+              <span className="text-xs text-white/80">Replace draft?</span>
               <Button
                 variant="confirm"
                 size="sm"
@@ -88,29 +88,29 @@ const MapsPalette: React.FC<MapsPaletteProps> = ({
             : null;
           const land = m.layouts.filter((l) => l.terrain !== 'Water').length;
           return (
-            <div key={m.id} className="border border-ink-faint/50 rounded-md overflow-hidden">
+            <div key={m.id} className="border border-white/20 rounded-md overflow-hidden">
               <div className="bg-sky-pale p-1">
                 <MapThumbnail layouts={m.layouts} />
               </div>
               <div className="px-2 py-1.5">
                 <div className="flex items-center gap-1">
-                  <span className="text-md font-semibold text-ink">{m.name}</span>
+                  <span className="text-md font-semibold text-white">{m.name}</span>
                   <Button
                     variant="unstyled"
                     onClick={() => onToggleFavorite(m.id)}
                     title={fav ? 'Remove from favorites' : 'Add to favorites'}
-                    className={`ml-auto text-base leading-none ${fav ? 'text-gold' : 'text-ink-faint hover:text-gold'}`}
+                    className={`ml-auto text-base leading-none ${fav ? 'text-gold' : 'text-white/60 hover:text-gold'}`}
                   >
                     ★
                   </Button>
                 </div>
-                <div className="text-xs text-ink-faint">
+                <div className="text-xs text-white/60">
                   {m.author} · {land} hexes
                   {m.tags.length > 0 ? ` · ${m.tags.join(', ')}` : ''}
                 </div>
                 {replacement ? (
                   <div className="mt-1.5 flex items-center gap-1.5">
-                    <span className="text-xs text-ink-soft">Replace your draft?</span>
+                    <span className="text-xs text-white/80">Replace your draft?</span>
                     <Button
                       variant="confirm"
                       size="sm"
@@ -141,7 +141,7 @@ const MapsPalette: React.FC<MapsPaletteProps> = ({
           );
         })}
         {sorted.length === 0 && (
-          <p className="text-xs text-ink-faint text-center py-3">No favorited maps yet.</p>
+          <p className="text-xs text-white/60 text-center py-3">No favorited maps yet.</p>
         )}
       </div>
     </div>

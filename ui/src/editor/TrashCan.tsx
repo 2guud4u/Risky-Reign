@@ -13,8 +13,8 @@ const TrashCan: React.FC<TrashCanProps> = ({ ref, draggingDeletable, overTrash }
       overTrash && draggingDeletable
         ? 'border-clay bg-clay-pale'
         : draggingDeletable
-        ? 'border-ink-soft bg-canvas-raised'
-        : 'border-ink-faint/50 bg-canvas-raised/90'
+        ? 'border-white/60 bg-panel-warm text-white'
+        : 'border-white/30 bg-panel-warm/90 text-white'
     }`}
     title="Drag a hex or a number here to delete it"
   >

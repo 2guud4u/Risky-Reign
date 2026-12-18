@@ -49,17 +49,18 @@ const CustomizeGamePage: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   };
 
   return (
-    <div className="min-h-dvh w-full flex flex-col items-center p-4 gap-4">
+    <div className="min-h-dvh w-full flex flex-col items-center p-4 gap-4 bg-starry-night">
       {/* Header: back, lock toggle, presets, tabs. */}
       <div className="w-full max-w-[1200px] flex items-center gap-3 flex-wrap">
-        <h1 className="text-xl font-bold text-ink">Customize Game</h1>
-        <Button variant="ghost" size="sm" onClick={onBack}>
+        <h1 className="text-2xl font-bold text-white">Customize Game</h1>
+        <Button variant="ghost" size="sm" onClick={onBack} className="text-white hover:bg-white/10">
           <GameIcon name="arrowLeft" size={14} className="inline -mt-0.5" /> Back to waiting room
         </Button>
 
         {/* Customization lock: host flips it; everyone sees the state. */}
         <Button
           size="sm"
+          className="bg-panel-warm text-white border-white/25 hover:bg-panel-warm/80"
           onClick={() => isHost && setRulesLock(!room.rulesLocked)}
           disabled={!isHost}
           title={
@@ -76,54 +77,74 @@ const CustomizeGamePage: React.FC<{ onBack: () => void }> = ({ onBack }) => {
           {room.rulesLocked ? 'Host only' : 'Anyone can edit'}
         </Button>
 
-        {/* Presets: named rules+map bundles, browser-local. */}
-        <div className="flex items-center gap-1.5 ml-auto">
-          <select
-            aria-label="Saved presets"
-            value=""
-            disabled={presets.length === 0}
-            onChange={(e) => load(e.target.value)}
-            className={fieldClass({ size: 'sm' })}
-          >
-            <option value="">{presets.length ? 'Load preset…' : 'No presets saved'}</option>
-            {presets.map((p) => (
-              <option key={p.name} value={p.name}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          {presets.length > 0 && (
+        {/* The lock's meaning is visible text, not a hover-only tooltip: touch
+            users never hover, and a disabled button with no explanation just
+            reads as broken. */}
+        <p className="w-full text-xs text-white/60">
+          {room.rulesLocked
+            ? isHost
+              ? 'Only you can change rules and the board.'
+              : 'Locked by the host — rules and board are view only.'
+            : 'Anyone in the room can change rules and the board.'}
+        </p>
+
+        {/* Presets: named rules+map bundles, browser-local. Below md the row
+            stacks (select+delete, then name+save) — squeezed into one line it
+            wraps the Save button into a 60px two-line chip. */}
+        <div className="flex flex-col gap-1.5 ml-auto md:flex-row md:items-center">
+          <div className="flex items-center gap-1.5">
             <select
-              aria-label="Delete a preset"
+              aria-label="Saved presets"
               value=""
-              onChange={(e) => remove(e.target.value)}
-              className={fieldClass({ size: 'sm' })}
+              disabled={presets.length === 0}
+              onChange={(e) => load(e.target.value)}
+              className={fieldClass({ surface: 'night', size: 'sm' })}
             >
-              <option value="">Delete…</option>
+              <option value="">{presets.length ? 'Load preset…' : 'No presets saved'}</option>
               {presets.map((p) => (
                 <option key={p.name} value={p.name}>
                   {p.name}
                 </option>
               ))}
             </select>
-          )}
-          <input
-            type="text"
-            value={presetName}
-            onChange={(e) => setPresetName(e.target.value)}
-            placeholder="Preset name"
-            maxLength={40}
-            className={`w-32 ${fieldClass({ size: 'sm' })}`}
-          />
-          <Button variant="secondary" size="sm" onClick={savePreset} disabled={!presetName.trim()}>
-            Save as preset
-          </Button>
+            {presets.length > 0 && (
+              <select
+                aria-label="Delete a preset"
+                value=""
+                onChange={(e) => remove(e.target.value)}
+                className={fieldClass({ surface: 'night', size: 'sm' })}
+              >
+                <option value="">Delete…</option>
+                {presets.map((p) => (
+                  <option key={p.name} value={p.name}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <input
+              type="text"
+              value={presetName}
+              onChange={(e) => setPresetName(e.target.value)}
+              placeholder="Preset name"
+              aria-label="Preset name"
+              maxLength={40}
+              className={`flex-1 md:flex-none md:w-32 ${fieldClass({ surface: 'night', size: 'sm' })}`}
+            />
+            <Button variant="secondary" size="sm" onClick={savePreset} disabled={!presetName.trim()} className="bg-panel-warm text-white border-white/25 hover:bg-panel-warm/80 whitespace-nowrap">
+              Save as preset
+            </Button>
+          </div>
         </div>
       </div>
 
       {/* Tabs */}
       <TabBar
         className="w-full max-w-[1200px]"
+        surface="night"
+        idPrefix="customize"
         tabs={[
           { key: 'rules', label: 'General Rules' },
           { key: 'board', label: 'Board' },
@@ -135,16 +156,18 @@ const CustomizeGamePage: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       {tab === 'rules' ? (
         // Page-wide panels, not a card: the rules are the content of the
         // General Rules tab, so they take the full width like the board does.
-        <div className="w-full max-w-[1200px]">
+        <div role="tabpanel" id="customize-panel-rules" aria-labelledby="customize-rules" className="w-full max-w-[1200px]">
           <GameRulesForm room={room} disabled={!canEdit} />
         </div>
       ) : canEdit && board ? (
-        <BoardEditorPage roomBoard={board} onSaveBoard={editBoard} onRefreshMap={refreshMap} />
+        <div role="tabpanel" id="customize-panel-board" aria-labelledby="customize-board" className="w-full">
+          <BoardEditorPage roomBoard={board} onSaveBoard={editBoard} onRefreshMap={refreshMap} />
+        </div>
       ) : (
         // Locked out or no board yet: the room's board as a static preview.
-        <div className="w-full max-w-[1200px] flex flex-col items-center gap-2">
+        <div role="tabpanel" id="customize-panel-board" aria-labelledby="customize-board" className="w-full max-w-[1200px] flex flex-col items-center gap-2">
           {!canEdit && (
-            <p className="text-xs text-ink-faint flex items-center gap-1.5">
+            <p className="text-xs text-white/70 flex items-center gap-1.5">
               <GameIcon name="lock" size={12} /> Locked by the host — view only.
             </p>
           )}

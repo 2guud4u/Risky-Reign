@@ -23,6 +23,8 @@ export const MIN_PLAYERS = 2;
 
 /** Default victory threshold (standard Catan: first to 10 VP wins). */
 export const DEFAULT_POINTS_TO_WIN = 10;
+/** Maximum victory threshold — beyond this a game is effectively unwinnable. */
+export const MAX_POINTS_TO_WIN = 30;
 
 /** Most setup placements a room may allow as cities instead of settlements. */
 export const MAX_SETUP_CITIES = 2;

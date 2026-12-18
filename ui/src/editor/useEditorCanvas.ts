@@ -138,8 +138,8 @@ export function useEditorCanvas({
   );
 
   const onMouseDown = useCallback(
-    (e: React.MouseEvent) => {
-      if (e.button !== 0) return; // only left-click starts a drag/pan
+    (e: React.PointerEvent | React.MouseEvent) => {
+      if ('button' in e && e.button !== 0) return; // only left-click starts a drag/pan
       const pt = eventToBoard(e);
       if (!pt) return;
 
@@ -209,7 +209,7 @@ export function useEditorCanvas({
   );
 
   const onMouseMove = useCallback(
-    (e: React.MouseEvent) => {
+    (e: React.PointerEvent | React.MouseEvent) => {
       const d = dragRef.current;
       if (!d) return;
       const dx = e.clientX - d.startX;
@@ -232,7 +232,7 @@ export function useEditorCanvas({
   );
 
   const onMouseUp = useCallback(
-    (e: React.MouseEvent) => {
+    (e: React.PointerEvent | React.MouseEvent) => {
       const d = dragRef.current;
       dragRef.current = null;
       setHoverKey(null);

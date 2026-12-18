@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   DEFAULT_POINTS_TO_WIN,
+  MAX_POINTS_TO_WIN,
   MAX_SETUP_CITIES,
   MIN_TURN_TIMER_S,
   MAX_TURN_TIMER_S,
@@ -9,16 +10,17 @@ import {
   PublicGameRoom,
 } from 'common';
 import { useSocket } from '../contexts/SocketContext';
+import { useGameActions } from '../contexts/GameContext';
 import GameIcon from './ui/GameIcon';
 import Button from './ui/Button';
 import { fieldClass, labelClass } from './ui/field';
 
-const inputClass = `w-full ${fieldClass()}`;
+const inputClass = `w-full ${fieldClass({ surface: 'night' })}`;
 
 /** Segmented option button (turn-structure presets, setup-cities counts). */
 const segClass = (active: boolean) =>
   `flex-1 py-1.5 px-1 rounded-md text-sm font-semibold border cursor-pointer transition-colors disabled:opacity-60 ${
-    active ? 'border-gold bg-gold-pale text-ink' : 'border-ink-faint/40 bg-canvas-raised text-ink-soft hover:bg-canvas-sunken'
+    active ? 'border-gold bg-gold text-ink' : 'border-white/25 bg-panel-warm/80 text-white hover:bg-panel-warm'
   }`;
 
 /**
@@ -40,8 +42,30 @@ const GameRulesForm: React.FC<{ room: PublicGameRoom; disabled: boolean }> = ({ 
   } = useSocket();
   const mode = room.turnMode;
 
-  const panel = 'bg-canvas-raised rounded-xl shadow-card p-5';
-  const heading = 'block text-base font-bold mb-3 text-ink';
+  // Live-apply gives zero confirmation: a mis-tap on a 32px segment silently
+  // rewrites the room for every player. A brief "Applied" toast tells the
+  // player the change landed (the room's own toast channel).
+  const { showToast } = useGameActions();
+  const applied = (message: string) => showToast(message);
+
+  // Local draft for Points to Win: the controlled value ignores the empty
+  // intermediate state while typing, so every keystroke appends to the old
+  // number (clear + "3" → 103). Commit on valid parse or blur; sync down
+  // when the room changes underneath (preset load, another player's edit).
+  const [pointsDraft, setPointsDraft] = useState(String(room.pointsToWin));
+  useEffect(() => setPointsDraft(String(room.pointsToWin)), [room.pointsToWin]);
+  const commitPoints = () => {
+    const value = parseInt(pointsDraft, 10);
+    if (!Number.isNaN(value) && value >= 1 && value <= MAX_POINTS_TO_WIN) {
+      updatePointsToWin(value);
+      applied(`${value} points to win`);
+    } else {
+      setPointsDraft(String(room.pointsToWin));
+    }
+  };
+
+  const panel = 'bg-panel-warm/80 border border-white/20 rounded-xl shadow-card p-5';
+  const heading = 'block text-base font-bold mb-3 text-white';
 
   const scopeSelect = (
     key: 'build' | 'action',
@@ -49,25 +73,26 @@ const GameRulesForm: React.FC<{ room: PublicGameRoom; disabled: boolean }> = ({ 
     hint: string,
   ) => (
     <div>
-      <label className={`${labelClass} text-ink`}>{label}</label>
+      <label className={`${labelClass} text-white`}>{label}</label>
       <select
         value={mode[key]}
         disabled={disabled}
-        onChange={(e) =>
-          setTurnMode({ ...mode, [key]: e.target.value as TurnMode['build'] })
-        }
+        onChange={(e) => {
+          setTurnMode({ ...mode, [key]: e.target.value as TurnMode['build'] });
+          applied(`${label} updated`);
+        }}
         className={inputClass}
       >
-        <option value="around">Around the table</option>
-        <option value="single">Single (one turn)</option>
+        <option value="around">Around the table — every player</option>
+        <option value="single">Single — only the roller</option>
       </select>
-      <p className="mt-1 text-xs text-ink-faint">{hint}</p>
+      <p className="mt-1 text-xs text-white/60">{hint}</p>
     </div>
   );
   const presetBtn = (label: string, preset: TurnMode, active: boolean) => (
     <Button
       variant="unstyled"
-      onClick={() => !disabled && setTurnMode({ ...preset })}
+      onClick={() => !disabled && (setTurnMode({ ...preset }), applied(`${label} turns applied`))}
       disabled={disabled}
       className={segClass(active)}
     >
@@ -82,20 +107,20 @@ const GameRulesForm: React.FC<{ room: PublicGameRoom; disabled: boolean }> = ({ 
         <input
           type="number"
           min={1}
-          value={room.pointsToWin}
+          max={MAX_POINTS_TO_WIN}
+          value={pointsDraft}
           disabled={disabled}
-          onChange={(e) => {
-            const value = parseInt(e.target.value, 10);
-            if (!Number.isNaN(value) && value >= 1) {
-              updatePointsToWin(value);
-            }
+          onChange={(e) => setPointsDraft(e.target.value)}
+          onBlur={commitPoints}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') commitPoints();
           }}
           className={inputClass}
         />
         <Button
           variant="ghost"
           size="sm"
-          onClick={() => updatePointsToWin(DEFAULT_POINTS_TO_WIN)}
+          onClick={() => (updatePointsToWin(DEFAULT_POINTS_TO_WIN), applied('Points to win reset'))}
           disabled={disabled}
           className="mt-3 w-full"
         >
@@ -120,10 +145,10 @@ const GameRulesForm: React.FC<{ room: PublicGameRoom; disabled: boolean }> = ({ 
             mode.build === 'around' && mode.action === 'around' && !mode.secondRoll,
           )}
         </div>
-        {scopeSelect('build', 'Build phase', 'around = every player builds; single = only the dice roller')}
+        {scopeSelect('build', 'Build phase', 'Around the table: every player builds each round. Single: only the player who rolled dice builds.')}
         {/* The second roll only exists after an around-the-table Build. */}
         {mode.build === 'around' && (
-          <label className="flex items-start gap-2 text-sm cursor-pointer text-ink">
+          <label className="flex items-start gap-2 text-sm cursor-pointer text-white">
             <input
               type="checkbox"
               checked={mode.secondRoll}
@@ -132,14 +157,14 @@ const GameRulesForm: React.FC<{ room: PublicGameRoom; disabled: boolean }> = ({ 
               className="mt-0.5 accent-gold"
             />
             <span>
-              <span className="font-semibold text-ink">Second roll</span>
-              <span className="block text-xs text-ink-faint">
+              <span className="font-semibold text-white">Second roll</span>
+              <span className="block text-xs text-white/60">
                 After everyone builds, the same player rolls again before the Action phase.
               </span>
             </span>
           </label>
         )}
-        {scopeSelect('action', 'Action phase', 'around = every player acts; single = only the dice roller')}
+        {scopeSelect('action', 'Action phase', 'Around the table: every player takes an action each round. Single: only the player who rolled dice acts.')}
       </div>
 
       {/* Setup cities: how many of each player's two setup placements may
@@ -151,7 +176,7 @@ const GameRulesForm: React.FC<{ room: PublicGameRoom; disabled: boolean }> = ({ 
             <Button
               key={n}
               variant="unstyled"
-              onClick={() => setSetupCities(n)}
+              onClick={() => (setSetupCities(n), applied(`${n} setup ${n === 1 ? 'city' : 'cities'}`))}
               disabled={disabled}
               className={segClass(room.setupCities === n)}
             >
@@ -159,7 +184,7 @@ const GameRulesForm: React.FC<{ room: PublicGameRoom; disabled: boolean }> = ({ 
             </Button>
           ))}
         </div>
-        <p className="mt-1 text-xs text-ink-faint">
+        <p className="mt-1 text-xs text-white/60">
           How many setup placements each player may make a city instead of a settlement.
         </p>
       </div>
@@ -171,16 +196,17 @@ const GameRulesForm: React.FC<{ room: PublicGameRoom; disabled: boolean }> = ({ 
           const on = room.turnTimerMs > 0;
           return (
             <>
-              <label className="flex items-center gap-2 text-base font-bold cursor-pointer text-ink">
+              <label className="flex items-center gap-2 text-base font-bold cursor-pointer text-white">
                 <input
                   type="checkbox"
                   checked={on}
                   disabled={disabled}
-                  onChange={(e) =>
-                    setTurnTimer(e.target.checked ? MIN_TURN_TIMER_S * 1000 : 0)
-                  }
+                  onChange={(e) => {
+                    setTurnTimer(e.target.checked ? MIN_TURN_TIMER_S * 1000 : 0);
+                    applied(e.target.checked ? 'Turn timer on' : 'Turn timer off');
+                  }}
                 />
-                <span className="font-semibold text-ink">Turn Timer</span>
+                <span className="font-semibold text-white">Turn Timer</span>
               </label>
               {on && (
                 <div className="mt-2 flex items-center gap-2">
@@ -201,12 +227,12 @@ const GameRulesForm: React.FC<{ room: PublicGameRoom; disabled: boolean }> = ({ 
                         setTurnTimer(s * 1000);
                       }
                     }}
-                    className="w-24 px-2 py-1.5 border border-ink-faint/40 rounded-md text-sm bg-canvas-raised text-ink disabled:opacity-60 focus:border-gold focus:outline-none"
+                    className="w-24 px-2 py-1.5 border border-white/25 rounded-md text-sm bg-panel-warm/80 text-white disabled:opacity-60 focus:border-gold focus:outline-none"
                   />
-                  <span className="text-sm text-ink-soft">seconds per phase</span>
+                  <span className="text-sm text-white/80">seconds per phase</span>
                 </div>
               )}
-              <p className="mt-1 text-xs text-ink-faint">
+              <p className="mt-1 text-xs text-white/60">
                 Build and Action phases auto-end when the clock runs out. Pauses during fights.
               </p>
             </>
@@ -226,23 +252,26 @@ const GameRulesForm: React.FC<{ room: PublicGameRoom; disabled: boolean }> = ({ 
             { key: 'ships' as const, on: room.shipsEnabled, label: 'Ships', hint: 'Build ships on the coast, sail troops, and settle new shores.' },
           ]
         ).map(({ key, on, label, hint }) => (
-          <label key={key} className="flex items-start gap-2 text-sm cursor-pointer text-ink py-1">
+          <label key={key} className="flex items-start gap-2 text-sm cursor-pointer text-white py-1">
             <input
               type="checkbox"
               checked={on}
               disabled={disabled}
-              onChange={(e) => setPiecesEnabled({ [key]: e.target.checked })}
+              onChange={(e) => {
+                setPiecesEnabled({ [key]: e.target.checked });
+                applied(`${label} ${e.target.checked ? 'enabled' : 'disabled'}`);
+              }}
               className="mt-0.5 accent-gold"
             />
             <span>
-              <span className="font-semibold text-ink">{label}</span>
-              <span className="block text-xs text-ink-faint">{hint}</span>
+              <span className="font-semibold text-white">{label}</span>
+              <span className="block text-xs text-white/60">{hint}</span>
             </span>
           </label>
         ))}
       </div>
       {disabled && (
-        <p className="md:col-span-2 text-xs text-ink-faint flex items-center gap-1.5">
+        <p className="md:col-span-2 text-xs text-white/60 flex items-center gap-1.5">
           <GameIcon name="lock" size={12} /> The host locked game customization — view only.
         </p>
       )}

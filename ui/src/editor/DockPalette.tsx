@@ -32,11 +32,11 @@ const DockPalette: React.FC<DockPaletteProps> = ({
 }) => {
   const selected = selectedDockIndex !== null ? docks[selectedDockIndex] : null;
   return (
-    <div className="p-3 border border-ink-faint/50 rounded-lg bg-canvas-raised">
+    <div className="p-3 border border-white/20 rounded-lg bg-panel-warm">
       <div className="flex items-center justify-between mb-2">
         <div className="flex flex-col">
-          <h3 className="text-md font-semibold text-ink-soft">Docks</h3>
-          <p className="w-full max-w-[1200px] text-xs text-ink-faint">
+          <h3 className="text-md font-semibold text-white">Docks</h3>
+          <p className="w-full max-w-[1200px] text-xs text-white/60">
             {selected
               ? 'Click a port to reassign the selected dock, or drag it to move / trash it.'
               : 'Drag a port onto a coast vertex (or click a + handle) to add a dock.'}
@@ -46,7 +46,7 @@ const DockPalette: React.FC<DockPaletteProps> = ({
           variant="unstyled"
           onClick={onRandomize}
           title="Re-roll the port layout over the current coast"
-          className="px-2 py-1 border border-ink-faint/50 rounded-md bg-canvas-sunken text-xs whitespace-nowrap"
+          className="px-2 py-1 border border-white/25 rounded-md bg-panel-warm/80 text-white text-xs whitespace-nowrap"
         >
           Randomize ({docks.length})
         </Button>
@@ -69,7 +69,7 @@ const DockPalette: React.FC<DockPaletteProps> = ({
                   : `New docks are ${label} (drag onto the coast to place)`
               }
               className={`flex items-center gap-2 px-2 py-1.5 border rounded-md text-md cursor-grab active:cursor-grabbing ${
-                active ? 'border-sky ring-1 ring-sky' : 'border-ink-faint/50'
+                active ? 'border-sky ring-1 ring-sky bg-panel-warm text-white' : 'border-white/25 bg-panel-warm/80 text-white'
               }`}
             >
               <span

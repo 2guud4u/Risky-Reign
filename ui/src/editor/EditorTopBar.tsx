@@ -1,3 +1,4 @@
+import React, { useState } from 'react';
 import { EditorTopBarProps } from './types';
 import Button from '../components/ui/Button';
 
@@ -12,20 +13,32 @@ const EditorTopBar: React.FC<EditorTopBarProps> = ({
   hexCount,
   validation,
   missingNumbers,
-}) => (
+}) => {
+  // Refresh Map replaces the room's board and loses the current draft — a
+  // one-tap wipe with a hover-only warning is invisible on touch, so confirm
+  // inline before regenerating.
+  const [confirming, setConfirming] = useState(false);
+  return (
   <div className="w-full max-w-[1200px] flex items-center gap-3 flex-wrap">
     <Button
       size="sm"
-      onClick={onRefreshMap}
+      onClick={() => (confirming ? (onRefreshMap(), setConfirming(false)) : setConfirming(true))}
+      className="bg-panel-warm text-white border-white/25 hover:bg-panel-warm/80"
       title="Replace the room's board with a fresh random map (loses the current draft)"
     >
-      Refresh Map
+      {confirming ? 'Sure? Draft will be lost' : 'Refresh Map'}
     </Button>
-    <span className="text-md text-ink-faint">
+    {confirming && (
+      <Button size="sm" variant="ghost" className="text-white/70 hover:bg-white/10" onClick={() => setConfirming(false)}>
+        Cancel
+      </Button>
+    )}
+    <span className="text-md text-white/70">
       {hexCount} hexes · {validation.allowed ? 'valid' : `invalid: ${validation.reason}`}
       {missingNumbers > 0 ? ` · ${missingNumbers} missing number${missingNumbers > 1 ? 's' : ''}` : ''}
     </span>
   </div>
-);
+  );
+};
 
 export default EditorTopBar;

@@ -162,7 +162,11 @@ describe('Customize Game Board draft', () => {
     click('Save Board');
     expect(commands.editBoard).toHaveBeenCalledTimes(1);
 
+    // Refresh Map now confirms inline (one-tap wipe guard): first tap arms,
+    // second tap regenerates.
     click('Refresh Map');
+    expect(commands.refreshMap).toHaveBeenCalledTimes(0);
+    click('Sure? Draft will be lost');
     expect(commands.refreshMap).toHaveBeenCalledTimes(1);
     publish({ ...oneHex, board: generateBoard(layouts.slice(0, 1), { docks }) });
     expect(container.textContent).toContain('1 hexes · valid');

@@ -13,6 +13,7 @@ import {
   GameRoom,
   generateBoard,
   HexLayout,
+  MAX_POINTS_TO_WIN,
   MAX_SETUP_CITIES,
   MAX_TURN_TIMER_S,
   MIN_PLAYERS,
@@ -117,6 +118,9 @@ export const ROOM_ACTIONS: Record<string, ActionEntry> = {
       const value = Math.floor(pointsToWin);
       if (!Number.isFinite(value) || value < 1) {
         return { error: 'Points to win must be at least 1' };
+      }
+      if (value > MAX_POINTS_TO_WIN) {
+        return { error: `Points to win must be at most ${MAX_POINTS_TO_WIN}` };
       }
       room.pointsToWin = value;
       return { broadcast: 'roomUpdate' };

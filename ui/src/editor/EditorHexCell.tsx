@@ -18,7 +18,9 @@ import {
 /**
  * A single cell of the editor grid: a dashed outline when empty, or the placed
  * hex (terrain fill, optional roll-number token, "Desert" label). Right-click
- * and double-click delete a placed hex; the caller handles click/drag.
+ * and double-click delete a placed hex; touch users drag the hex to the trash
+ * can (pointer events feed the same drag path as mouse). The caller handles
+ * click/drag.
  */
 const EditorHexCell: React.FC<EditorHexCellProps> = ({
   cellKey,

@@ -71,6 +71,10 @@ const BoardEditorCanvas: React.FC<BoardEditorCanvasProps> = (props) => {
         onMouseMove={onMouseMove}
         onMouseUp={onMouseUp}
         onMouseLeave={clearDrag}
+        onPointerDown={onMouseDown}
+        onPointerMove={onMouseMove}
+        onPointerUp={onMouseUp}
+        onPointerLeave={clearDrag}
         onDragOver={onDragOver}
         onDrop={onDrop}
         onWheel={onWheel}

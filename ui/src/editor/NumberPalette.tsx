@@ -20,11 +20,11 @@ const NumberPalette: React.FC<NumberPaletteProps> = ({
   onDragEnd,
   onAssign,
 }) => (
-  <div className="p-3 border border-ink-faint/50 rounded-lg bg-canvas-raised">
-    <h3 className="text-md font-semibold text-ink-soft ">
+  <div className="p-3 border border-white/20 rounded-lg bg-panel-warm">
+    <h3 className="text-md font-semibold text-white ">
       Number
     </h3>
-        <p className="w-full max-w-[1200px] text-xs text-ink-faint mb-2">
+        <p className="w-full max-w-[1200px] text-xs text-white/60 mb-2">
           Drag to place or click hex and select a number.</p>
     <div className="flex flex-wrap gap-2">
       {NUMBER_OPTIONS.map((n) => (
@@ -37,23 +37,23 @@ const NumberPalette: React.FC<NumberPaletteProps> = ({
           onClick={() => onNumberClick(n)}
           title={`Drag onto a hex to set ${n}`}
           className={`w-9 h-9 rounded-full border text-md font-semibold cursor-grab active:cursor-grabbing ${
-            selectedNumber === n ? 'border-sky ring-1 ring-sky' : 'border-ink-faint/50'
+            selectedNumber === n ? 'border-sky ring-1 ring-sky bg-panel-warm text-white' : 'border-white/25 bg-panel-warm/80 text-white'
           }`}
         >
           <span className="flex flex-col items-center leading-none">
             {n}
-            <span className="text-2xs text-ink-faint">{numberCounts[n]}</span>
+            <span className="text-2xs text-white/60">{numberCounts[n]}</span>
           </span>
         </Button>
       ))}
     </div>
     <div className="flex gap-2 mt-3">
       <div className="flex-1">
-        <label className="block text-xs font-semibold text-ink-soft mb-1">Tactic</label>
+        <label className="block text-xs font-semibold text-white mb-1">Tactic</label>
         <select
           value={tactic}
           onChange={(e) => onTacticChange(e.target.value as Tactic)}
-          className={`w-full cursor-pointer ${fieldClass({ size: 'sm' })}`}
+          className={`w-full cursor-pointer ${fieldClass({ surface: 'night', size: 'sm' })}`}
         >
           <option value="equal">Equal (standard ratio)</option>
           <option value="random">Random</option>
@@ -63,11 +63,11 @@ const NumberPalette: React.FC<NumberPaletteProps> = ({
         </select>
       </div>
       <div className="flex-1">
-        <label className="block text-xs font-semibold text-ink-soft mb-1">Target</label>
+        <label className="block text-xs font-semibold text-white mb-1">Target</label>
         <select
           value={target}
           onChange={(e) => onTargetChange(e.target.value as Target)}
-          className={`w-full cursor-pointer ${fieldClass({ size: 'sm' })}`}
+          className={`w-full cursor-pointer ${fieldClass({ surface: 'night', size: 'sm' })}`}
         >
           <option value="all" disabled={tactic === 'current'}>
             All

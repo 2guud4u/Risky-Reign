@@ -58,5 +58,11 @@ export default {
       },
     },
   },
-  plugins: [],
+  // Touch-bar targets: `pointer-coarse:min-h-11` on controls the phone player
+  // taps. Fine pointers (mouse/trackpad) keep the dense visual scale.
+  plugins: [
+    ({ addVariant }) => {
+      addVariant('pointer-coarse', '@media (pointer: coarse)');
+    },
+  ],
 };

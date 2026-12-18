@@ -1,9 +1,11 @@
-/** Which surface a field sits on: the in-game cream card, or pre-game paper. */
-export type FieldSurface = 'card' | 'paper';
+/** Which surface a field sits on: the in-game cream card, pre-game paper,
+ * or the Customize Game night backdrop (dark fields, white text). */
+export type FieldSurface = 'card' | 'paper' | 'night';
 
 const surfaceClass: Record<FieldSurface, string> = {
   card: 'border-ink-faint/40 bg-canvas-raised',
   paper: 'border-paper-line/60 bg-canvas/90',
+  night: 'border-white/25 bg-panel-warm/80 text-white placeholder:text-white/50 focus:border-gold',
 };
 
 /** Field sizes. Both render 16px text on phones — anything smaller makes iOS
