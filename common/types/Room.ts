@@ -188,6 +188,7 @@ export interface CannonWallShot {
   /** Whether the wall fell (already applied to the road when roll lands). */
   breached: boolean;
   /** True once the shooter has dismissed the resolved record (board unfreezes). */
+  /** Set once the shooter dismisses a resolved wall shot; the board unfreezes. */
   dismissed?: boolean;
 }
 /** A cannon shot on the table: a resolved duel, or a pending/resolved wall shot. */

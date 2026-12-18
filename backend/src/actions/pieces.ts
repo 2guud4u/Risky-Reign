@@ -158,10 +158,11 @@ export const PIECE_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
     },
   },
 
-  // Shooter-only: dismiss the resolved shot once the replay has played. A
-  // duel clears the record (the board unfreezes); a wall shot is marked
+  // Shooter-only: dismiss a resolved ranged shot once its replay has played.
+  // A duel clears the record (the board unfreezes); a wall shot is marked
   // dismissed (it keeps its record for the reveal).
   continueCannonShot: {
+    allowFinished: true,
     run: (room: GameRoom, player: Player) => {
       const shot = room.cannonShot;
       if (shot?.kind === 'wall') {

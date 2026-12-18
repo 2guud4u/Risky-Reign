@@ -4,7 +4,6 @@ import { useGameActions, useGameState } from '../contexts/GameContext';
 import { useSocket } from '../contexts/SocketContext';
 import WaitingRoom from '../containers/WaitingRoom';
 import Game from '../containers/Game';
-import VictoryOverlay from '../containers/VictoryOverlay';
 import GameIcon from '../components/ui/GameIcon';
 import { readSavedSession, saveSession, clearSavedSession } from '../utils/session';
 import Button from '../components/ui/Button';
@@ -51,9 +50,9 @@ function RotatePhonePrompt() {
 
 /**
  * The room shell: whatever state the room is in, this picks the surface —
- * the waiting room while players gather, the game board once it starts, and
- * the victory overlay on top of the board when it ends. Spectators (no seat)
- * get the board read-only, or a join card if the room went back to waiting.
+ * the waiting room while players gather and the game board once it starts.
+ * Spectators (no seat) get the board read-only, or a join card if the room
+ * went back to waiting.
  */
 const RoomPage: React.FC<{ error: string | null; onCustomizeGame?: () => void }> = ({ error, onCustomizeGame }) => {
   const { gameRoom, currentPlayer } = useGameState();
@@ -68,7 +67,6 @@ const RoomPage: React.FC<{ error: string | null; onCustomizeGame?: () => void }>
     return (
       <>
         <Game />
-        {gameRoom.gameStatus === 'finished' && <VictoryOverlay />}
         <RotatePhonePrompt />
       </>
     );

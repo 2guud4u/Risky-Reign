@@ -104,6 +104,11 @@ function cannonStep(shot: CannonShot): CannonStep {
   return shot.cannonRoll === null || shot.victims.some((v) => v.roll === null) ? 'pending' : 'reveal';
 }
 
+/** A finished match can clear a combat result, but cannot take another roll. */
+function canRunCombatTimer(room: GameRoom, reveal: boolean): boolean {
+  return room.gameStatus === 'playing' || (room.gameStatus === 'finished' && reveal);
+}
+
 /** Fill disconnected seats now; connected dice keep their existing deadline. */
 function settleOfflineCannonShot(room: GameRoom): boolean {
   const shot = room.cannonShot;
@@ -147,14 +152,14 @@ function rollOwedCannonDice(room: GameRoom, shot: CannonShot, rollers?: Readonly
 function syncCannonShotTimer(io: GameServer, room: GameRoom, blocked: boolean): void {
   const id = room.id;
   const shot = room.cannonShot;
-  if (room.gameStatus !== 'playing' || !shot || blocked) {
+  if (!shot || blocked) {
     disarmRoomTimer(id, 'cannonShot');
     return;
   }
-  const step = cannonStep(shot);
   // A resolved shot waits for its shooter to dismiss it
   // (continueCannonShot); only the owed-dice deadline is timed.
-  if (step === 'reveal') {
+  const step = cannonStep(shot);
+  if (step === 'reveal' || !canRunCombatTimer(room, step !== 'pending')) {
     disarmRoomTimer(id, 'cannonShot');
     return;
   }
@@ -163,7 +168,7 @@ function syncCannonShotTimer(io: GameServer, room: GameRoom, blocked: boolean): 
 
   armRoomTimer(id, 'cannonShot', WALL_SHOT_ROLL_MS, { shot, step }, () => {
     const current = getRoom(id);
-    if (current?.gameStatus !== 'playing' || current.cannonShot !== shot || cannonStep(shot) !== step) {
+    if (current?.cannonShot !== shot || !canRunCombatTimer(current, step !== 'pending') || cannonStep(shot) !== step) {
       return;
     }
     if (!rollOwedCannonDice(current, shot)) return;
@@ -211,12 +216,12 @@ function settleOfflineWallGate(room: GameRoom): void {
 function syncWallGateTimer(io: GameServer, room: GameRoom): void {
   const id = room.id;
   const gate = room.wallGate;
-  if (room.gameStatus !== 'playing' || !gate) {
+  if (!gate) {
     disarmRoomTimer(id, 'wallGate');
     return;
   }
   const step = wallGateStep(gate);
-  if (step !== 'reveal' && !wallGateSeat(room, gate, step)?.connected) {
+  if (!canRunCombatTimer(room, step === 'reveal') || (step !== 'reveal' && !wallGateSeat(room, gate, step)?.connected)) {
     disarmRoomTimer(id, 'wallGate');
     return;
   }
@@ -226,7 +231,7 @@ function syncWallGateTimer(io: GameServer, room: GameRoom): void {
   const delay = step === 'reveal' ? WALL_GATE_REVEAL_MS : WALL_GATE_ROLL_MS;
   armRoomTimer(id, 'wallGate', delay, { gate, step }, () => {
     const current = getRoom(id);
-    if (current?.gameStatus !== 'playing' || current.wallGate !== gate || wallGateStep(gate) !== step) {
+    if (current?.wallGate !== gate || !canRunCombatTimer(current, step === 'reveal') || wallGateStep(gate) !== step) {
       return;
     }
     if (step === 'reveal') current.wallGate = null;

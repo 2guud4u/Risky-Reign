@@ -31,6 +31,7 @@ import { CannonSceneProvider } from './battle/CannonScene';
 import { FocusBarProvider } from './focus/FocusBar';
 import { WallGateHoldProvider } from './WallGatePrompt';
 import RobberFightNotice from './game/RobberFightNotice';
+import VictoryOverlay from './VictoryOverlay';
 
 
 /**
@@ -345,6 +346,7 @@ const GameScreen: React.FC = () => {
       <RobberFightNotice />
 
       <PendingActionSurfaces presentation={pending} />
+      {gameRoom.gameStatus === 'finished' && <VictoryOverlay />}
     </div>
   );
 };

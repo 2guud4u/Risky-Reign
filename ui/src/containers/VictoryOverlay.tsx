@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import type { PublicGameRoom } from 'common';
+import { boardBusy, type PublicGameRoom } from 'common';
 import { useGameState } from '../contexts/GameContext';
 import { useSocket } from '../contexts/SocketContext';
 import Modal from '../components/ui/Modal';
 import GameIcon from '../components/ui/GameIcon';
 import Button from '../components/ui/Button';
 
+import { useWallGateShown } from './WallGatePrompt';
 /** Rematch interest is shared, not a local action result. Only the host starts
  *  the next game; everyone else can opt in or withdraw without losing results. */
 const RematchControls: React.FC<{
@@ -14,6 +16,11 @@ const RematchControls: React.FC<{
   size: 'sm' | 'lg';
 }> = ({ gameRoom, currentPlayer, size }) => {
   const { setRematchReady, resetGame } = useSocket();
+  const wallGateShown = useWallGateShown();
+  const shot = gameRoom?.cannonShot;
+  // A resolved cannon duel and a lingering gate result can still be on screen
+  // even when neither is blocking board actions.
+  if (!gameRoom || gameRoom.wallGate || wallGateShown || (shot && shot.kind !== 'wall') || boardBusy(gameRoom)) return null;
   const readyPlayers = gameRoom.players.filter((player) => gameRoom.rematchReady.includes(player.name));
   const isReady = readyPlayers.some((player) => player.name === currentPlayer?.name);
   const isHost = gameRoom.players[0]?.name === currentPlayer?.name;

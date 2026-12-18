@@ -345,6 +345,28 @@ export function applyContinueCannonShot(room: GameRoom): void {
   room.cannonShot = null;
 }
 
+/**
+ * The shooter's dismiss check for a resolved wall shot. A resolved duel
+ * stays on screen until its own dismiss; a wall shot's resolved record
+ * lingers so the breach bar can show BREACHED / HELD, then the shooter's
+ * dismiss clears it.
+ */
+export function canDismissWallShot(room: GameRoom, player: Player): BuildCheck {
+  const shot = room.cannonShot;
+  if (!shot || shot.kind !== 'wall') return fail('No wall shot to dismiss');
+  if (!shot.explosive && shot.roll === null) return fail('The shot has not resolved yet');
+  if (shot.dismissed) return fail('That shot is already dismissed');
+  if (shot.shooterName !== player.name) return fail('Only the shooter dismisses the shot');
+  return pass;
+}
+
+/** Mark a resolved wall shot dismissed — the board unfreezes. */
+export function applyDismissWallShot(room: GameRoom): void {
+  const shot = room.cannonShot;
+  if (!shot || shot.kind !== 'wall') return;
+  shot.dismissed = true;
+}
+
 
 /**
  * Wall-attack check: stationed cannon adjacent to a walled edge (the wall's
