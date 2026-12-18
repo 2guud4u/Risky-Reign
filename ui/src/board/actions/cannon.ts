@@ -66,7 +66,7 @@ export const cannonActions = (
       run: () => {
         for (const { id } of upgrades) emit.upgradeCannon(id);
       },
-      family: 'troops',
+      family: 'other',
     });
   }
   if (cannons.length === 0) return actions;
@@ -93,7 +93,8 @@ export const cannonActions = (
         run: () => {
           if (station.id) emit.stationCannon(station.id);
         },
-        family: 'combat',
+        family: 'movement',
+        movementGroups: ['cannoneer'],
       });
     }
     const unstation = firstCannon((id) => rules.unstationCannonCheck(id));
@@ -107,7 +108,8 @@ export const cannonActions = (
         run: () => {
           if (unstation.id) emit.unstationCannon(unstation.id);
         },
-        family: 'combat',
+        family: 'movement',
+        movementGroups: ['cannoneer'],
       });
     }
 
@@ -265,7 +267,7 @@ export const cannonActions = (
       run: () => {
         if (downgrade.id) emit.downgradeCannon(downgrade.id);
       },
-      family: 'combat',
+      family: 'other',
     });
   }
 

@@ -1,5 +1,5 @@
 import type { BuildCheck, VertexNode } from 'common';
-import { BubbleAction } from '../../components/board/ActionBubbles';
+import type { BubbleAction, BubbleActionSpec } from '../../components/board/ActionBubbles';
 import { BoardActionsInput, ALLOWED } from './types';
 import { BoardRules } from './rules';
 
@@ -28,7 +28,7 @@ export function firstAllowed<T>(
  * report the first choice's reason, or the supplied reason for an empty menu.
  */
 export function choiceGroup(
-  base: Omit<BubbleAction, 'check' | 'run' | 'choices' | 'instant' | 'closeOnRun'>,
+  base: BubbleActionSpec,
   choices: BubbleAction[],
   fallback: BuildCheck
 ): BubbleAction {

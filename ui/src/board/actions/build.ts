@@ -47,7 +47,7 @@ export const vertexBuildActions = (input: BoardActionsInput, vertex: VertexNode,
       costText: 'Knight card',
       check: canKnightSpawnAt(input.board, me.name, vertex.id),
       run: () => emit.knightSpawnSoldier(vertex.id),
-      family: 'setup',
+      family: 'other',
       closeOnRun: true,
     });
   }
@@ -67,7 +67,7 @@ export const vertexBuildActions = (input: BoardActionsInput, vertex: VertexNode,
       // placing a settlement.
       coach: input.coachKey === 'settlement' && check.allowed,
       closeOnRun: true,
-      family: 'build',
+      family: 'other',
     });
   }
   if (setup && !settlement && room.setupCities > 0) {
@@ -79,7 +79,7 @@ export const vertexBuildActions = (input: BoardActionsInput, vertex: VertexNode,
       check: rules.setupCityCheck(vertex.id),
       run: send(emit.buildSettlement, 'city', true),
       closeOnRun: true,
-      family: 'build',
+      family: 'other',
     });
   }
   if (phase === 'Build' && mine && settlement.level === 'settlement') {
@@ -91,7 +91,7 @@ export const vertexBuildActions = (input: BoardActionsInput, vertex: VertexNode,
       check: rules.cityCheck(vertex.id),
       run: send(emit.upgradeSettlementToCity, 'city'),
       closeOnRun: true,
-      family: 'build',
+      family: 'other',
     });
   }
   if (phase === 'Action' && mine) {
@@ -103,7 +103,7 @@ export const vertexBuildActions = (input: BoardActionsInput, vertex: VertexNode,
       check: rules.soldierCheck(vertex.id),
       run: send(emit.recruitSoldier, 'soldier'),
       // Recruiting keeps the corner selected so you can recruit again or act.
-      family: 'troops',
+      family: 'other',
     });
   }
 
@@ -118,7 +118,7 @@ export const vertexBuildActions = (input: BoardActionsInput, vertex: VertexNode,
       check: rules.buildShipCheck(vertex.id),
       run: send(emit.buildShip, 'ship'),
       closeOnRun: true,
-      family: 'build',
+      family: 'other',
     });
   }
   return actions;
@@ -154,7 +154,7 @@ export const edgeBuildActions = (input: BoardActionsInput, edge: EdgeNode, rules
       },
       coach: input.coachKey === 'road' && check.allowed,
       closeOnRun: true,
-      family: 'build',
+      family: 'other',
     });
   }
   if (room.wallsEnabled && road && !road.isWall && road.ownerId === me.name) {
@@ -169,7 +169,7 @@ export const edgeBuildActions = (input: BoardActionsInput, edge: EdgeNode, rules
         emitEffect('buildAnimation', { type: 'wall', locationId: edge.id });
       },
       closeOnRun: true,
-      family: 'build',
+      family: 'other',
     });
   }
   return actions;

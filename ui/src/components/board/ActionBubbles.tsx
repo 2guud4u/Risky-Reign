@@ -1,21 +1,22 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BuildCheck } from 'common';
 import { useGameActions } from '../../contexts/GameContext';
 import GameIcon, { IconName } from '../ui/GameIcon';
 import Button from '../ui/Button';
-import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import { C } from '../../theme';
 
-/** One action shown as a bubble on the map. */
-export type BubbleAction = {
+type ActionFamily = 'movement' | 'combat' | 'other';
+type MovementGroup = 'infantry' | 'cannoneer' | 'ships' | 'robber';
+
+/** Display and placement metadata shared by a command and a choice menu. */
+export type BubbleActionSpec = {
   key: string;
   /** GameIcon name shown in the collapsed bubble. */
   icon: IconName;
   label: string;
   /** Cost shown when expanded (counts + resource icons, or plain text). */
   costText: React.ReactNode;
-  /** The backend's own rule check: allowed, or the reason it isn't. */
-  check: BuildCheck;
   /**
    * Target choices: compass direction and the arrow rotation (0 = up).
    */
@@ -25,13 +26,19 @@ export type BubbleAction = {
   color?: string;
   /** Tutorial: a bobbing 👇 points at this bubble ("click here"). */
   coach?: boolean;
-  /**
-   * Group this action collapses into when the flat column can't fit the
-   * viewport budget (see ActionBubbles). Untagged actions never group.
-   */
-  family?: 'build' | 'troops' | 'combat' | 'ship' | 'setup';
   /** Option chips: show even when blocked, with their reason on the chip. */
   pinned?: boolean;
+} & (
+  // Only top-level actions need a family. Movement can cross-list an action
+  // in multiple subgroups without duplicating its flat pill.
+  | { family: 'movement'; movementGroups: readonly [MovementGroup, ...MovementGroup[]] }
+  | { family?: Exclude<ActionFamily, 'movement'>; movementGroups?: never }
+);
+
+/** One action shown as a bubble on the map. */
+export type BubbleAction = BubbleActionSpec & {
+  /** The backend's own rule check: allowed, or the reason it isn't. */
+  check: BuildCheck;
 } & (
   | {
       run: () => void;
@@ -70,11 +77,11 @@ const BlockedReason: React.FC<{ check: BuildCheck; size: 11 | 12 }> = ({ check, 
 );
 
 interface ActionBubbleProps {
-  action: BubbleAction;
+  action: Pick<BubbleAction, 'label' | 'check' | 'icon' | 'costText'>;
   open: boolean;
   /** Hide the collapsed caption (a neighbor's chip stack is spread over it). */
   hideCaption?: boolean;
-  onClick: () => void;
+  onClick: React.MouseEventHandler<HTMLButtonElement>;
 }
 
 /**
@@ -170,69 +177,81 @@ export const ActionBubble: React.FC<ActionBubbleProps> = ({ action: a, open, hid
   );
 };
 
-/** Parent bubble look per group. */
-const FAMILY_META: Record<
-  NonNullable<BubbleAction['family']>,
-  { icon: IconName; label: string }
-> = {
-  build: { icon: 'build', label: 'Build' },
-  troops: { icon: 'users', label: 'Troops' },
+const FAMILY_ORDER: readonly ActionFamily[] = ['movement', 'combat', 'other'];
+const MOVEMENT_ORDER: readonly MovementGroup[] = ['infantry', 'cannoneer', 'ships', 'robber'];
+
+const FAMILY_META: Record<ActionFamily, { icon: IconName; label: string }> = {
+  movement: { icon: 'move', label: 'Movement' },
   combat: { icon: 'attack', label: 'Combat' },
-  ship: { icon: 'ship', label: 'Ship' },
-  setup: { icon: 'knight', label: 'Setup' },
+  other: { icon: 'build', label: 'Other' },
 };
 
-/** Family parent: the members open as ordinary bubbles above the parent. */
-type ActionFamily = {
+const MOVEMENT_META: Record<MovementGroup, { icon: IconName; label: string }> = {
+  infantry: { icon: 'users', label: 'Infantry' },
+  cannoneer: { icon: 'cannon', label: 'Cannoneer' },
+  ships: { icon: 'ship', label: 'Ships' },
+  robber: { icon: 'robber', label: 'Robber' },
+};
+
+type RailGroup = {
   key: string;
   icon: IconName;
   label: string;
   coach?: boolean;
-  members: BubbleAction[];
+  members: RailItem[];
 };
+type RailItem = BubbleAction | RailGroup;
 
-/**
- * Collapse a flat action list into family parent bubbles. Parents appear at
- * the position of their first member; order inside a family follows the
- * catalog order. Only called when the flat column can't fit the viewport —
- * with room, the renderer shows the actions flat and ignores `family`.
- */
-const groupIntoFamilies = (actions: BubbleAction[]): (BubbleAction | ActionFamily)[] => {
-  const parents = new Map<BubbleAction['family'], ActionFamily>();
-  const out: (BubbleAction | ActionFamily)[] = [];
-  for (const a of actions) {
-    if (!a.family) {
-      out.push(a);
+const findGroup = (items: RailItem[], key: string | undefined) =>
+  items.find((item): item is RailGroup => 'members' in item && item.key === key);
+
+/** Classification changes only the crowded rail; flat pills use catalog order. */
+const groupIntoFamilies = (actions: BubbleAction[]): RailItem[] => {
+  const families: Partial<Record<ActionFamily, RailGroup>> = {};
+  const movement: Partial<Record<MovementGroup, RailGroup>> = {};
+  const ungrouped: BubbleAction[] = [];
+  for (const action of actions) {
+    const { family } = action;
+    if (!family) {
+      ungrouped.push(action);
       continue;
     }
-    let parent = parents.get(a.family);
-    if (!parent) {
-      const meta = FAMILY_META[a.family];
-      parent = { key: `family-${a.family}`, icon: meta.icon, label: meta.label, members: [] };
-      parents.set(a.family, parent);
-      out.push(parent);
+    const parent = families[family] ??= { key: `family-${family}`, ...FAMILY_META[family], members: [] };
+    if (action.coach) parent.coach = true;
+    if (action.family !== 'movement') {
+      parent.members.push(action);
+      continue;
     }
-    parent.members.push(a);
-    // A coached child's finger rides on the parent so the hint survives
-    // grouping.
-    if (a.coach) parent.coach = true;
+    for (const unit of action.movementGroups) {
+      const subgroup = movement[unit] ??= { key: `movement-${unit}`, ...MOVEMENT_META[unit], members: [] };
+      subgroup.members.push(action);
+      if (action.coach) subgroup.coach = true;
+    }
   }
-  return out;
+  for (const unit of MOVEMENT_ORDER) {
+    const subgroup = movement[unit];
+    if (subgroup) families.movement?.members.push(subgroup);
+  }
+  const grouped: RailItem[] = [];
+  for (const family of FAMILY_ORDER) {
+    const group = families[family];
+    if (group) grouped.push(group);
+  }
+  grouped.push(...ungrouped);
+  return grouped;
 };
 
-/**
- * How many 86px slots the column gets: a 70% viewport-height budget, minus
- * one slot for a coach finger that rides above a parent bubble. The result
- * already excludes the always-visible Close bubble's slot.
- */
-const useMaxSlots = (): number => {
+const SLOT_HEIGHT = 86;
+const SLOT_GAP = 12;
+
+const useViewportHeight = (): number => {
   const [height, setHeight] = useState(() => window.innerHeight);
   useEffect(() => {
     const onResize = () => setHeight(window.innerHeight);
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
-  return Math.max(0, Math.floor((height * 0.7) / 86) - 2);
+  return height;
 };
 
 interface ActionBubblesProps {
@@ -251,13 +270,16 @@ interface ActionBubblesProps {
  */
 const ActionBubbles: React.FC<ActionBubblesProps> = ({ actions, sailing }) => {
   const { setSelectedObject } = useGameActions();
-  /** The open family parent: the column shows its children instead. */
-  const [openFamilyKey, setOpenFamilyKey] = useState<string | null>(null);
+  const [groupPath, setGroupPath] = useState<string[]>([]);
+  const rail = useRef<HTMLDivElement>(null);
+  const groupFocus = useRef<string | null>(null);
   /** The expanded bubble in the current column (cost/reason or chip stack). */
   const [expanded, setExpanded] = useState<string | null>(null);
   /** The open chip inside a chip stack (a nested level: aim → target). */
   const [expandedGrand, setExpandedGrand] = useState<string | null>(null);
-  const maxSlots = useMaxSlots();
+  const height = useViewportHeight();
+  // Reserve one slot for Close and one for a possible coach finger.
+  const maxSlots = Math.max(0, Math.floor((height * 0.7) / SLOT_HEIGHT) - 2);
   const reduce = useReducedMotion();
 
   // Flat first: while every action (plus the Close slot, already removed
@@ -269,12 +291,14 @@ const ActionBubbles: React.FC<ActionBubblesProps> = ({ actions, sailing }) => {
     [actions, maxSlots]
   );
 
-  // Grouped drill-down: opening a family hides its siblings and stacks its
-  // children as circle bubbles above it; `layout` slides the parent down to
-  // the bottom of that stack, just over Close. Tapping it again goes back.
-  const openFamily =
-    (display.find((a): a is ActionFamily => 'members' in a && a.key === openFamilyKey) ?? null);
-  const column = openFamily ? [...openFamily.members, openFamily] : display;
+  // Each drill-down replaces its siblings and keeps one Back pill at the bottom.
+  const openFamily = findGroup(display, groupPath[0]);
+  const openSubgroup = openFamily && findGroup(openFamily.members, groupPath[1]);
+  const openGroup = openSubgroup ?? openFamily;
+  const column = openGroup ? [...openGroup.members, openGroup] : display;
+  // A large family can exceed the viewport even after grouping. Scroll it
+  // only then, leaving the board responsive outside the pills.
+  const scrolls = (column.length + 1) * (SLOT_HEIGHT + SLOT_GAP) - SLOT_GAP > height - 24;
   // A chip stack is centered on its owner's slot and spreads leftward. A
   // one-chip stack fits beside the owner; a taller one reaches over the
   // neighbors' slots, so only their captions hide (the bubble icons stay).
@@ -286,50 +310,68 @@ const ActionBubbles: React.FC<ActionBubblesProps> = ({ actions, sailing }) => {
     !!stackOwner && !('members' in stackOwner) && visibleChoices(stackOwner).length > 1;
   const captionCovered = (i: number) => stackTall && Math.abs(i - stackIdx) === 1;
 
-  // Column item motion: `layout` glides survivors to their new slots; new
-  // bubbles pop in. No exit animation — hidden siblings vanish at once (an
-  // exit that never completes would leave ghosts).
+  // Keep layout motion, but remove hidden siblings immediately so they
+  // cannot receive clicks or keyboard focus during a level change.
   const spring = reduce ? { duration: 0.1 } : ({ type: 'spring', stiffness: 480, damping: 34 } as const);
   const itemMotion = {
     layout: true as const,
-    initial: reduce ? { opacity: 0 } : { opacity: 0, scale: 0.6 },
+    initial: openGroup ? (reduce ? { opacity: 0 } : { opacity: 0, scale: 0.6 }) : false as const,
     animate: { opacity: 1, scale: 1 },
     transition: spring,
   };
 
-  const collapse = () => {
+  const collapse = useCallback(() => {
     setExpanded(null);
     setExpandedGrand(null);
-  };
+  }, []);
 
-  // Escape unwinds one level (picker, then open bubble or stack, then open
-  // family) before it reaches the board's own Escape, which drops the whole
-  // selection. Capture phase on window runs ahead of that listener.
-  const anyOpen = expanded !== null || openFamilyKey !== null;
+  const navigateGroup = useCallback((path: string[], focus: string | null) => {
+    groupFocus.current = focus;
+    setGroupPath(path);
+    collapse();
+  }, [collapse]);
+
+  // Keyboard activation moves into newly shown pills. Back returns focus to
+  // the pill that opened that level, even when React replaces the button.
+  useLayoutEffect(() => {
+    const element = rail.current;
+    if (element?.scrollTop) element.scrollTop = 0;
+    const target = groupFocus.current;
+    if (!target) return;
+    groupFocus.current = null;
+    element?.querySelector<HTMLButtonElement>(
+      target === 'first' ? 'button' : `[data-rail-group="${target}"] button`
+    )?.focus();
+  }, [groupPath]);
+
+  // Escape unwinds one level before the board's Escape drops the selection.
   useEffect(() => {
-    if (!anyOpen) return;
+    if (expanded === null && !openGroup) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.stopPropagation();
       if (expandedGrand !== null) setExpandedGrand(null);
       else if (expanded !== null) setExpanded(null);
-      else setOpenFamilyKey(null);
+      else if (openGroup) navigateGroup(openSubgroup && openFamily ? [openFamily.key] : [], openGroup.key);
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [anyOpen, expanded, expandedGrand]);
+  }, [expanded, expandedGrand, openFamily, openSubgroup, openGroup, navigateGroup]);
 
   /** After an action runs: unwind everything; placements drop the selection. */
   const finish = (a: BubbleAction) => {
     collapse();
-    setOpenFamilyKey(null);
+    setGroupPath([]);
     if (a.closeOnRun) setSelectedObject(null);
   };
 
-  const onBubbleClick = (a: BubbleAction | ActionFamily) => {
+  const onBubbleClick = (a: RailItem, keyboard = false) => {
     if ('members' in a) {
-      setOpenFamilyKey(openFamilyKey === a.key ? null : a.key);
-      collapse();
+      if (a === openGroup) {
+        navigateGroup(openSubgroup && openFamily ? [openFamily.key] : [], keyboard ? a.key : null);
+      } else {
+        navigateGroup(openFamily ? [openFamily.key, a.key] : [a.key], keyboard ? 'first' : null);
+      }
       return;
     }
     // A toggle (e.g. pick all soldiers): runs at once, family stays open.
@@ -486,14 +528,12 @@ const ActionBubbles: React.FC<ActionBubblesProps> = ({ actions, sailing }) => {
     );
   };
 
-  /** A lit (open) bubble: open family parent or open chip-stack owner. The
-      family parent keeps its caption (it names the open group); a stack
-      owner drops it, since its chips sit right over that spot. */
-  const litBubble = (a: BubbleAction | ActionFamily, ariaLabel: string, caption: boolean) => (
+  /** The open group's caption names the level; the chip stack has its own labels. */
+  const litBubble = (a: RailItem, ariaLabel: string, caption: boolean) => (
     <div className="relative flex flex-col items-end gap-1 w-14">
       <Button
         variant="unstyled"
-        onClick={() => onBubbleClick(a)}
+        onClick={(event) => onBubbleClick(a, event.detail === 0)}
         aria-expanded="true"
         aria-label={ariaLabel}
         title={a.label}
@@ -514,11 +554,14 @@ const ActionBubbles: React.FC<ActionBubblesProps> = ({ actions, sailing }) => {
 
   return (
     <div
+      ref={rail}
       // Right edge of the map, vertically centered — where the old resource
-      // panel lived. The bottom edge stays free for the hand tray. No
-      // overflow clipping here: expanded pills, captions and chip stacks
-      // all extend left of the 56px column.
-      className="absolute right-3 top-1/2 -translate-y-1/2 z-20 flex flex-col items-end gap-3"
+      // panel lived. Only an overflowing column clips; it gets the whole
+      // width for expanded pills without intercepting board gestures.
+      className={`absolute right-3 top-1/2 -translate-y-1/2 z-20 flex flex-col items-end gap-3
+        pointer-events-none [&>div]:pointer-events-auto [&>div]:shrink-0 ${
+          scrolls ? 'max-h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] overflow-y-auto overscroll-contain' : ''
+        }`}
       // Don't let clicks here start a board pan or clear the selection.
       onMouseDown={(e) => e.stopPropagation()}
     >
@@ -530,74 +573,50 @@ const ActionBubbles: React.FC<ActionBubblesProps> = ({ actions, sailing }) => {
           Choose a highlighted sailing destination.
         </p>
       )}
-      <AnimatePresence initial={false}>
-        {column.map((a, i) => {
-          // Open family parent: a lit circle at the bottom of its children;
-          // tapping it returns to the family list.
-          if ('members' in a && a === openFamily) {
-            return (
-              <motion.div key={a.key} {...itemMotion} className="relative h-[86px] flex items-center justify-center">
-                {litBubble(a, `Back from ${a.label}`, !captionCovered(i))}
-              </motion.div>
-            );
-          }
-          if ('members' in a) {
-            return (
-              <motion.div key={a.key} {...itemMotion} className="relative h-[86px] flex items-center justify-center">
-                {a.coach && (
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1 drop-shadow-lg"
-                  >
-                    <span className="pointer-finger inline-block">
-                      <GameIcon name="pointer" size={44} style={{ transform: 'scaleY(-1)' }} />
-                    </span>
-                  </span>
-                )}
-                <ActionBubble
-                  action={{ key: a.key, icon: a.icon, label: a.label, costText: '', check: { allowed: true, reason: null }, run: () => onBubbleClick(a) }}
-                  open={false}
-                  hideCaption={captionCovered(i)}
-                  onClick={() => onBubbleClick(a)}
-                />
-              </motion.div>
-            );
-          }
-          // A choice bubble shows its stack of eligible options when expanded;
-          // with none eligible it behaves as a normal greyed bubble (reason).
-          const isPill = isMenu(a) && a.choices.some((c) => c.check.allowed) && expanded === a.key;
-          // Every item lives in a fixed-height slot: the collapsed bubble +
-          // its caption is ~86px tall, and the expanded pill is centered
-          // inside the same slot — siblings never shift when a bubble opens.
-          if (!isPill) {
-            return (
-              <motion.div key={a.key} {...itemMotion} className="relative h-[86px] flex items-center justify-center">
-                {a.coach && (
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1 drop-shadow-lg"
-                  >
-                    <span className="pointer-finger inline-block">
-                      <GameIcon name="pointer" size={44} style={{ transform: 'scaleY(-1)' }} />
-                    </span>
-                  </span>
-                )}
-                <ActionBubble action={a} open={expanded === a.key} hideCaption={captionCovered(i)} onClick={() => onBubbleClick(a)} />
-              </motion.div>
-            );
-          }
-          // Expanded choice bubble: the bubble stays put (lit) and its options
-          // pop leftward as a stack of chips. The bubble comes first in the
-          // DOM so Tab moves from it straight into its chips (the stack is
-          // absolutely placed, so the order doesn't move it).
-          return (
-            <motion.div key={a.key} {...itemMotion} role="group" aria-label={a.label} className="relative h-[86px] flex items-center justify-center">
-              {litBubble(a, `Close ${a.label}`, false)}
-              {renderChipStack(visibleChoices(a), 2, a.label)}
-            </motion.div>
-          );
-        })}
-      </AnimatePresence>
+      {column.map((a, i) => {
+        const isGroup = 'members' in a;
+        const back = a === openGroup;
+        // A menu with no eligible options opens as a normal blocked pill.
+        const choices = !isGroup && expanded === a.key && isMenu(a) && a.choices.some((c) => c.check.allowed)
+          ? visibleChoices(a)
+          : null;
+        return (
+          <motion.div
+            key={a.key}
+            data-rail-group={isGroup ? a.key : undefined}
+            {...itemMotion}
+            role={choices ? 'group' : undefined}
+            aria-label={choices ? a.label : undefined}
+            className="relative h-[86px] flex items-center justify-center"
+          >
+            {!back && !choices && a.coach && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1 drop-shadow-lg"
+              >
+                <span className="pointer-finger inline-block">
+                  <GameIcon name="pointer" size={44} style={{ transform: 'scaleY(-1)' }} />
+                </span>
+              </span>
+            )}
+            {back ? litBubble(a, `Back from ${a.label}`, !captionCovered(i)) : isGroup ? (
+              <ActionBubble
+                action={{ icon: a.icon, label: a.label, costText: '', check: { allowed: true, reason: null } }}
+                open={false}
+                hideCaption={captionCovered(i)}
+                onClick={(event) => onBubbleClick(a, event.detail === 0)}
+              />
+            ) : choices ? (
+              <>
+                {litBubble(a, `Close ${a.label}`, false)}
+                {renderChipStack(choices, 2, a.label)}
+              </>
+            ) : (
+              <ActionBubble action={a} open={expanded === a.key} hideCaption={captionCovered(i)} onClick={() => onBubbleClick(a)} />
+            )}
+          </motion.div>
+        );
+      })}
       {/* Close ✕ sits at the bottom of the column. */}
       <motion.div layout transition={spring} className="h-[86px] flex flex-col items-center justify-center gap-1">
         <Button

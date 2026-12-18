@@ -107,7 +107,8 @@ export const robberActions = (
       icon: 'robber',
       label: 'Move Robber',
       costText: 'Choose an adjacent hex',
-      family: 'combat',
+      family: 'movement',
+      movementGroups: ['robber'],
     }, moveChoices, { allowed: false, reason: 'No legal hex next to the robber' }));
   } else if (robberPending) {
     // Rolled 7 or played Knight: any hex is legal — no direction list can
@@ -121,7 +122,8 @@ export const robberActions = (
       check: block ? { allowed: false, reason: block } : ALLOWED,
       run: () => emitEffect('boardFit'),
       instant: true,
-      family: 'combat',
+      family: 'movement',
+      movementGroups: ['robber'],
     });
   } else {
     const knightIndex = me.developmentCards.indexOf('knight');
@@ -143,7 +145,8 @@ export const robberActions = (
         emit.chooseKnightEffect('robber');
         emitEffect('boardFit');
       },
-      family: 'combat',
+      family: 'movement',
+      movementGroups: ['robber'],
     });
   }
 

@@ -69,7 +69,7 @@ export const soldierActions = (
       check: ALLOWED,
       run: () => emit.setSelectedSoldierIds(allSelected ? [] : soldierIds),
       instant: true,
-      family: 'troops',
+      family: 'other',
     });
   }
 
@@ -108,7 +108,7 @@ export const soldierActions = (
           icon: 'heal',
           label: `Heal ${injured.length}`,
           costText: `${HealSoldierAmount} each (pick resource)`,
-          family: 'troops',
+          family: 'other',
         },
         choices,
         { allowed: false, reason: 'Nothing to heal with' }
@@ -151,7 +151,8 @@ export const soldierActions = (
           icon: 'move',
           label: `Move ${landSoldiers.length}`,
           costText: 'Pick a direction',
-          family: 'troops',
+          family: 'movement',
+          movementGroups: ['infantry'],
         },
         choices,
         // No road out of this vertex means no direction at all to offer.
@@ -228,7 +229,8 @@ export const soldierActions = (
         run: () => {
           for (const { id } of boarders) emit.embarkSoldier(id, ship.id);
         },
-        family: 'troops',
+        family: 'movement',
+        movementGroups: ['infantry', 'ships'],
       });
     }
   }

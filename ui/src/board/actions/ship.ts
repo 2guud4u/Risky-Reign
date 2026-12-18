@@ -57,7 +57,8 @@ const disembarkAction = (
     icon: 'ship',
     label: `Disembark ${troops.length}`,
     costText: picked.length > 0 ? 'Land the picked troops' : 'Choose one troop to land',
-    family: 'ship',
+    family: 'movement',
+    movementGroups: ['ships'],
   }, choices, { allowed: false, reason: 'No troops aboard' });
 };
 
@@ -91,7 +92,8 @@ export const shipActions = (
         : 'Already sailed this phase',
       check: planShipSail(room, me.name, ship.id).check,
       run: () => emit.setSailingShipId(ship.id),
-      family: 'ship',
+      family: 'movement',
+      movementGroups: ['ships'],
     });
   }
 
@@ -106,7 +108,7 @@ export const shipActions = (
       check: rules.convertShipCheck(ship.id, ship.vertexId),
       run: () => emit.convertShipToSettlement(ship.id, ship.vertexId),
       closeOnRun: true,
-      family: 'ship',
+      family: 'other',
     });
   }
 
