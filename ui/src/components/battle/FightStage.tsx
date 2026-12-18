@@ -827,9 +827,9 @@ const FEET_BELOW_LABEL = TROOP_R * (SOLDIER_ICON_HEIGHT - SOLDIER_ICON_LIFT);
  * units). The caller (BattleScene) hides the paired troops in the armies
  * view for the duration — unpaired troops stay put as the waiting columns.
  *
- * The pair fights in place: ±MAP_GAP row units from the line (a bit wider
- * than the ±CENTER_GAP roll spot so lunges have room). Each troop carries
- * its roll badge overhead; pairs resolve one after another.
+ * The pair fights in place: ±MAP_GAP row units from the line (matching the
+ * lineup's FIGHT_GAP so lunges have room). Each troop carries its roll badge
+ * overhead; pairs resolve one after another.
  */
 export const MapFightLayer: React.FC<{
   fights: Fight[];
