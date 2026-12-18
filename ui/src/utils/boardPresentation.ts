@@ -1,4 +1,4 @@
-import { Board, BoardUIState, PortType } from 'common';
+import { Board, BoardHex, BoardUIState, BoardVertex, GAME_HEX_SIZE, PortType } from 'common';
 import { PORT_DOCK_MAX_VERTICES } from '../constants';
 import { BoardRenderState, PortGroup } from '../types/board';
 import { SelectableObject } from '../types';
@@ -14,17 +14,38 @@ import { SelectableObject } from '../types';
  *  vertex. The numbers match the pre-crop board look; the village
  *  (settlement) is larger than a single house but clearly smaller than a
  *  city. Shared by BoardVertex and the build-animation layer so a piece and
- *  its animated stand-in draw the same frame. */
+ *  its animated stand-in draw the same frame.
+ *
+ *  On a hex's top tip (see `isHexTopTip`) the shared offset leaves the piece
+ *  floating — its base sits below the vertex with no tile under it — so
+ *  `onTip` seats it lower instead. */
 export function houseFrame(
   isCity: boolean,
   position: { x: number; y: number },
-  size: number
+  size: number,
+  onTip = false
 ): { x: number; y: number; w: number; h: number } {
   const w = size * (isCity ? 12.9 : 8.0);
   const h = size * (isCity ? 13.61 : 8.14);
   const cx = position.x + size * (isCity ? 0.31 : 0);
-  const cy = position.y - size * (isCity ? 2.41 : 2.5);
+  const cy = position.y - size * (isCity ? 2.41 : 2.5) + (onTip ? size * TIP_SEAT : 0);
   return { x: cx - w / 2, y: cy - h / 2, w, h };
+}
+
+/** How far (× BOARD_VERTEX_SIZE) a top-tip piece drops so its base seats on
+ *  the vertex line instead of floating above it. */
+const TIP_SEAT = 0.75;
+
+/** True when the vertex is the TOP corner of one of its hexes — the tile's
+ *  single highest point, with no hex below it. Exact test: the vertex
+ *  coincides with a hex's top corner (center + (0, -hex size)); a plain
+ *  "hexes below" check would miss boundary tips whose only hex is above. */
+export function isHexTopTip(vertex: BoardVertex, hexes: BoardHex[]): boolean {
+  return hexes.some(
+    (h) =>
+      Math.abs(h.position.x - vertex.position.x) < 1e-6 &&
+      Math.abs(h.position.y - GAME_HEX_SIZE - vertex.position.y) < 1e-6
+  );
 }
 
 /** Screen axes of the three hex edges. Reversing the endpoints preserves the view. */
@@ -125,11 +146,13 @@ export function layerBoardInteraction(
   colorOf: (ownerId: string | null) => string | undefined,
   prev?: BoardRenderState
 ): BoardRenderState {
+  const hexes = Object.values(base.hexes);
   const vertices = Object.values(base.vertices).map((v) => ({
     ...v,
     isSelected: v.id === (selectedObject?.type === 'vertex' ? selectedObject.id : null),
     isHovered: v.id === hoveredVertexId,
     ownerColor: colorOf(v.settlementOwnerId),
+    isHexTopTip: isHexTopTip(v, hexes),
   }));
   const edges = Object.values(base.edges).map((e) => ({
     ...e,

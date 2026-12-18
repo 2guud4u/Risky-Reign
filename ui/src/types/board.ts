@@ -9,6 +9,9 @@ import type { TroopArtKind } from '../utils/garrisonFormation';
 /** A BoardVertex plus the ephemeral interaction/owner state layered on at render time. */
 export interface BoardVertexRender extends BoardVertex {
   ownerColor?: string;
+  /** The vertex is a hex's top tip (no tile below it): the settlement seats
+   *  lower there so it doesn't float above the point (see `isHexTopTip`). */
+  isHexTopTip?: boolean;
 }
 
 /** A BoardEdge plus the ephemeral interaction/owner state layered on at render time. */

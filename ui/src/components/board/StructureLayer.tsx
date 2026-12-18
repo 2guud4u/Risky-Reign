@@ -45,7 +45,7 @@ const Town: React.FC<{
   if (hidden) return null;
   const { id, position, isSelected, isSelectable } = vertex;
   const isCity = vertex.settlementLevel === 'city';
-  const frame = houseFrame(isCity, position, BOARD_VERTEX_SIZE);
+  const frame = houseFrame(isCity, position, BOARD_VERTEX_SIZE, vertex.isHexTopTip);
   return (
     <g
       onClick={isSelectable ? () => onClick(id) : undefined}

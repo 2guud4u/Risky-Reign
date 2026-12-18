@@ -9,7 +9,7 @@ import {
   BUILD_ROAD_MS,
   BUILD_SETTLE_MS,
 } from '../../constants';
-import { houseFrame } from '../../utils/boardPresentation';
+import { houseFrame, isHexTopTip } from '../../utils/boardPresentation';
 import { diffBuilds } from '../../utils/buildDiff';
 import { hidePiece, showPiece, clearHiddenPieces } from './buildFx';
 import { TintedSprite } from '../TintedSprite';
@@ -103,8 +103,8 @@ const PieceAnim: React.FC<{ anim: ActiveAnim }> = ({ anim }) => {
   if (!anim.vertex) return null;
   const v = anim.vertex;
   const color = v.ownerColor ?? C['board.ghost'];
-  const cityFrame = houseFrame(true, v.position, BOARD_VERTEX_SIZE);
-  const settleFrame = houseFrame(false, v.position, BOARD_VERTEX_SIZE);
+  const cityFrame = houseFrame(true, v.position, BOARD_VERTEX_SIZE, v.isHexTopTip);
+  const settleFrame = houseFrame(false, v.position, BOARD_VERTEX_SIZE, v.isHexTopTip);
 
   return (
     <g pointerEvents="none">
@@ -224,6 +224,7 @@ const BuildAnimationLayer: React.FC<{
     // would run per updater invocation (React may replay updaters), letting
     // the committed token and the map's token diverge — the exact 'piece
     // never shows again' failure.
+    const hexes = Object.values(base.hexes);
     const fresh: ActiveAnim[] = changes.map((c) => {
       const token = hidePiece(c.id);
       const a: ActiveAnim = { key: nextAnimKey++, kind: c.kind, id: c.id, token };
@@ -232,7 +233,12 @@ const BuildAnimationLayer: React.FC<{
         if (edge) a.edge = { ...edge, ownerColor: colorOf(edge.roadOwnerId) };
       } else {
         const vertex = base.vertices[c.id];
-        if (vertex) a.vertex = { ...vertex, ownerColor: colorOf(vertex.settlementOwnerId) };
+        if (vertex)
+          a.vertex = {
+            ...vertex,
+            ownerColor: colorOf(vertex.settlementOwnerId),
+            isHexTopTip: isHexTopTip(vertex, hexes),
+          };
       }
       return a;
     });
