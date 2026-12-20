@@ -99,9 +99,12 @@ const ChatButton: React.FC = () => {
           role="region"
           aria-label="Room chat"
           // Beside the button so it can overlap the player column without
-          // closing it; keep clicks inside from panning the map.
+          // closing it; keep clicks inside from panning the map. The width
+          // cap keeps the right edge on a 320px board (64px button column +
+          // the panel), and the height cap keeps it on a landscape phone
+          // (120px top offset + 8px clearance).
           onMouseDown={(e) => e.stopPropagation()}
-          className="absolute top-[120px] left-[64px] z-30 w-[280px] flex flex-col rounded-lg border border-ink-faint/50 bg-canvas-raised shadow-pop origin-left"
+          className="absolute top-[120px] left-[64px] z-30 w-[280px] max-w-[calc(100%-64px)] max-h-[calc(100%-128px)] overflow-y-auto flex flex-col rounded-lg border border-ink-faint/50 bg-canvas-raised shadow-pop origin-left"
           initial={reduce ? { opacity: 0 } : { opacity: 0, x: -12, scale: 0.96 }}
           animate={{ opacity: 1, x: 0, scale: 1 }}
           exit={reduce ? { opacity: 0 } : { opacity: 0, x: -8, scale: 0.97 }}
@@ -109,48 +112,53 @@ const ChatButton: React.FC = () => {
         >
           <div
             ref={logRef}
-            className="flex-1 min-h-[120px] max-h-[320px] overflow-y-auto px-2.5 py-2 space-y-1.5"
+            tabIndex={0}
+            role="region"
+            aria-label="Chat messages"
+            className="flex-auto min-h-0 max-h-[320px] overflow-y-auto"
           >
-            {log.length === 0 ? (
-              <p className="text-xs text-ink-faint italic text-center py-4">
-                No messages yet. Say hi!
-              </p>
-            ) : (
-              log.map((m, i) =>
-                m.trade ? (
-                  // Server-posted trade announcement: who gave what to whom.
-                  <div
-                    key={`${m.at}-${i}`}
-                    className="text-xs leading-snug break-words rounded-md bg-moss-pale border border-moss-soft px-2 py-1 text-moss"
-                  >
-                    <GameIcon name="trade" size={12} className="inline -mt-0.5" />{' '}
-                    <strong>{m.trade.from}</strong> gave <strong><PriceText price={m.trade.gave} size={11} /></strong> to{' '}
-                    <strong>{m.trade.to ?? 'the bank'}</strong> for <strong><PriceText price={m.trade.got} size={11} /></strong>
-                  </div>
-                ) : (
-                  <div key={`${m.at}-${i}`} className="text-sm leading-snug break-words">
-                    {m.to && (
-                      <span
-                        className="mr-1 text-gold-deep font-semibold"
-                        title={m.from === myName ? `Whisper to ${m.to}` : `Whisper to you`}
-                      >
-                        <GameIcon name="lock" size={11} className="inline" />{m.from === myName ? <><GameIcon name="arrowRight" size={11} className="inline" />{m.to}</> : ''}
-                      </span>
-                    )}
-                    <span
-                      className={`font-semibold ${m.from === myName ? 'text-sky' : 'text-ink'}`}
+            <div className="min-h-[120px] px-2.5 py-2 space-y-1.5">
+              {log.length === 0 ? (
+                <p className="text-xs text-ink-faint italic text-center py-4">
+                  No messages yet. Say hi!
+                </p>
+              ) : (
+                log.map((m, i) =>
+                  m.trade ? (
+                    // Server-posted trade announcement: who gave what to whom.
+                    <div
+                      key={`${m.at}-${i}`}
+                      className="text-xs leading-snug break-words rounded-md bg-moss-pale border border-moss-soft px-2 py-1 text-moss"
                     >
-                      {m.from}:
-                    </span>{' '}
-                    <span className="text-ink-soft">{m.text}</span>
-                  </div>
+                      <GameIcon name="trade" size={12} className="inline -mt-0.5" />{' '}
+                      <strong>{m.trade.from}</strong> gave <strong><PriceText price={m.trade.gave} size={11} /></strong> to{' '}
+                      <strong>{m.trade.to ?? 'the bank'}</strong> for <strong><PriceText price={m.trade.got} size={11} /></strong>
+                    </div>
+                  ) : (
+                    <div key={`${m.at}-${i}`} className="text-sm leading-snug break-words">
+                      {m.to && (
+                        <span
+                          className="mr-1 text-gold-deep font-semibold"
+                          title={m.from === myName ? `Whisper to ${m.to}` : `Whisper to you`}
+                        >
+                          <GameIcon name="lock" size={11} className="inline" />{m.from === myName ? <><GameIcon name="arrowRight" size={11} className="inline" />{m.to}</> : ''}
+                        </span>
+                      )}
+                      <span
+                        className={`font-semibold ${m.from === myName ? 'text-sky' : 'text-ink'}`}
+                      >
+                        {m.from}:
+                      </span>{' '}
+                      <span className="text-ink-soft">{m.text}</span>
+                    </div>
+                  )
                 )
-              )
-            )}
+              )}
+            </div>
           </div>
           {/* Recipient picker: everyone or a private whisper to one seat. */}
           {whisperTargets.length > 0 && (
-            <div className="flex items-center gap-1.5 px-2 pt-2 text-xs text-ink-faint">
+            <div className="shrink-0 flex items-center gap-1.5 px-2 pt-2 text-xs text-ink-faint">
               <label htmlFor="chat-to" className="shrink-0">To:</label>
               <select
                 id="chat-to"
@@ -165,9 +173,9 @@ const ChatButton: React.FC = () => {
                   </option>
                 ))}
               </select>
-            </div>
+              </div>
           )}
-          <form onSubmit={submit} className="flex gap-1.5 border-t border-ink-faint/40 p-2">
+          <form onSubmit={submit} className="shrink-0 flex gap-1.5 border-t border-ink-faint/40 p-2">
             <input
               type="text"
               value={draft}

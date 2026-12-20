@@ -215,26 +215,13 @@ const GameScreen: React.FC<{ rollId: string; unrevealedRoll: PublicGameRoom['rol
   const wind = bothRolled ? shipStepsForTurn(roll) : null;
   return (
     <div>
-      {/* Corner stack: the last roll above the ⚙️ menu button. The dice are
-          white discs the same size as the gear, so the corner column reads as
-          one consistent control stack. */}
-      <div className={`fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] flex flex-col items-center gap-2 ${menuOpen ? 'z-[82]' : 'z-50'}`}>
-        {bothRolled && !diceBusy && (
-          <div className="flex flex-col items-center gap-1.5">
-            {gameRoom.shipsEnabled && wind !== null && (
-              <div
-                className="w-12 h-12 rounded-full bg-canvas-raised border-2 border-sky-soft/70 shadow-pop flex items-center justify-center relative overflow-hidden"
-                title={`Wind: ${wind} — how many vertices each ship can sail this Action phase`}
-              >
-                {/* Wind glyph as the disc's background; the number sits on top. */}
-                <GameIcon name="wind" size={48} className="absolute inset-0 text-sky/25" />
-                <span className="relative text-sky font-bold text-lg leading-none">{wind}</span>
-              </div>
-            )}
-            <Dice value={roll.die1} size={48} circle />
-            <Dice value={roll.die2} size={48} circle />
-          </div>
-        )}
+      {/* Corner stack: the ⚙️ menu button. The dice are white discs the same
+          size as the gear, so the corner reads as one control column — the
+          last-roll stack itself lives in the board wrapper below (on tall
+          viewports directly above this gear, on short/landscape ones beside
+          it): stacked here it would run over the 👤 Players button below
+          448px viewport height. */}
+      <div className={`fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] ${menuOpen ? 'z-[82]' : 'z-50'}`}>
         <GearMenu label="Menu" open={menuOpen} onOpenChange={setMenuOpen} title={`Room ${gameRoom.id}`}>
           <Button
             variant="menu"
@@ -358,6 +345,38 @@ const GameScreen: React.FC<{ rollId: string; unrevealedRoll: PublicGameRoom['rol
             onDevTarget={handleDevTarget}
           />
           <ResourceDisplay />
+          {/* Last-roll result strip (see the corner stack). Tall viewports
+              (≥448px high — where the stack above the gear clears the 👤
+              Players button) get the original look: one column right above
+              the gear, its bottom 8px over the gear's top. Short/landscape
+              viewports move it into the empty strip beside the gear, one
+              column hugging the bottom edge — a two-face result fits the
+              108px there; with the wind disc it docks above the gear
+              instead, clear of both the gear and the 👤 Players button
+              (which ends at 224px from the top). */}
+          {bothRolled && !diceBusy && (
+            <div
+              className={`absolute z-10 w-12 flex flex-col items-center gap-1.5 [&>*]:shrink-0
+                [@media(max-height:447px)]:bottom-[max(0.75rem,env(safe-area-inset-bottom))]
+                [@media(max-height:447px)]:justify-end
+                [@media(max-height:447px)]:left-[calc(max(0.75rem,env(safe-area-inset-left))+3.5rem)]
+                [@media(min-height:448px)]:bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+3.5rem)]
+                [@media(min-height:448px)]:left-[max(0.75rem,env(safe-area-inset-left))]`}
+            >
+              {gameRoom.shipsEnabled && wind !== null && (
+                <div
+                  className="w-12 h-12 rounded-full bg-canvas-raised border-2 border-sky-soft/70 shadow-pop flex items-center justify-center relative overflow-hidden"
+                  title={`Wind: ${wind} — how many vertices each ship can sail this Action phase`}
+                >
+                  {/* Wind glyph as the disc's background; the number sits on top. */}
+                  <GameIcon name="wind" size={48} className="absolute inset-0 text-sky/25" />
+                  <span className="relative text-sky font-bold text-lg leading-none">{wind}</span>
+                </div>
+              )}
+              <Dice value={roll.die1} size={48} circle />
+              <Dice value={roll.die2} size={48} circle />
+            </div>
+          )}
           {/* Trade window, opened from the 🔄 button in the top-left corner. */}
           <TradeButton />
           {/* Build-recipe reference, opened from the ℹ️ button under 🔄. */}
