@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { canBuildSettlementAt } from 'common';
 
+const { equal, deepEqual } = assert;
+
 const dir = mkdtempSync(join(tmpdir(), 'catan-room-'));
 process.env.DATA_DIR = dir;
 process.env.DEV_PRESET = '0';
@@ -21,6 +23,36 @@ after(() => {
 });
 
 const layouts = [{ coord: { q: 0, r: 0, s: 0 }, terrain: 'Wood', rollNumber: 6 }];
+
+test('customization lock separates guest editing from host-only controls', () => {
+  const room = createGameRoom('LOCKS', 'host');
+  const host = { id: 'host-socket', name: 'host' };
+  const guest = { id: 'guest-socket', name: 'guest' };
+  room.players.push(host, guest);
+  const payload = { roomId: room.id };
+
+  deepEqual(ROOM_ACTIONS.updatePointsToWin.run(room, guest, { ...payload, pointsToWin: 8 }, guest.id),
+    { broadcast: 'roomUpdate' });
+  equal(room.pointsToWin, 8);
+
+  deepEqual(ROOM_ACTIONS.setRulesLock.run(room, guest, { ...payload, locked: false }, guest.id),
+    { error: 'Only the host can change the lock' });
+  equal(room.rulesLocked, false);
+
+  deepEqual(ROOM_ACTIONS.setRulesLock.run(room, host, { ...payload, locked: true }, host.id),
+    { broadcast: 'roomUpdate' });
+  deepEqual(ROOM_ACTIONS.setRulesLock.run(room, guest, { ...payload, locked: false }, guest.id),
+    { error: 'Only the host can change the lock' });
+  deepEqual(ROOM_ACTIONS.updatePointsToWin.run(room, guest, { ...payload, pointsToWin: 9 }, guest.id),
+    { error: 'The host locked game customization' });
+  equal(room.rulesLocked, true);
+  equal(room.pointsToWin, 8);
+
+  deepEqual(ROOM_ACTIONS.updatePointsToWin.run(room, host, { ...payload, pointsToWin: 9 }, host.id),
+    { broadcast: 'roomUpdate' });
+  equal(room.rulesLocked, true);
+  equal(room.pointsToWin, 9);
+});
 
 function saveBoard(dockPayload) {
   const room = createGameRoom('DOCKS', 'host');

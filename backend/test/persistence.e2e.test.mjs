@@ -15,6 +15,8 @@ import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { io as ioc } from 'socket.io-client';
 
+const { deepEqual } = assert;
+
 const dir = mkdtempSync(join(tmpdir(), 'catan-e2e-'));
 const PORT = 37654;
 let server;
@@ -101,6 +103,13 @@ test('full pause/resume/restart lifecycle over real sockets', async (t) => {
   await waitFor(alice, 'joined');
   bob.emit('joinRoom', { roomId: ROOM, playerName: 'bob' });
   await waitFor(bob, 'joined');
+  const bobStartBase = bob.inbox.length;
+  bob.emit('startGame', { roomId: ROOM });
+  await waitFor(bob, 'error', (e) => e.message === 'Only the host can start the game');
+  deepEqual(bob.inbox.slice(bobStartBase).filter((m) =>
+    ['roomUpdate', 'gameUpdate'].includes(m.ev) && m.d.gameStatus === 'playing'), []);
+  deepEqual(alice.inbox.filter((m) =>
+    ['roomUpdate', 'gameUpdate'].includes(m.ev) && m.d.gameStatus === 'playing'), []);
   alice.emit('startGame', { roomId: ROOM });
   await waitFor(alice, 'roomUpdate', (r) => r.gameStatus === 'playing');
 

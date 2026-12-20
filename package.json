@@ -15,9 +15,14 @@
     "dev:ui": "npm run build:common && npm run start -w ui",
     "build": "npm run build:common && npm run build -w backend && npm run build -w ui",
     "pretty": "prettier --write \"**/src/**/*.{ts,tsx}\"",
+    "test": "npm run build && npm run test:built -w backend && npm test -w ui && npm run test:e2e",
+    "test:built": "npm run test -w backend",
+    "test:e2e": "bash e2e/run.sh",
+    "check:release": "bash scripts/check-release.sh",
     "mask-painter": "vite --config tools/mask-painter/vite.config.ts"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "concurrently": "^9.2.1",
     "prettier": "^3.4.2",
     "typescript": "^5.4.0"

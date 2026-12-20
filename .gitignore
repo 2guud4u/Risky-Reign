@@ -156,3 +156,6 @@ resources
 Thumbs.db
 
 .plans/*
+
+# Playwright browser failure captures
+/test-results/
