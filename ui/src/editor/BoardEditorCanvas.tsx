@@ -1,8 +1,7 @@
 import React from 'react';
-import { Terrain, hexCoordsForRadius, GAME_HEX_SIZE } from 'common';
-import { PORT_DOCK_SIZE } from '../constants';
+import { Terrain, hexCoordsForRadius } from 'common';
 import { BoardEditorCanvasProps } from './types';
-import { GRID_RADIUS, HEX_SIZE } from './constants';
+import { DOCK_GRIP_R, DOCK_SIZE, GRID_RADIUS, HEX_SIZE } from './constants';
 import { coordKey, pixelToCube } from './utils';
 import { useEditorCanvas } from './useEditorCanvas';
 import { PortDock } from '../components/PortDock';
@@ -10,11 +9,6 @@ import EditorHexCell from './EditorHexCell';
 import DragPreview from './DragPreview';
 import TrashCan from './TrashCan';
 import { C } from '../theme';
-
-/** Port size + grip hit radius in editor units (scaled to match the game view;
- *  shared with useEditorCanvas so hit tests and drawing agree). */
-export const DOCK_SIZE = (PORT_DOCK_SIZE * HEX_SIZE) / GAME_HEX_SIZE;
-export const DOCK_GRIP_R = DOCK_SIZE * 0.9;
 
 /**
  * The infinite-grid board editor canvas. Renders a window of the hex grid

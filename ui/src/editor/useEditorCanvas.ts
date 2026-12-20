@@ -5,6 +5,8 @@ import { BoardEditorCanvasProps, CanvasDragKind, CanvasDragState } from './types
 import {
   CANVAS_BASE_HEIGHT,
   CANVAS_BASE_WIDTH,
+  DOCK_GRIP_R,
+  DOCK_SIZE,
   HEX_SIZE,
   MAX_EDITOR_ZOOM,
   MIN_EDITOR_ZOOM,
@@ -12,7 +14,6 @@ import {
   TOKEN_CIRCLE_RADIUS,
   ZOOM_FACTOR,
 } from './constants';
-import { DOCK_GRIP_R, DOCK_SIZE } from './BoardEditorCanvas';
 import { coordKey, dockSpanVertices, eventToBoardPoint, isClientPointInside, pixelToCube } from './utils';
 
 /** Dock marker hit radius in editor units (the medallion is ~1.4x the dock size). */

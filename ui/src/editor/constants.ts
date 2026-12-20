@@ -1,5 +1,6 @@
-import { Terrain, VALID_ROLL_NUMBERS, LOBBY_HEX_SIZE } from 'common';
+import { Terrain, VALID_ROLL_NUMBERS, LOBBY_HEX_SIZE, GAME_HEX_SIZE } from 'common';
 import { C } from '../theme';
+import { PORT_DOCK_SIZE } from '../constants';
 
 /** Terrain palette order for the editor toolbar. */
 export const TERRAIN_OPTIONS: Terrain[] = ['Wood', 'Sheep', 'Wheat', 'Brick', 'Ore', 'Desert', 'Water'];
@@ -35,6 +36,10 @@ export const EXPANSION_TOKENS: Record<number, number> = {
 
 /** Board units per hex in the editor canvas (matches the lobby board size). */
 export const HEX_SIZE = LOBBY_HEX_SIZE;
+/** Port size + grip hit radius in editor units (scaled to match the game view;
+ *  shared with useEditorCanvas so hit tests and drawing agree). */
+export const DOCK_SIZE = (PORT_DOCK_SIZE * HEX_SIZE) / GAME_HEX_SIZE;
+export const DOCK_GRIP_R = DOCK_SIZE * 0.9;
 /** Window radius around the view center (infinite grid). */
 export const GRID_RADIUS = 8;
 /** Screen px before a drag becomes a pan. */
