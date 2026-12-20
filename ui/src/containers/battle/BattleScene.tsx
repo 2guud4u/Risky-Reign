@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
   BattleState,
   Board,
@@ -23,6 +23,7 @@ import {
   computeWaitingLines,
   FALLBACK_OWNER_COLOR,
   layoutSide,
+  type DiceFlight,
 } from '../../utils/battleModal';
 import { useCombatReducedMotion, useCombatReplay } from '../../utils/combatReplay';
 import type { TroopSlot } from '../../types/battleModal';
@@ -127,7 +128,6 @@ const rollIdFor = (battle: BattleState, soldierId: string) =>
   `battle:${battle.vertexId}:${battle.round}:${soldierId}`;
 
 const NO_IDS: ReadonlySet<string> = new Set();
-const NO_TROOPS: ReadonlyMap<string, SoldierBattleState> = new Map();
 
 /**
  * Per-battle UI state shared by the board layer (troops, clash line, round
@@ -143,35 +143,26 @@ export const BattleSceneProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const battle = gameRoom?.battleState ?? null;
   const inFlight = tray.inFlight;
 
-  // Troops whose die is still in the air. The layout ranks them as unrolled,
-  // so their slot on the clash line doesn't give the number away early.
-  const flight = useMemo(() => {
-    if (!battle || inFlight.size === 0) return { ids: NO_IDS, layoutBattle: battle, real: NO_TROOPS };
+  // Troops whose die is still in the air: flying, or a result that arrived
+  // before DiceRoll synced it (isUnsettled covers the remote pre-sync window).
+  // The layout ranks them as unrolled and holds their opening pose, so their
+  // slot doesn't give the number — or the hit — away early. Offered dice
+  // without a thrown result are not busy.
+  const flyingIds: ReadonlySet<string> = (() => {
+    if (!battle) return NO_IDS;
     const ids = new Set<string>();
-    const real = new Map<string, SoldierBattleState>();
-    const states: BattleState['states'] = {};
-    for (const [name, side] of Object.entries(battle.states)) {
-      states[name] = {
-        ...side,
-        soldiers: side.soldiers.map((s) => {
-          if (!inFlight.has(rollIdFor(battle, s.soldier.id))) return s;
+    for (const side of Object.values(battle.states)) {
+      for (const s of side.soldiers) {
+        const id = rollIdFor(battle, s.soldier.id);
+        if (inFlight.has(id) || (s.rollNum !== null && tray.isUnsettled(id))) {
           ids.add(s.soldier.id);
-          if (s.rollNum === null) return s;
-          real.set(s.soldier.id, s);
-          return { ...s, rollNum: null };
-        }),
-      };
+        }
+      }
     }
-    return { ids, layoutBattle: real.size > 0 ? { ...battle, states } : battle, real };
-  }, [battle, inFlight]);
-  // Slots carry the real troop state: the number stays hidden via flyingIds.
-  const unmask = (slots: TroopSlot[]) =>
-    flight.real.size === 0
-      ? slots
-      : slots.map((slot) => {
-          const s = flight.real.get(slot.s.soldier.id);
-          return s ? { ...slot, s } : slot;
-        });
+    return ids.size > 0 ? ids : NO_IDS;
+  })();
+  const trayBusy = tray.busy || flyingIds.size > 0;
+  const dice: DiceFlight = { flyingIds, trayBusy };
 
   // Clear the pending-roll marker once the result arrives (the troop has a
   // rollNum) or the phase is no longer 'rolling' — the '…' must not linger.
@@ -187,43 +178,39 @@ export const BattleSceneProvider: React.FC<{ children: React.ReactNode }> = ({ c
   }, [battle, rollingSoldierId]);
 
   const active =
-    battle && flight.layoutBattle && gameRoom?.board
-      ? { gameRoom, battle, layoutBattle: flight.layoutBattle, board: gameRoom.board }
-      : null;
+    battle && gameRoom?.board ? { gameRoom, battle, board: gameRoom.board } : null;
   const vertex = active?.board.vertices[active.battle.vertexId];
   const center = vertex ? vertex.position : { x: 0, y: 0 };
   const colors = active ? playerColorMap(active.gameRoom) : {};
-  // During 'betweenRounds' this round's casualties are hidden (pending), so
-  // every troop that rolled is still on the clash line.
+  // Casualties stay on the clash line through the verdict (see isPending);
+  // airborne dice sort as unrolled and hold their opening pose.
   const attackerSlots = active
-    ? unmask(
-        layoutSide(
-          center,
-          active.layoutBattle.states[active.battle.attacker]?.soldiers ?? [],
-          true,
-          active.battle.phase,
-          false
-        )
+    ? layoutSide(
+        center,
+        active.battle.states[active.battle.attacker]?.soldiers ?? [],
+        true,
+        active.battle.phase,
+        false,
+        dice
       )
     : [];
   const defenderSlots = active
-    ? unmask(
-        layoutSide(
-          center,
-          active.layoutBattle.states[active.battle.defender]?.soldiers ?? [],
-          false,
-          active.battle.phase,
-          !!active.battle.injuredFight
-        )
+    ? layoutSide(
+        center,
+        active.battle.states[active.battle.defender]?.soldiers ?? [],
+        false,
+        active.battle.phase,
+        !!active.battle.injuredFight,
+        dice
       )
     : [];
 
   // The round number is scoped to the battle. Freeze the scene once, and
   // release it immediately on retreat, exit, or reduced motion. While dice are
   // still in the air the round hasn't been seen yet.
-  const roundKey = !active || active.battle.phase === 'rolling' || tray.busy ? null : active.battle.round;
+  const roundKey = !active || active.battle.phase === 'rolling' || trayBusy ? null : active.battle.round;
   const replay = useCombatReplay(roundKey, !reduce && !!vertex, () =>
-    active ? computeRoundReplay(presentBattleRound(active.layoutBattle), attackerSlots, defenderSlots, center, colors) : null
+    active ? computeRoundReplay(presentBattleRound(active.battle), attackerSlots, defenderSlots, center, colors) : null
   );
 
   let scene: BattleScene | null = null;
@@ -264,8 +251,8 @@ export const BattleSceneProvider: React.FC<{ children: React.ReactNode }> = ({ c
       },
       roundKey,
       replay,
-      trayBusy: tray.busy,
-      flyingIds: flight.ids,
+      trayBusy,
+      flyingIds,
       reduce,
     };
     // Every troop that owes or has rolled a die this round throws it in the tray.

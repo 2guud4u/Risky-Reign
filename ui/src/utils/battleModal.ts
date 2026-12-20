@@ -26,14 +26,15 @@ export const FALLBACK_OWNER_COLOR = C['board.fallback'];
 const MIN_CLASH_LINE_ROWS = 2;
 
 /**
- * Whether a troop's casualties are still "pending" in the UI: during
- * 'betweenRounds', this round's results (dead/injured flags) are not shown
- * until the attacker clicks "continue battle". Only troops that actually
- * rolled this round (rollNum set) are affected; prior-round casualties and
- * reserves keep their committed state.
+ * Whether this round's casualty is still pending removal from the formation:
+ * a troop that rolled this round (rollNum set) keeps its opening pose and
+ * clash-line slot until the attacker clicks "continue battle" — in
+ * 'betweenRounds' as well as 'finished', so the duel explains the result
+ * before the sprite changes. Only this round's rollers are affected;
+ * prior-round casualties and reserves keep their committed state.
  */
 export const isPending = (s: SoldierBattleState, phase: BattlePhase): boolean =>
-  phase === 'betweenRounds' && s.rollNum !== null;
+  phase !== 'rolling' && s.rollNum !== null;
 
 /** Effective dead flag for display, hiding pending casualties. */
 export const effDead = (s: SoldierBattleState, phase: BattlePhase): boolean =>
@@ -47,32 +48,46 @@ export const effDead = (s: SoldierBattleState, phase: BattlePhase): boolean =>
 export const effInjured = (s: SoldierBattleState, phase: BattlePhase): boolean =>
   s.injured && (!isPending(s, phase) || s.soldier.injured);
 
+/** Die flight info for the layout: whose number is hidden in the air. */
+export interface DiceFlight {
+  /** Roll ids (rollIdFor) whose die is still in the air. */
+  flyingIds: ReadonlySet<string>;
+  /** A die is in the air somewhere: front-line poses hold at the opening state. */
+  trayBusy: boolean;
+}
+
 /**
  * Lay out one side's troops. Troops in the fight (rolled, not injured) line up
- * on the center clash line, ordered by roll (highest on top). Troops that have
- * not rolled yet, plus injured troops (out of the fight, Rule 28), sit in a
- * waiting line of vertical columns of up to SIDE_COL_MAX troops (a second
- * column sits just behind the first if there are more); unrolled troops go in
- * the front column so the ones that still need to roll are easy to see and
- * click. The battle window's minimap is enlarged to fit these lines.
+ * on the center clash line, ordered by revealed roll (highest on top; an
+ * airborne die ranks as unrolled). Troops that have not rolled yet, plus
+ * casualties still pending removal (see isPending) and injured troops (out of
+ * the fight, Rule 28), sit in a waiting line of vertical columns of up to
+ * SIDE_COL_MAX troops (a second column sits just behind the first if there
+ * are more); unrolled troops go in the front column so the ones that still
+ * need to roll are easy to see and click. Pending front-line casualties hold
+ * their opening pose while `dice.trayBusy` — the post-hit pose (×, injured)
+ * and reserve placement only follow the verdict replay, on the next round.
+ * The battle window's minimap is enlarged to fit these lines.
  */
 export function layoutSide(
   center: PixelCoord,
   side: SoldierBattleState[],
   isAttacker: boolean,
   phase: BattlePhase,
-  isInjuredFightDefender = false
+  isInjuredFightDefender = false,
+  dice?: DiceFlight
 ): TroopSlot[] {
   const sign = isAttacker ? -1 : 1;
-  // The active front line: the first MAX_PER_ROUND standing troops (not dead,
-  // not injured). In an injured fight the defender's troops are already
-  // injured but still fight (they roll), so they count as standing.
+  // The active front line: the first MAX_PER_ROUND standing troops, chosen
+  // from the real side: a pending casualty keeps formation membership until
+  // its verdict replays. In an injured fight the defender's troops are
+  // already injured but still fight (they roll), so they count as standing.
   const standing = side.filter(
     (s) => !effDead(s, phase) && (isInjuredFightDefender || !effInjured(s, phase))
   );
   const frontLine = standing.slice(0, MAX_PER_ROUND);
   const frontLineIds = new Set(frontLine.map((s) => s.soldier.id));
-  // The rest: beyond the front line, plus dead/injured troops.
+  // The rest: beyond the front line, plus settled casualties.
   const rest = side.filter((s) => !frontLineIds.has(s.soldier.id));
 
   const slots: TroopSlot[] = [];
@@ -88,14 +103,17 @@ export function layoutSide(
       s,
     });
   });
-  // The front line: pre-lined up in the center (clash line). Once the roll
-  // outcomes come in, rolled troops order by roll (highest on top); unrolled
-  // troops keep their position order below them.
+  // The front line: pre-lined up in the center (clash line). Revealed rolls
+  // order by number (highest on top); an airborne die sorts as unrolled and
+  // unrolled troops keep their position order below. The real roll is never
+  // erased — this only chooses the visible ranking.
+  const visibleRoll = (s: SoldierBattleState): number | null =>
+    dice?.flyingIds.has(s.soldier.id) ? null : s.rollNum;
   const orderedFrontLine = [...frontLine].sort((a, b) => {
-    const aRolled = a.rollNum !== null;
-    const bRolled = b.rollNum !== null;
-    if (aRolled && bRolled) return (b.rollNum ?? 0) - (a.rollNum ?? 0);
-    if (aRolled) return -1; // rolled troops first
+    const aRolled = visibleRoll(a) !== null;
+    const bRolled = visibleRoll(b) !== null;
+    if (aRolled && bRolled) return visibleRoll(b)! - visibleRoll(a)!;
+    if (aRolled) return -1; // revealed troops first
     if (bRolled) return 1;
     return 0; // both unrolled: keep position order
   });
@@ -104,10 +122,19 @@ export function layoutSide(
     // animates from — before, during, and after the round, so the troops
     // never shuffle their spacing between the roll and its resolution.
     const lineGap = FIGHT_GAP;
+    // While a die flies, a pending casualty holds its opening pose so the
+    // duel is what reveals the hit. Identity is preserved on every rolling
+    // -phase slot: membership checks compare by object identity.
+    let shown = s;
+    if (phase !== 'rolling' && dice?.trayBusy && isPending(s, phase)) {
+      const dead = effDead(s, phase);
+      const injured = effInjured(s, phase);
+      if (dead !== s.dead || injured !== s.injured) shown = { ...s, dead, injured };
+    }
     slots.push({
       x: center.x + sign * lineGap,
       y: center.y + (i - (MAX_PER_ROUND - 1) / 2) * ROW_H,
-      s,
+      s: shown,
     });
   });
   return slots;

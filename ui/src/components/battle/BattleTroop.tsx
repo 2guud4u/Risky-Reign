@@ -38,9 +38,10 @@ export const BattleTroop: React.FC<BattleTroopProps> = ({
   onRoll,
 }) => {
   const { x, y, s } = slot;
-  // During 'betweenRounds' the fight replay already showed the results, so
-  // casualties display in place: dead troops keep their × at the fight spot,
-  // injured troops their injured pose (both move to reserves on continue).
+  // The committed result shows in the troop's own slot: a dead troop keeps
+  // its ×, an injured troop its injured pose. A pending casualty (see
+  // isPending) arrives here with its opening pose instead, until the next
+  // round's layout moves it to reserves.
   const dead = s.dead;
   const injured = s.injured;
   const opacity = dead ? DEAD_TROOP_OPACITY : 1;
