@@ -56,8 +56,6 @@ export const ShipPrice: Price = { Wood: 1, Brick: 0, Sheep: 1, Wheat: 0, Ore: 0 
 export const ShipSettlePrice: Price = { Wood: 0, Brick: 1, Sheep: 0, Wheat: 1, Ore: 0 };
 /** Cannon splash attack cost (per shot). */
 export const SplashPrice: Price = { Wood: 0, Brick: 0, Sheep: 0, Wheat: 0, Ore: 1 };
-/** Explosive wall shot cost (per shot) — the guaranteed breach. */
-export const ExplosiveShotPrice: Price = { Wood: 0, Brick: 0, Sheep: 0, Wheat: 0, Ore: 1 };
 
 /**
  * How long a pending wall-shot breach roll waits for the shooter's click

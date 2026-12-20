@@ -54,12 +54,10 @@ import {
  *    over every target — then the verdict and casualties stay on show until
  *    the shooter dismisses the result with Continue.
  *  - Wall (GLOSSARY "Wall" breach): the board shows the firing cannon aimed
- *    at the wall. A Single shot sits pending while the shooter owes the
- *    breach die (the server rolls at the deadline or on disconnect) and the
- *    board freezes — then the cannon fires, and everyone sees BREACHED /
- *    HELD until the server clears the shot (WALL_SHOT_REVEAL_MS). An
- *    Explosive shot never rolls: it fires straight away with its guaranteed
- *    breach.
+ *    at the wall. The shot sits pending while the shooter owes the breach
+ *    die (the server rolls at the deadline or on disconnect) and the board
+ *    freezes — then the cannon fires, and everyone sees BREACHED / HELD
+ *    until the server clears the shot (WALL_SHOT_REVEAL_MS).
  */
 
 /** Smallest board span the cannon camera shows: the targets' neighbourhood stays readable. */
@@ -110,7 +108,7 @@ interface WallScene {
   cannonSlot: TroopSlot | null;
   /** The wall in the cannon's drawing units (scaled about its vertex). */
   aimAt: PixelCoord | null;
-  /** The die has landed (or the shot is Explosive): the outcome is decided. */
+  /** The die has landed: the outcome is decided. */
   landed: boolean;
   replay: { input: ShotScene; onDone: () => void } | null;
   trayBusy: boolean;
@@ -263,15 +261,14 @@ export const CannonSceneProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const wallDieInFlight = wallRoll !== null
     ? tray.inFlight.has(wallRoll) || tray.isUnsettled(wallRoll)
     : false;
-  const wallLanded =
-    !!wall && (wall.explosive || (wall.roll !== null && !wallDieInFlight));
+  const wallLanded = !!wall && (wall.roll !== null && !wallDieInFlight);
   const wallScene: ShotScene | null = useMemo(
     () =>
       wall && wallCannonPos && aimAt
         ? {
             cannon: { kind: 'cannonStationed', color: colorFor(wall.shooterName), roll: wall.roll },
             cannonAt: wallCannonPos,
-            targets: [{ at: aimAt, outcome: wall.explosive || wall.breached ? 'kill' : 'miss' }],
+            targets: [{ at: aimAt, outcome: wall.breached ? 'kill' : 'miss' }],
             splash: false,
           }
         : null,
@@ -348,18 +345,16 @@ export const CannonSceneProvider: React.FC<{ children: React.ReactNode }> = ({ c
       onImpact: wallImpact,
       focus,
     };
-    if (!wall.explosive) {
-      rolls = (
-        <DiceRoll
-          id={wallRollId(wall)}
-          values={[wall.roll]}
-          looks={[dieLook(colorFor(wall.shooterName))]}
-          canThrow={wall.shooterName === me && wall.roll === null}
-          onThrow={() => rollWallShot()}
-          label="Throw the breach die"
-        />
-      );
-    }
+    rolls = (
+      <DiceRoll
+        id={wallRollId(wall)}
+        values={[wall.roll]}
+        looks={[dieLook(colorFor(wall.shooterName))]}
+        canThrow={wall.shooterName === me && wall.roll === null}
+        onThrow={() => rollWallShot()}
+        label="Throw the breach die"
+      />
+    );
   }
 
   // The tree shape never changes with the shot, so the game screen below
@@ -417,7 +412,6 @@ const DuelBoardLayer: React.FC<{ scene: DuelScene }> = ({ scene }) => {
         center={{ x: (slots.cannon.x + targetsX) / 2, y: center.y }}
         attackerSlots={[slots.cannon]}
         defenderSlots={slots.victims}
-        troopSpread={ranged ? 0 : Math.max(2, shot.victims.length) * ROW_H}
         canRoll={(s) => !scene.held && rolling && s.rollNum === null && s.soldier.owner === me}
         rollingSoldierId={null}
         colors={scene.colors}
@@ -796,23 +790,21 @@ const WALL_PANEL_CANNON_H = 72;
 /** Painted wall in the wall panel. */
 const WALL_PANEL_WALL_H = 56;
 
-/** The wall shot: the pending die for a Single shot, then the verdict until
- *  the server clears it after the reveal window. */
+/** The wall shot: the pending die, then the verdict until the server clears
+ *  it after the reveal window. */
 const WallBar: React.FC<{ scene: WallScene }> = ({ scene }) => {
   const { shot, me, colorFor } = scene;
-  const pending = !shot.explosive && shot.roll === null;
+  const pending = shot.roll === null;
   const isShooter = shot.shooterName === me;
   // The breach die stays hidden while it is still in the air; the verdict
   // waits for the cannon's replay too.
   const resolved = scene.landed && !scene.replay;
   const breached = resolved && shot.breached;
-  const banner = shot.explosive
-    ? { text: 'EXPLOSIVE SHOT — the wall falls', cls: 'bg-clay-pale text-clay-deep' }
-    : shot.breached
-      ? { text: 'BREACHED — the wall falls', cls: 'bg-clay-pale text-clay-deep' }
-      : { text: 'HELD — the wall stands', cls: 'bg-moss-pale text-moss-deep' };
+  const banner = shot.breached
+    ? { text: 'BREACHED — the wall falls', cls: 'bg-clay-pale text-clay-deep' }
+    : { text: 'HELD — the wall stands', cls: 'bg-moss-pale text-moss-deep' };
   const wall = WALL_VIEWS.vertical;
-  const label = shot.explosive ? 'Explosive shot' : 'Wall breach';
+  const label = 'Wall breach';
 
   return (
     <BarFrame label={label} reduce={scene.reduce}>
@@ -857,20 +849,18 @@ const WallBar: React.FC<{ scene: WallScene }> = ({ scene }) => {
         </div>
 
         <div className="flex flex-col gap-2.5">
-          {!shot.explosive && (
-            <div className="flex flex-col items-center gap-1">
-              <span className="text-2xs uppercase tracking-wide text-ink-soft font-semibold">
-                Needs {shot.threshold}+
+          <div className="flex flex-col items-center gap-1">
+            <span className="text-2xs uppercase tracking-wide text-ink-soft font-semibold">
+              Needs {shot.threshold}+
+            </span>
+            {scene.landed && shot.roll !== null ? (
+              <Dice value={shot.roll} size={40} circle />
+            ) : (
+              <span className="w-10 h-10 rounded-full border-2 border-dashed border-ink-faint/50 grid place-items-center text-ink-soft text-lg font-bold">
+                ?
               </span>
-              {scene.landed && shot.roll !== null ? (
-                <Dice value={shot.roll} size={40} circle />
-              ) : (
-                <span className="w-10 h-10 rounded-full border-2 border-dashed border-ink-faint/50 grid place-items-center text-ink-soft text-lg font-bold">
-                  ?
-                </span>
-              )}
-            </div>
-          )}
+            )}
+          </div>
 
           {resolved && (
             <div className={`text-center rounded-md py-1.5 font-extrabold text-base ${banner.cls}`}>{banner.text}</div>

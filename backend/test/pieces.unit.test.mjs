@@ -488,12 +488,7 @@ test("an offline Cannon victim does not take a connected shooter's roll before t
 });
 
 test("cannon shots and wall attacks cannot be undone (nor anything before them)", () => {
-  for (const [shoot, explosive] of [
-    ["cannonAttack"],
-    ["cannonSplash"],
-    ["cannonAttackWall", false],
-    ["cannonAttackWall", true],
-  ]) {
+  for (const shoot of ["cannonAttack", "cannonSplash", "cannonAttackWall"]) {
     const room = freshRoom();
     const [v, w] = inlandPath(room, 2);
     const cannon = soldier(room, "A", v, { type: "cannon", stationed: true });
@@ -515,7 +510,7 @@ test("cannon shots and wall attacks cannot be undone (nor anything before them)"
         ? { soldierId: cannon.id, targetSoldierId: target.id }
         : shoot === "cannonSplash"
           ? { soldierId: cannon.id, vertexId: w }
-          : { soldierId: cannon.id, edgeId: edgeBetween(room, v, w).id, explosive };
+          : { soldierId: cannon.id, edgeId: edgeBetween(room, v, w).id };
     assert.equal(
       withRoll(4, () => run(room, shoot, "A", payload)).error,
       undefined,
@@ -574,14 +569,11 @@ test("wall shot cannot target the shooter's own wall", () => {
   const oreBefore = P(room, "A").resources.Ore;
   // Turn the road into a wall in place — the record is A's own.
   built.isWall = true;
-  for (const explosive of [undefined, false, true]) {
-    const res = run(room, "cannonAttackWall", "A", {
-      soldierId: cannon.id,
-      edgeId: edge.id,
-      explosive,
-    });
-    assert.equal(res.error, "You cannot fire on your own walls", `explosive=${explosive}`);
-  }
+  const res = run(room, "cannonAttackWall", "A", {
+    soldierId: cannon.id,
+    edgeId: edge.id,
+  });
+  assert.equal(res.error, "You cannot fire on your own walls");
   // No shot opened, the wall is intact, and nothing was spent or recorded.
   assert.equal(room.cannonShot, null);
   assert.equal(room.board.roads[built.id].isWall, true);
@@ -595,38 +587,6 @@ test("wall shot cannot target the shooter's own wall", () => {
     undefined,
   );
   assert.equal(room.cannonShot.kind, "wall");
-});
-test("explosive shot breaches on fire — no die, 1 ore spent", () => {
-  const room = freshRoom();
-  const [v, w] = inlandPath(room, 2);
-  const cannon = soldier(room, "A", v, { type: "cannon", stationed: true });
-  const edge = edgeBetween(room, v, w);
-  road(room, "B", v, w, true);
-  assert.equal(
-    run(room, "cannonAttackWall", "A", { soldierId: cannon.id, edgeId: edge.id, explosive: true }).error,
-    undefined,
-  );
-  assert.equal(room.board.roads[edge.roadId].isWall, false);
-  assert.equal(P(room, "A").resources.Ore, 8);
-  assert.equal(room.cannonShot.explosive, true);
-  assert.equal(room.cannonShot.breached, true);
-  // Nothing left to roll.
-  assert.equal(run(room, "rollWallShot", "A").error, "That shot is already resolved");
-});
-
-test("explosive shot needs the ore", () => {
-  const room = freshRoom();
-  const [v, w] = inlandPath(room, 2);
-  const cannon = soldier(room, "A", v, { type: "cannon", stationed: true });
-  const edge = edgeBetween(room, v, w);
-  road(room, "B", v, w, true);
-  P(room, "A").resources.Ore = 0;
-  assert.equal(
-    run(room, "cannonAttackWall", "A", { soldierId: cannon.id, edgeId: edge.id, explosive: true }).error,
-    "Not enough ore for an explosive shot",
-  );
-  assert.equal(room.cannonShot, null);
-  assert.equal(room.board.roads[edge.roadId].isWall, true);
 });
 
 test("a wall shot freezes the board from fire through the reveal", () => {
@@ -666,9 +626,10 @@ test("the breach bar clears itself once its reveal window has run", (t) => {
   const cannon = soldier(room, "A", v, { type: "cannon", stationed: true });
   const edge = edgeBetween(room, v, w);
   road(room, "B", v, w, true);
-  // Explosive, so the breach lands on fire and the reveal window starts at
-  // once: this test never depends on the deadline roll's own sequencing.
-  run(room, "cannonAttackWall", "A", { soldierId: cannon.id, edgeId: edge.id, explosive: true });
+  // Fire, then roll the breach die: the reveal window starts once the shot
+  // is resolved.
+  run(room, "cannonAttackWall", "A", { soldierId: cannon.id, edgeId: edge.id });
+  withRoll(4, () => run(room, "rollWallShot", "A"));
   assert.equal(room.cannonShot.breached, true);
   publishRoomUpdate(io, room);
   // The reveal window clears the record on its own: no seat has to dismiss

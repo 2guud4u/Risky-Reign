@@ -12,7 +12,6 @@ import {
   DEVELOPMENT_CARD_META,
   DevelopmentCardPrice,
   DevelopmentCardType,
-  ExplosiveShotPrice,
   GREAT_WALL_HIT,
   GREAT_WALL_MIN,
   GREAT_WALL_VP,
@@ -152,7 +151,7 @@ export function buildInfoEntries({ flags, turnMode }: InfoContext): InfoEntry[] 
         'An enemy crossing plays the gate: they guess **1–6**, then you roll a die. A match lets them through. Either way their action is spent.',
         ...only(
           cannons,
-          `A stationed cannon beside it breaches it on **${CANNON_WALL_HIT}+**, or **${GREAT_WALL_HIT}+** against The Great Wall holder. Explosive shot (${priceWords(ExplosiveShotPrice)}) breaks it outright. The road survives.`,
+          `A stationed cannon beside it breaches it on **${CANNON_WALL_HIT}+**, or **${GREAT_WALL_HIT}+** against The Great Wall holder. The road survives.`,
         ),
         'A captured settlement keeps its wall.',
       ],
@@ -348,10 +347,6 @@ export function buildInfoEntries({ flags, turnMode }: InfoContext): InfoEntry[] 
       cannons,
       costRow('cannon', 'cannon', 'Cannon', 'Action. Upgrades a healthy soldier on your settlement or city.', CannonUpgradePrice),
       costRow('chain', 'cannon', 'Chain shot', 'A cannon shot that hits every soldier on the vertex, including yours.', SplashPrice, 'splash'),
-    ),
-    ...only<InfoEntry>(
-      cannons && walls,
-      costRow('explosive', 'cannon', 'Explosive shot', 'A cannon shot that breaks a wall outright, no die.', ExplosiveShotPrice, 'breach'),
     ),
     {
       id: 'trade-bank',

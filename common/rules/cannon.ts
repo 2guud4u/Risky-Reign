@@ -16,7 +16,7 @@ import type { BuildCheck } from '../types/Logic';
 import type { SoldierObj } from '../types/Pieces';
 import type { Player } from '../types/Player';
 import type { CannonDuelShot, GameRoom } from '../types/Room';
-import { CannonUpgradePrice, ExplosiveShotPrice, SplashPrice, CANNON_WALL_HIT, CANNON_KILL_MARGIN, GREAT_WALL_HIT } from '../Constant';
+import { CannonUpgradePrice, SplashPrice, CANNON_WALL_HIT, CANNON_KILL_MARGIN, GREAT_WALL_HIT } from '../Constant';
 import { canAfford } from '../utils/logic';
 import { addPrice, subtractPrice } from '../utils/trade';
 import { verticesAdjacent } from '../utils/water';
@@ -356,7 +356,7 @@ export function applyContinueCannonShot(room: GameRoom): void {
 export function canDismissWallShot(room: GameRoom, player: Player): BuildCheck {
   const shot = room.cannonShot;
   if (!shot || shot.kind !== 'wall') return fail('No wall shot to dismiss');
-  if (!shot.explosive && shot.roll === null) return fail('The shot has not resolved yet');
+  if (shot.roll === null) return fail('The shot has not resolved yet');
   if (shot.dismissed) return fail('That shot is already dismissed');
   if (shot.shooterName !== player.name) return fail('Only the shooter dismisses the shot');
   return pass;
@@ -371,15 +371,14 @@ export function applyDismissWallShot(room: GameRoom): void {
 
 /**
  * Wall-attack check: stationed cannon adjacent to a walled edge (the wall's
- * edge touches the cannon's effective vertex). `explosive` also requires 1
- * ore — the guaranteed breach (GLOSSARY "Explosive shot").
+ * edge touches the cannon's effective vertex). The breach is free — the
+ * shooter rolls the die (GLOSSARY "Breach").
  */
 export function canCannonAttackWall(
   room: GameRoom,
   player: Player,
   soldierId: string,
-  edgeId: EdgeId,
-  explosive = false
+  edgeId: EdgeId
 ): BuildCheck {
   const gate = stationedCannonGate(room, player, soldierId);
   if (!gate.check.allowed || !gate.soldier || !room.board) return gate.check;
@@ -391,8 +390,6 @@ export function canCannonAttackWall(
   const from = cannonVertexId(room.board, gate.soldier);
   if (edge.vertexAId !== from && edge.vertexBId !== from)
     return fail('The cannon must be adjacent to the wall');
-  if (explosive && !canAfford(player.resources, ExplosiveShotPrice))
-    return fail('Not enough ore for an explosive shot');
   return pass;
 }
 
@@ -408,25 +405,19 @@ export function wallHitTarget(room: Pick<GameRoom, 'bonuses'>, road: { ownerId: 
 /**
  * Open a wall shot. The cannon's action is spent and the shot is final the
  * moment it fires (undo log cleared — pending input is ceremony, not a
- * choice). A Single shot leaves `roll: null` on the record — the breach
- * itself lands in applyRollWallShot when the shooter clicks the die (or the
- * cannon-shot timer rolls for them). An Explosive shot pays 1 ore and
- * breaches on the spot — no die is ever rolled for it.
+ * choice). The shot leaves `roll: null` on the record — the breach itself
+ * lands in applyRollWallShot when the shooter clicks the die (or the
+ * cannon-shot timer rolls for them).
  */
 export function applyFireWallShot(
   room: GameRoom,
   player: Player,
   soldierId: string,
-  edgeId: EdgeId,
-  explosive: boolean
+  edgeId: EdgeId
 ): void {
   const edge = room.board!.edges[edgeId]!;
   const road = edge.roadId ? room.board!.roads[edge.roadId] : undefined;
   const threshold = road ? wallHitTarget(room, road) : CANNON_WALL_HIT;
-  if (explosive) {
-    player.resources = subtractPrice(player.resources, ExplosiveShotPrice);
-    if (road) road.isWall = false;
-  }
   room.turnState.soldiersActedThisTurn.push(soldierId);
   // A shot is final: neither it nor anything before it can be undone.
   room.turnState.undoLog.length = 0;
@@ -437,20 +428,19 @@ export function applyFireWallShot(
     edgeId,
     wallOwnerName: road?.ownerId ?? '',
     roll: null,
-    explosive,
     threshold,
-    breached: explosive,
+    breached: false,
   };
 }
 
 /**
- * The shooter's breach-roll check: the pending wall shot is theirs, still
- * unrolled, and not an Explosive shot (which never rolls).
+ * The shooter's breach-roll check: the pending wall shot is theirs and still
+ * unrolled.
  */
 export function canRollWallShot(room: GameRoom, player: Player): BuildCheck {
   const shot = room.cannonShot;
   if (!shot || shot.kind !== 'wall') return fail('No wall shot is in progress');
-  if (shot.explosive || shot.roll !== null) return fail('That shot is already resolved');
+  if (shot.roll !== null) return fail('That shot is already resolved');
   if (shot.shooterName !== player.name) return fail('Only the shooter rolls the breach die');
   return pass;
 }

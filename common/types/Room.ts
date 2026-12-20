@@ -175,12 +175,12 @@ export interface CannonDuelShot {
 }
 /**
  * A wall shot on the table (GLOSSARY "Wall" breach): while set, every client
- * shows the breach modal. A Single shot first sits with `roll: null` — the
- * shooter owes the breach roll (`rollWallShot`; the server rolls for them
- * after WALL_SHOT_ROLL_MS or instantly on disconnect) and the board freezes
- * like a wall gate. Once rolled, or for a guaranteed Explosive shot, the
- * record lingers until the server clears it after WALL_SHOT_REVEAL_MS, so
- * everyone sees BREACHED / HELD before the bar goes away.
+ * shows the breach modal. The shot first sits with `roll: null` — the shooter
+ * owes the breach roll (`rollWallShot`; the server rolls for them after
+ * WALL_SHOT_ROLL_MS or instantly on disconnect) and the board freezes like a
+ * wall gate. Once rolled, the record lingers until the server clears it after
+ * WALL_SHOT_REVEAL_MS, so everyone sees BREACHED / HELD before the bar goes
+ * away.
  */
 export interface CannonWallShot {
   kind: 'wall';
@@ -194,8 +194,6 @@ export interface CannonWallShot {
   wallOwnerName: string;
   /** The breach die — null while the shooter still owes the click. */
   roll: number | null;
-  /** Explosive shot (1 ore): guaranteed breach, no die is rolled. */
-  explosive: boolean;
   /** The roll needed to breach (4, or 5 when the owner holds The Great Wall). */
   threshold: number;
   /** Whether the wall fell (already applied to the road when roll lands). */
