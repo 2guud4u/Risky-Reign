@@ -24,10 +24,10 @@ export const BUILD_PUFF_MS = 620;
 export const POP_SPRING = { type: 'spring' as const, stiffness: 520, damping: 24 };
 
 /** ms per resource gain flight from its source to the hand tray. */
-export const GAIN_DURATION = 800;
+export const GAIN_DURATION = 2400;
 /** ms offset between successive cards. */
 export const GAIN_STAGGER = 70;
 /** ms per card flight for the spend (build) animation. */
-export const SPEND_DURATION = 600;
+export const SPEND_DURATION = 1800;
 /** ms offset between successive cards for the spend animation. */
 export const SPEND_STAGGER = 70;
