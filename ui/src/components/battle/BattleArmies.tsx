@@ -14,8 +14,6 @@ interface BattleArmiesProps {
   center: PixelCoord;
   attackerSlots: TroopSlot[];
   defenderSlots: TroopSlot[];
-  /** Pixel height of the dashed center clash line; 0 draws none. */
-  troopSpread: number;
   canRoll: (s: SoldierBattleState) => boolean;
   /** The troop whose roll is in flight (clicked, awaiting the result). */
   rollingSoldierId: string | null;
@@ -30,16 +28,15 @@ interface BattleArmiesProps {
 }
 
 /**
- * The fighting view drawn over the battle mini-map: the dashed center clash
- * line plus the attacker's army (left) and the defender's army (right). A
- * single bobbing finger points at the next troop the viewer must click to
- * roll, from its outer side, hopping to the next one as each roll lands.
+ * The fighting view drawn over the battle mini-map: the attacker's army
+ * (left) and the defender's army (right). A single bobbing finger points at
+ * the next troop the viewer must click to roll, from its outer side, hopping
+ * to the next one as each roll lands.
  */
 export const BattleArmies: React.FC<BattleArmiesProps> = ({
   center,
   attackerSlots,
   defenderSlots,
-  troopSpread,
   canRoll,
   rollingSoldierId,
   colors,
@@ -54,7 +51,7 @@ export const BattleArmies: React.FC<BattleArmiesProps> = ({
   const next = [...atkVisible, ...defVisible].find(
     (slot) => canRoll(slot.s) && slot.s.soldier.id !== rollingSoldierId
   );
-  // Attackers stand left of the clash line, so their open side is the left.
+  // Attackers stand left of the lineup's center, so their open side is the left.
   const fromLeft = !!next && next.x < center.x;
   // Half the next troop's drawn art width (same people-matched sizing as BattleTroop).
   const halfFigW = next
@@ -64,19 +61,6 @@ export const BattleArmies: React.FC<BattleArmiesProps> = ({
     s.soldier.id === rollingSoldierId || !!rollsHiddenIds?.has(s.soldier.id) || (rollsHidden && s.rollNum !== null);
   return (
     <>
-      {/* Center clash line. */}
-      {troopSpread > 0 && (
-        <line
-          x1={center.x}
-          y1={center.y - troopSpread / 2}
-          x2={center.x}
-          y2={center.y + troopSpread / 2}
-          stroke={C['fight.line']}
-          strokeWidth={2}
-          strokeDasharray="6 5"
-          opacity={0.6}
-        />
-      )}
       {/* Attacker's army (left) and defender's army (right). */}
       {atkVisible.map((slot, i) => (
         <BattleTroop

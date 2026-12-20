@@ -83,12 +83,13 @@ function soldier(room, owner, vertexId, extra = {}) {
   };
   return room.board.soldiers[id];
 }
-function settlement(room, owner, vertexId) {
+function settlement(room, owner, vertexId, originalOwner = owner) {
   const id = nid("st");
   room.board.settlements[id] = {
     id,
     vertexId,
     ownerId: owner,
+    originalOwner,
     level: "settlement",
     builtAt: 0,
   };
@@ -213,6 +214,17 @@ const freshRobberFight = () => {
   assert.ok(v, "need a vertex on the robber hex");
   return { room, hex, v };
 };
+
+/** Start A's attack with the given attacker soldiers; asserts no error. */
+function startAtk(room, ids, v, defenderName) {
+  const res = run(room, "startAttack", "A", {
+    soldierIds: ids,
+    targetVertexId: v,
+    defenderName,
+  });
+  assert.equal(res.error, undefined, `startAttack: ${res.error}`);
+  return room.battleState;
+}
 
 test("robber fight: every refusal reason is asserted individually", () => {
   // Action phase + your turn + robber on the vertex's hex => allowed.
@@ -604,6 +616,199 @@ test("capture: roads the capturer already owns are left as-is, a self-loop is no
   assert.equal(run(room, "captureSettlement", "A", { soldierId: s.id, vertexId: chain[0] }).error, undefined);
   assert.equal(room.board.roads[roads[0].id].ownerId, "A", "already-A road stayed A");
   assert.equal(room.board.roads[roads[1].id].ownerId, "A", "B road transferred");
+});
+
+// ── 7b. Conqueror capture counting ──────────────────────────────────────
+test("conqueror: capturing an enemy building counts; a legacy building and a recapture do not", () => {
+  const room = freshRoom();
+  const { chain } = roadChain(room, 2, "B");
+
+  // (a) A captures B's settlement (originalOwner B): counts.
+  const enemy = settlement(room, "B", chain[0]);
+  const s1 = soldier(room, "A", chain[0]);
+  assert.equal(run(room, "captureSettlement", "A", { soldierId: s1.id, vertexId: chain[0] }).error, undefined);
+  assert.equal(room.capturesCounted.A, 1, "capturing an enemy building counts");
+  assert.equal(enemy.ownerId, "A");
+  assert.equal(enemy.originalOwner, "B", "originalOwner is never rewritten by a capture");
+
+  // (b) B recaptures the building (originalOwner still B): does NOT count —
+  // the building is no longer enemy-built for B. B needs its own turn, and
+  // A's soldier must leave the vertex first (defenders block a capture).
+  phase(room, "Action", "B");
+  delete room.board.soldiers[s1.id];
+  const s2 = soldier(room, "B", chain[0]);
+  assert.equal(run(room, "captureSettlement", "B", { soldierId: s2.id, vertexId: chain[0] }).error, undefined);
+  assert.equal(room.capturesCounted.B ?? 0, 0, "recapturing your own building does not count");
+  assert.equal(enemy.originalOwner, "B", "originalOwner survives the recapture");
+
+  // (c) A captures its OWN settlement (originalOwner A): does not count.
+  // (A already owns chain[0] from (a); the own-building case is chain[1].)
+  // The capture check refuses "You already own this settlement" — the action
+  // is refused before any counting, which is the behaviour under test.
+  phase(room, "Action", "A");
+  settlement(room, "A", chain[1]);
+  const s3 = soldier(room, "A", chain[1]);
+  const ownRes = run(room, "captureSettlement", "A", { soldierId: s3.id, vertexId: chain[1] });
+  assert.match(ownRes.error ?? "", /already own/i, "capturing your own settlement is refused");
+  assert.equal(room.capturesCounted.A, 1, "a refused self-capture does not count");
+
+  // (d) A legacy building without originalOwner: treated as its owner's own.
+  // B's soldier (s2) sits on the vertex, so A needs the vertex clear first.
+  phase(room, "Action", "A");
+  delete room.board.soldiers[s2.id];
+  const legacyId = nid("st");
+  room.board.settlements[legacyId] = {
+    id: legacyId,
+    vertexId: chain[0],
+    ownerId: "B",
+    level: "settlement",
+    builtAt: 0,
+  };
+  room.board.vertices[chain[0]].settlementId = legacyId;
+  const s4 = soldier(room, "A", chain[0]);
+  assert.equal(run(room, "captureSettlement", "A", { soldierId: s4.id, vertexId: chain[0] }).error, undefined);
+  assert.equal(room.capturesCounted.A, 1, "a legacy building never counts as a capture");
+});
+
+test("conqueror: the bonus needs 2 captured enemy buildings and follows the holder-keeps-it rule", () => {
+  const room = freshRoom();
+  const { chain } = roadChain(room, 3, "B");
+  applyBonuses(room);
+  assert.equal(room.bonuses.hasConqueror.A ?? false, false, "no captures yet");
+
+  // One capture: still below the minimum.
+  const s1 = soldier(room, "A", chain[0]);
+  settlement(room, "B", chain[0]);
+  assert.equal(run(room, "captureSettlement", "A", { soldierId: s1.id, vertexId: chain[0] }).error, undefined);
+  applyBonuses(room);
+  assert.equal(room.bonuses.hasConqueror.A ?? false, false, "one capture is below the minimum");
+
+  // Two captures: A holds Conqueror and gains 2 VP. (The captured buildings
+  // also count as settlement VP — 1 each — so A's total is 4.)
+  const s2 = soldier(room, "A", chain[1]);
+  settlement(room, "B", chain[1]);
+  assert.equal(run(room, "captureSettlement", "A", { soldierId: s2.id, vertexId: chain[1] }).error, undefined);
+  applyBonuses(room);
+  assert.equal(room.bonuses.hasConqueror.A, true, "two captures earn Conqueror");
+  assert.equal(P(room, "A").victoryPoints, 4, "Conqueror 2 VP + the 2 captured settlements");
+
+  // A loses both buildings (B recaptures): the bonus follows the board —
+  // A drops to 0 captured buildings, so nobody holds Conqueror.
+  for (const st of Object.values(room.board.settlements)) {
+    if (st.originalOwner === "B") st.ownerId = "B";
+  }
+  applyBonuses(room);
+  assert.equal(room.bonuses.hasConqueror.A ?? false, false, "the bonus follows the board");
+  assert.equal(P(room, "A").victoryPoints, 0, "the VP delta is reversed");
+});
+
+// ── 7c. The Warmonger bonus ─────────────────────────────────────────────
+test("warmonger: 3 initiated battles earn 1 VP and the holder wins their battles' ties", () => {
+  const room = freshRoom();
+  const [v] = inlandPath(room, 2);
+  applyBonuses(room);
+  assert.equal(room.bonuses.hasWarmonger.A ?? false, false, "no battles yet");
+
+  // Three separate startAttack events count, whatever their outcome. Each
+  // battle must finish before the next starts (the board is frozen mid-battle)
+  // and A's turn must still be his — exitBattle keeps the phase.
+  for (let i = 0; i < 3; i++) {
+    phase(room, "Action", "A");
+    const atk = soldier(room, "A", v);
+    const def = soldier(room, "B", v);
+    startAtk(room, [atk.id], v);
+    assert.equal(room.battlesInitiated.A, i + 1, `battle ${i + 1} counted at start`);
+    // Win the fight so the battle resolves cleanly.
+    withRoll(6, () => run(room, "rollBattleDie", "A", { soldierId: atk.id }));
+    withRoll(1, () => run(room, "rollBattleDie", "B", { soldierId: def.id }));
+    ACTIONS.exitBattle.open(room);
+  }
+  applyBonuses(room);
+  assert.equal(room.bonuses.hasWarmonger.A, true, "3 initiations earn The Warmonger");
+  // A also holds Largest Army (3 surviving soldiers, ≥ 3): 1 VP Warmonger +
+  // 2 VP Largest Army. The three fights each killed B's soldier.
+  assert.equal(room.bonuses.hasLargestArmy.A, true, "A's 3 soldiers earn Largest Army");
+  assert.equal(P(room, "A").victoryPoints, 3, "Warmonger 1 + Largest Army 2");
+
+  // The holder's next battle carries the tie-breaking flag.
+  phase(room, "Action", "A");
+  const atk = soldier(room, "A", v);
+  const def = soldier(room, "B", v);
+  startAtk(room, [atk.id], v);
+  assert.equal(room.battleState.warmongerAttacker, true, "the battle is stamped for the holder");
+  // A tie now goes to the attacker: 4 vs 4 injures the DEFENDER (attacker wins ties).
+  withRoll(4, () => run(room, "rollBattleDie", "A", { soldierId: atk.id }));
+  withRoll(4, () => run(room, "rollBattleDie", "B", { soldierId: def.id }));
+  assert.equal(room.battleState.resolvedRound[0].outcome, "injureDefender", "the holder wins the tie");
+  ACTIONS.exitBattle.open(room);
+});
+
+test("warmonger: a non-holder's battles keep the defender-wins-ties rule", () => {
+  const room = freshRoom();
+  const [v] = inlandPath(room, 2);
+  const atk = soldier(room, "A", v);
+  const def = soldier(room, "B", v);
+  startAtk(room, [atk.id], v);
+  assert.equal(room.battleState.warmongerAttacker, false, "no bonus: no stamp");
+  withRoll(4, () => run(room, "rollBattleDie", "A", { soldierId: atk.id }));
+  withRoll(4, () => run(room, "rollBattleDie", "B", { soldierId: def.id }));
+  assert.equal(room.battleState.resolvedRound[0].outcome, "injureAttacker", "the defender wins the tie");
+});
+
+test("warmonger: the bonus is contested — a higher initiation count takes it, a tie keeps it", () => {
+  const room = freshRoom();
+  const [v] = inlandPath(room, 2);
+  // One fight per phase: `who` attacks the other player's soldier at v.
+  // startAtk only accepts A as the attacker, so B's fights go through the
+  // raw action with B as the acting player.
+  const fight = (who) => {
+    phase(room, "Action", who);
+    const atk = soldier(room, who, v);
+    const def = soldier(room, who === "A" ? "B" : "A", v);
+    if (who === "A") {
+      startAtk(room, [atk.id], v);
+    } else {
+      // A battle from the previous fight may still be on the table — clear
+      // it (exitBattle) before starting the next one.
+      ACTIONS.exitBattle.open(room);
+      const res = run(room, "startAttack", "B", { soldierIds: [atk.id], targetVertexId: v });
+      assert.equal(res.error, undefined, `startAttack B: ${res.error}`);
+    }
+    withRoll(6, () => run(room, "rollBattleDie", who, { soldierId: atk.id }));
+    withRoll(1, () => run(room, "rollBattleDie", def.owner, { soldierId: def.id }));
+    // A decided fight finishes on the last roll; commit any undecided round
+    // so exitBattle can clear it.
+    if (room.battleState?.phase === "betweenRounds") {
+      run(room, "continueBattle", who);
+    }
+    // The last fight in the sequence may still sit in 'rolling' when the
+    // attacker's die was the final roll — force-finish it for the test.
+    if (room.battleState?.phase === "rolling") {
+      room.battleState = { ...room.battleState, phase: "finished" };
+    }
+    assert.equal(room.battleState?.phase, "finished", "the fight resolved");
+    ACTIONS.exitBattle.open(room);
+  };
+  // A: 3 initiations → holds.
+  for (let i = 0; i < 3; i++) fight("A");
+  applyBonuses(room);
+  assert.equal(room.bonuses.hasWarmonger.A, true);
+
+  // B: 3 initiations → tie → A keeps it (holder-keeps-it rule).
+  for (let i = 0; i < 3; i++) fight("B");
+  applyBonuses(room);
+  assert.equal(room.bonuses.hasWarmonger.A, true, "a tie keeps the bonus with the holder");
+  assert.equal(room.bonuses.hasWarmonger.B ?? false, false, "B does not take it on a tie");
+
+  // B: a 4th initiation → strictly more → takes it.
+  fight("B");
+  applyBonuses(room);
+  assert.equal(room.bonuses.hasWarmonger.B, true, "a higher count takes the bonus");
+  assert.equal(room.bonuses.hasWarmonger.A ?? false, false, "A loses it");
+  // A keeps Largest Army (3 soldiers) — 2 VP — but loses The Warmonger's 1.
+  assert.equal(room.bonuses.hasLargestArmy.A, true, "A still holds Largest Army");
+  assert.equal(P(room, "A").victoryPoints, 2, "A's Warmonger VP is reversed");
+  assert.equal(P(room, "B").victoryPoints, 1, "B gains the Warmonger VP");
 });
 
 // ── 8. knockout ─────────────────────────────────────────────────────────

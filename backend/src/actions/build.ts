@@ -75,6 +75,7 @@ export const BUILD_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
         id: newSettlementId,
         vertexId,
         ownerId: player.name,
+        originalOwner: player.name,
         level: placeAsCity ? 'city' : 'settlement',
         builtAt: Date.now(),
       };

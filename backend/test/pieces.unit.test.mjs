@@ -1627,6 +1627,17 @@ test("snapshot v2 → v3 strips stray road ids from vertex.roadIds and drops the
   assert.deepEqual(out.turnState.undoLog, []);
 });
 
+test("snapshot v7 → v8 backfills originalOwner and drops the battlesWon counter", () => {
+  const room = freshRoom();
+  const [a, b] = inlandPath(room, 2);
+  const legacy = settlement(room, "B", a);
+  delete legacy.originalOwner;
+  room.battlesWon = { A: 3 };
+  const out = migrate(JSON.parse(JSON.stringify(room)), 7);
+  assert.equal(out.board.settlements[legacy.id].originalOwner, "B", "legacy buildings take their owner as builder");
+  assert.equal("battlesWon" in out, false, "the old counter is gone");
+});
+
 test("resuming a v6 Action phase cannot undo potentially pre-combat movement", () => {
   const room = freshRoom();
   const [a, b] = inlandPath(room, 2);

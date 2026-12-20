@@ -9,6 +9,7 @@
 import {
   canStartBattle,
   createBattleState,
+  recordBattleInitiated,
   canRollBattleDie,
   rollBattleDie,
   resolveBattleRoundIfComplete,
@@ -53,6 +54,10 @@ export const BATTLE_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
 
       room.battleState = createBattleState(room, currentPlayer.name, soldierIds, targetVertexId, defenderName);
       turnState.undoLog.length = 0;
+
+      // Count the initiation toward The Warmonger (Rules.md "Warmonger":
+      // starting counts, winning does not).
+      recordBattleInitiated(room, currentPlayer.name);
 
       // Track the soldiers as having acted (Rules.md line 30).
       for (const sid of soldierIds) {

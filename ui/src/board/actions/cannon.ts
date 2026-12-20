@@ -2,7 +2,6 @@ import React from 'react';
 import type { BuildCheck, SoldierObj, VertexNode } from 'common';
 import {
   CannonUpgradePrice,
-  ExplosiveShotPrice,
   RESOURCES,
   SplashPrice,
   adjacentVertexIds,
@@ -194,7 +193,6 @@ export const cannonActions = (
 
       if (room.wallsEnabled) {
         const breaches: BubbleAction[] = [];
-        const blasts: BubbleAction[] = [];
         for (const edgeId of vertex.roadIds) {
           const edge = board.edges[edgeId];
           const road = edge?.roadId ? board.roads[edge.roadId] : undefined;
@@ -207,16 +205,7 @@ export const cannonActions = (
             label: `Breach ${compass.direction}`,
             costText: `Roll ${wallHitTarget(room, road)}+ · 1 action`,
             check: rules.cannonWallCheck(cannonId, edgeId),
-            run: () => emit.cannonAttackWall(cannonId, edgeId, false),
-          });
-          blasts.push({
-            ...compass,
-            key: `wall-explosive-${edgeId}`,
-            icon: 'wall',
-            label: `Blast ${compass.direction}`,
-            costText: React.createElement(PriceText, { price: ExplosiveShotPrice }),
-            check: rules.cannonWallCheck(cannonId, edgeId, true),
-            run: () => emit.cannonAttackWall(cannonId, edgeId, true),
+            run: () => emit.cannonAttackWall(cannonId, edgeId),
           });
         }
         if (breaches.length > 0) {
@@ -225,24 +214,9 @@ export const cannonActions = (
             key: 'attack-wall',
             icon: 'wall',
             label: 'Attack Wall',
-            costText: 'Choose a shot type',
+            costText: 'Roll to breach · 1 action',
             family: 'combat',
-          }, [
-            choiceGroup({
-              key: 'wall-shot-single',
-              icon: 'cannon',
-              label: 'Single shot',
-              costText: 'Roll to breach · 1 action',
-              pinned: true,
-            }, breaches, noWall),
-            choiceGroup({
-              key: 'wall-shot-explosive',
-              icon: 'cannon',
-              label: 'Explosive shot',
-              costText: 'Breaks the wall without a roll',
-              pinned: true,
-            }, blasts, noWall),
-          ], noWall));
+          }, breaches, noWall));
         }
       }
     }

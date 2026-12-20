@@ -204,10 +204,12 @@ export const soldierActions = (
       actions.push({
         key: docked.length > 1 ? `embark-${ship.id}` : 'embark',
         icon: 'ship',
-        // With rivals stacked here the label says whose hull you'd board.
+        // With rivals stacked here the label says whose hull you'd board. The
+        // verb stays "Board" and the owner is named, so it never reads as a
+        // board/map name the way a bare "Board <name>" would.
         label:
           docked.length > 1
-            ? `Board ${ship.ownerId} (${boarders.length})`
+            ? `Board ${ship.ownerId}'s ship (${boarders.length})`
             : boarders.length > 1
               ? `Board Ship (${boarders.length})`
               : 'Board Ship',

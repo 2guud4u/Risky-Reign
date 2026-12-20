@@ -47,6 +47,14 @@ export interface SettlementObj {
   id: SettlementId;
   vertexId: VertexId;
   ownerId: string;
+  /**
+   * The player who originally built this settlement (Rules.md "Conqueror":
+   * capturing an enemy building counts toward the bonus). Set at creation
+   * and never updated by captures; absent on settlements saved before this
+   * field existed — `countEnemyCaptures` treats a missing value as the
+   * current owner's.
+   */
+  originalOwner?: string;
   level: 'settlement' | 'city';
   builtAt: number;
 }

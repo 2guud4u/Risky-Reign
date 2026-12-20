@@ -3,9 +3,9 @@
  *
  * `common/utils/battle` decides a round (state, rolls, resolution, outcome);
  * this module commits the decision to the room: casualties onto the board,
- * the Conqueror win count, and the robber-fight outcome. These used to live
- * in the backend handler where the robber fight couldn't be unit-tested
- * (its entry took `io` just to emit).
+ * the Warmonger initiation count, and the robber-fight outcome. These used
+ * to live in the backend handler where the robber fight couldn't be
+ * unit-tested (its entry took `io` just to emit).
  * Effects are returned, not performed.
  */
 import type { Board, HexId } from '../types/Board';
@@ -52,18 +52,12 @@ export function battleSideDown(battle: BattleState): boolean {
 }
 
 /**
- * Count a won player-vs-player battle toward the Conqueror bonus. The winner
- * rule itself lives in `resolveBattleOutcome` — the same function the UI's
- * outcome panel reads, so the credited win can never disagree with what the
- * outcome panel shows. `earlyEnd` marks an undecided battle as a forfeit
- * (the attacker fled) and the defender takes the win.
+ * Record a player-vs-player battle the attacker initiated toward The
+ * Warmonger bonus (Rules.md "Warmonger": initiating counts, winning does
+ * not). Called by the startAttack handler once the battle state is created.
  */
-export function recordBattleWin(room: GameRoom, battle: BattleState, earlyEnd = false): void {
-  const outcome = resolveBattleOutcome(battle, earlyEnd);
-  if (outcome.forfeitedBy) battle.forfeitedBy = outcome.forfeitedBy;
-  const winner = outcome.winner;
-  if (!winner || !room.players.some((p) => p.name === winner)) return;
-  room.battlesWon[winner] = (room.battlesWon[winner] ?? 0) + 1;
+export function recordBattleInitiated(room: GameRoom, attackerName: string): void {
+  room.battlesInitiated[attackerName] = (room.battlesInitiated[attackerName] ?? 0) + 1;
 }
 
 /** Gate shared by continueBattle and endBattle: attacker + resolved round. */
@@ -90,7 +84,6 @@ export function applyContinueBattle(room: GameRoom): void {
   applyRoundCasualties(board, battle);
 
   if (battleSideDown(battle)) {
-    recordBattleWin(room, battle);
     room.battleState = { ...battle, phase: 'finished' };
   } else {
     // Both sides still standing: reset ALL rolls so no troop carries a
@@ -120,7 +113,10 @@ export function applyEndBattle(room: GameRoom): void {
   const board = room.board!;
   const battle = room.battleState!;
   applyRoundCasualties(board, battle);
-  recordBattleWin(room, battle, true);
+  // Ending an undecided battle is a forfeit: the attacker fled, the defender
+  // takes the win (Rules.md "Specific Battle rules").
+  const outcome = resolveBattleOutcome(battle, true);
+  if (outcome.forfeitedBy) battle.forfeitedBy = outcome.forfeitedBy;
   room.battleState = { ...battle, phase: 'finished' };
 }
 

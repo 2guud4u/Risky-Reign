@@ -52,6 +52,7 @@ const beforeThrow = {
   battleState: null,
   cannonShot: null,
   wallGate: null,
+  shipsEnabled: true,
 } as PublicGameRoom;
 const seven: PublicGameRoom = {
   ...beforeThrow,
@@ -95,6 +96,7 @@ async function engineCallbacks() {
 }
 
 const discard = () => document.querySelector('[role="dialog"][aria-label="Discard cards"]:not([inert] *)');
+const readout = () => document.querySelector('[role="img"][aria-label^="Last roll:"]');
 
 it.each([true, false])('holds the discard dialog until the seven lands (intermediate update: %s)', async (intermediate) => {
   show(beforeThrow);
@@ -104,11 +106,17 @@ it.each([true, false])('holds the discard dialog until the seven lands (intermed
   act(() => onCommit(id));
   if (intermediate) show({ ...beforeThrow, roll: { die1: 3, die2: null } });
   show(seven);
-  expect(host.querySelector('button[aria-label="Die showing 4"]')).toBeNull();
+  // The passive readout is absent while the throw is still in flight, even
+  // with one die already known.
+  expect(readout()).toBeNull();
   expect(Boolean(discard()), 'discard dialog opened while the dice were still in flight').toBe(false);
 
   act(() => onSettled(id));
   expect(discard()?.textContent).toContain('discard 4 of them');
+  // Exactly one readout, with the real values and the wind allowance.
+  const settled = host.querySelectorAll('[role="img"][aria-label^="Last roll:"]');
+  expect(settled).toHaveLength(1);
+  expect(settled[0].getAttribute('aria-label')).toBe('Last roll: 3 and 4. Wind: 4.');
 });
 
 it('holds the discard and robber notices for a seat watching the throw', async () => {
@@ -163,6 +171,66 @@ it('does not show the winner until the finishing roll lands', async () => {
 it('shows the discard immediately when joining after the roll', () => {
   show(seven);
   expect(discard()?.textContent).toContain('discard 4 of them');
+});
+
+it('shows the readout once, with no focusable control inside it, after settlement', async () => {
+  show(beforeThrow);
+  const { onCommit, onSettled } = await engineCallbacks();
+  const [id] = engine.offer.mock.lastCall!;
+  act(() => onCommit(id));
+  show(seven);
+  expect(readout()).toBeNull();
+
+  act(() => onSettled(id));
+  const settled = host.querySelectorAll('[role="img"][aria-label^="Last roll:"]');
+  expect(settled).toHaveLength(1);
+  // A passive instrument: nothing inside it can be focused or clicked.
+  expect(settled[0].querySelector('button, [tabindex], a, input')).toBeNull();
+});
+
+it('keeps the readout on a completed reload (no throw in flight)', () => {
+  show(seven);
+  const settled = host.querySelectorAll('[role="img"][aria-label^="Last roll:"]');
+  expect(settled).toHaveLength(1);
+  expect(settled[0].getAttribute('aria-label')).toBe('Last roll: 3 and 4. Wind: 4.');
+});
+
+it('shows the readout to a seat watching someone else roll', async () => {
+  show(beforeThrow, observer.name);
+  const { onSettled } = await engineCallbacks();
+  show(seven, observer.name);
+  const [id] = engine.throwIn.mock.lastCall!;
+  expect(readout()).toBeNull();
+
+  act(() => onSettled(id));
+  expect(host.querySelectorAll('[role="img"][aria-label^="Last roll:"]')).toHaveLength(1);
+});
+
+it('renders nothing on the next unrolled turn', () => {
+  const nextTurn: PublicGameRoom = {
+    ...beforeThrow,
+    roll: { die1: null, die2: null },
+    turnState: { ...beforeThrow.turnState, player: observer.name, dicePlayerIndex: 1 },
+  };
+  show(nextTurn);
+  expect(readout()).toBeNull();
+});
+
+it('drops the wind row when ships are disabled', () => {
+  const noShips: PublicGameRoom = { ...seven, shipsEnabled: false };
+  show(noShips);
+  const settled = host.querySelectorAll('[role="img"][aria-label^="Last roll:"]');
+  expect(settled).toHaveLength(1);
+  expect(settled[0].getAttribute('aria-label')).toBe('Last roll: 3 and 4.');
+  expect(settled[0].textContent).not.toContain('wind');
+});
+
+it.each([
+  { die1: 1, die2: 1, wind: 1 },
+  { die1: 6, die2: 6, wind: 6 },
+])('names the wind allowance for $die1 + $die2', ({ die1, die2, wind }) => {
+  show({ ...seven, roll: { die1, die2 } });
+  expect(readout()?.getAttribute('aria-label')).toBe(`Last roll: ${die1} and ${die2}. Wind: ${wind}.`);
 });
 
 // ---------------------------------------------------------------- wall breach reveal
@@ -224,7 +292,7 @@ const pendingShot = {
   ...breachRoom,
   cannonShot: {
     kind: 'wall', cannonId: 'gun', shooterName: roller.name, edgeId: 'ab',
-    wallOwnerName: observer.name, roll: null, explosive: false, threshold: 4, breached: false,
+    wallOwnerName: observer.name, roll: null, threshold: 4, breached: false,
   } satisfies CannonWallShot,
 };
 
@@ -739,18 +807,6 @@ it('goes straight to the wall replay if the dice engine fails to start', async (
   expect(wallImage()).not.toBeNull();
   act(() => travels[0].finish());
   expect(wallImage()).toBeNull();
-});
-
-it('applies an enemy Explosive shot without waiting for dice or impact', async () => {
-  show(breachRoom);
-  await engineCallbacks();
-  show({
-    ...breachedRoom,
-    cannonShot: { ...pendingShot.cannonShot, explosive: true, breached: true },
-  });
-  expect(wallImage()).toBeNull();
-  expect(engine.offer).not.toHaveBeenCalled();
-  expect(engine.throwIn).not.toHaveBeenCalled();
 });
 
 it('lands a missing settlement callback via the tray watchdog, but still waits for impact', async () => {

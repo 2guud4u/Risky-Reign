@@ -209,6 +209,12 @@ export interface BattleRoundPair {
 export interface BattleState {
   /** Player name who started the attack. */
   attacker: string;
+  /**
+   * Set when the attacker held The Warmonger bonus at initiation: the
+   * attacker wins the dice ties of this battle (normal melee pairs and
+   * cannon ranged duels). Absent otherwise.
+   */
+  warmongerAttacker?: boolean;
   /** Player name defending (owner of the settlement). */
   defender: string;
   /** Vertex where combat is taking place. */
@@ -249,7 +255,7 @@ export interface BattleState {
 /**
  * Win/loss verdict plus the per-side casualty tally behind it. Produced by
  * `resolveBattleOutcome` (utils/battle/outcome.ts) — the single source for
- * the winner rule, shared by the server's battlesWon credit and the battle
+ * the winner rule, shared by the server's forfeit marking and the battle
  * window's outcome panel.
  */
 export interface BattleOutcome {

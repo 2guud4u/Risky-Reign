@@ -8,7 +8,7 @@ import { presentPendingActions } from './game/pendingPresentation';
 import ResourceGainLayer from '../components/ResourceGainLayer';
 import ResourceSpendLayer from '../components/ResourceSpendLayer';
 import ResourceDisplay from './ResourceDisplay';
-import Dice from '../components/ui/Dice';
+import { DiePips } from '../components/ui/Dice';
 import GameIcon from '../components/ui/GameIcon';
 import ActionBubbles from '../components/board/ActionBubbles';
 import { useBoardActions } from '../board/actions';
@@ -208,19 +208,16 @@ const GameScreen: React.FC<{ rollId: string }> = ({ rollId }) => {
     setHostPassword('');
     setLobbyPassword('');
   };
-  const roll = gameRoom.roll;
-  const bothRolled = roll.die1 !== null && roll.die2 !== null;
+  const { die1, die2 } = gameRoom.roll;
+  // A settled turn roll: both faces known and no throw still in the air.
+  const bothRolled = die1 !== null && die2 !== null;
   // Wind: how many vertices any ship can sail this turn — ceil(dice/2), the
   // same allowance the server grants each ship (Rules.md "Wind Movement").
-  const wind = bothRolled ? shipStepsForTurn(roll) : null;
+  // Only meaningful when the room actually plays with ships.
+  const wind = bothRolled && gameRoom.shipsEnabled ? shipStepsForTurn({ die1, die2 }) : null;
   return (
     <div>
-      {/* Corner stack: the ⚙️ menu button. The dice are white discs the same
-          size as the gear, so the corner reads as one control column — the
-          last-roll stack itself lives in the board wrapper below (on tall
-          viewports directly above this gear, on short/landscape ones beside
-          it): stacked here it would run over the 👤 Players button below
-          448px viewport height. */}
+      {/* Corner stack: the ⚙️ menu button. */}
       <div className={`fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] ${menuOpen ? 'z-[82]' : 'z-50'}`}>
         <GearMenu label="Menu" open={menuOpen} onOpenChange={setMenuOpen} title={`Room ${gameRoom.id}`}>
           <Button
@@ -231,7 +228,7 @@ const GameScreen: React.FC<{ rollId: string }> = ({ rollId }) => {
             onClick={toggleFollowBattles}
           >
             Follow battles
-            <span className={`ml-auto grid h-5 w-5 place-items-center rounded border ${followBattles ? 'border-sky bg-sky text-white' : 'border-ink-faint'}`} aria-hidden="true">
+            <span className={`ml-auto grid h-5 w-5 place-items-center rounded border ${followBattles ? 'border-sky-on bg-sky-on text-white' : 'border-ink-faint'}`} aria-hidden="true">
               {followBattles && <Check size={14} strokeWidth={3} />}
             </span>
           </Button>
@@ -345,36 +342,35 @@ const GameScreen: React.FC<{ rollId: string }> = ({ rollId }) => {
             onDevTarget={handleDevTarget}
           />
           <ResourceDisplay />
-          {/* Last-roll result strip (see the corner stack). Tall viewports
-              (≥448px high — where the stack above the gear clears the 👤
-              Players button) get the original look: one column right above
-              the gear, its bottom 8px over the gear's top. Short/landscape
-              viewports move it into the empty strip beside the gear, one
-              column hugging the bottom edge — a two-face result fits the
-              108px there; with the wind disc it docks above the gear
-              instead, clear of both the gear and the 👤 Players button
-              (which ends at 224px from the top). */}
+          {/* Last-roll readout: a passive instrument (not a roll control), so
+              it renders nothing focusable and hands every gesture to the
+              board. Anchored to the same viewport corner as the gear through
+              a named container; `.roll-readout` in index.css fits it into the
+              free space beside/above the gear without a JS resize listener. */}
           {bothRolled && !diceBusy && (
-            <div
-              className={`absolute z-10 w-12 flex flex-col items-center gap-1.5 [&>*]:shrink-0
-                [@media(max-height:447px)]:bottom-[max(0.75rem,env(safe-area-inset-bottom))]
-                [@media(max-height:447px)]:justify-end
-                [@media(max-height:447px)]:left-[calc(max(0.75rem,env(safe-area-inset-left))+3.5rem)]
-                [@media(min-height:448px)]:bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+3.5rem)]
-                [@media(min-height:448px)]:left-[max(0.75rem,env(safe-area-inset-left))]`}
-            >
-              {gameRoom.shipsEnabled && wind !== null && (
-                <div
-                  className="w-12 h-12 rounded-full bg-canvas-raised border-2 border-sky-soft/70 shadow-pop flex items-center justify-center relative overflow-hidden"
-                  title={`Wind: ${wind} — how many vertices each ship can sail this Action phase`}
-                >
-                  {/* Wind glyph as the disc's background; the number sits on top. */}
-                  <GameIcon name="wind" size={48} className="absolute inset-0 text-sky/25" />
-                  <span className="relative text-sky font-bold text-lg leading-none">{wind}</span>
-                </div>
-              )}
-              <Dice value={roll.die1} size={48} circle />
-              <Dice value={roll.die2} size={48} circle />
+            <div className="roll-readout-anchor pointer-events-none z-10 select-none">
+              <div
+                role="img"
+                aria-label={`Last roll: ${die1} and ${die2}.${wind !== null ? ` Wind: ${wind}.` : ''}`}
+                className={`roll-readout ${wind !== null ? 'roll-readout--wind' : ''} flex w-12 flex-col items-center justify-center gap-1.5 rounded-md bg-canvas-raised shadow-card ring-1 ring-inset ring-ink-faint/40 ${
+                  wind !== null ? 'h-16' : 'h-[38px]'
+                }`}
+              >
+                <span className="flex gap-0.5">
+                  <span className="w-[18px] h-[18px] bg-ink text-canvas-raised rounded-[4px] flex items-center justify-center">
+                    <DiePips value={die1} size={18} fill="currentColor" />
+                  </span>
+                  <span className="w-[18px] h-[18px] bg-ink text-canvas-raised rounded-[4px] flex items-center justify-center">
+                    <DiePips value={die2} size={18} fill="currentColor" />
+                  </span>
+                </span>
+                {wind !== null && (
+                  <span className="flex items-center gap-0.5 text-sky">
+                    <GameIcon name="wind" size={20} />
+                    <span className="text-lg font-bold tabular-nums leading-none">{wind}</span>
+                  </span>
+                )}
+              </div>
             </div>
           )}
           {/* Trade window, opened from the 🔄 button in the top-left corner. */}

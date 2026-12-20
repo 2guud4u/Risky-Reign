@@ -72,7 +72,7 @@ export const sameGate = (a: WallGateState, b: WallGateState) =>
 
 const sameShot = (a: CannonShotState, b: CannonShotState): boolean =>
   (a.kind === 'wall'
-    ? b.kind === 'wall' && a.cannonId === b.cannonId && a.edgeId === b.edgeId && a.explosive === b.explosive
+    ? b.kind === 'wall' && a.cannonId === b.cannonId && a.edgeId === b.edgeId
     : b.kind !== 'wall' && a.cannonId === b.cannonId && targetOf(a) === targetOf(b) && a.chained === b.chained);
 
 const sameBattle = (a: BattleState, b: BattleState) =>
@@ -81,9 +81,9 @@ const sameBattle = (a: BattleState, b: BattleState) =>
 const duelComplete = (shot: CannonDuelShot) =>
   shot.cannonRoll !== null && shot.victims.every((v) => v.roll !== null);
 
-/** A rolled Single wall shot's record: resolved, not Explosive. */
+/** A rolled wall shot's record: resolved (the breach die has landed). */
 const rolledWallOf = (shot: CannonShotState | null | undefined): CannonWallShot | null =>
-  shot && shot.kind === 'wall' && !shot.explosive && shot.roll !== null ? shot : null;
+  shot && shot.kind === 'wall' && shot.roll !== null ? shot : null;
 
 /**
  * Classify one broadcast transition: which roll completed between `before`

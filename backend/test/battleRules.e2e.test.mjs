@@ -173,7 +173,7 @@ const committed = (battle, side) =>
 const aliveOn = (room, v) =>
   Object.values(room.board.soldiers).filter((s) => s.vertexId === v);
 const snap = (room) =>
-  JSON.stringify({ b: room.board, t: room.turnState, w: room.battlesWon });
+  JSON.stringify({ b: room.board, t: room.turnState, w: room.battlesInitiated });
 
 // ── 1. pairing order ────────────────────────────────────────────────────
 test("pairing: 3 attackers vs 1 defender — highest-to-highest pairs index-to-index, reserves untouched", () => {
@@ -195,7 +195,7 @@ test("pairing: 3 attackers vs 1 defender — highest-to-highest pairs index-to-i
   assert.ok(room.board.soldiers[atk[1].id], "reserve attacker untouched");
   assert.ok(room.board.soldiers[atk[2].id], "reserve attacker untouched");
   assert.equal(common.resolveBattleOutcome(battle).winner, "A", "the attacker wins");
-  assert.equal(room.battlesWon.A, 1);
+  assert.equal(room.battlesInitiated.A, 1, "the initiation is counted");
 });
 
 test("pairing: 1 attacker vs 3 defenders — highest defender pairs, reserves untouched", () => {
@@ -217,7 +217,7 @@ test("pairing: 1 attacker vs 3 defenders — highest defender pairs, reserves un
   assert.ok(room.board.soldiers[def[1].id], "surplus defender untouched");
   assert.ok(room.board.soldiers[def[2].id], "surplus defender untouched");
   assert.equal(common.resolveBattleOutcome(battle).winner, null, "reserves still stand");
-  assert.equal(room.battlesWon.A ?? 0, 0);
+  assert.equal(room.battlesInitiated.A, 1, "the initiation is counted regardless of outcome");
 });
 
 test("pairing: 2v2 with interleaved values pairs highest-to-highest, index to index", () => {
@@ -239,8 +239,7 @@ test("pairing: 2v2 with interleaved values pairs highest-to-highest, index to in
   assert.equal(committed(battle, "A")[atk[0].id].injured, true);
   assert.equal(committed(battle, "B")[def[1].id].injured, true);
   assert.equal(common.resolveBattleOutcome(battle).winner, null, "both sides still stand");
-  assert.equal(room.battlesWon.A ?? 0, 0);
-  assert.equal(room.battlesWon.B ?? 0, 0);
+  assert.equal(room.battlesInitiated.A, 1, "the initiation is counted regardless of outcome");
 });
 
 // ── 2. MAX_PER_ROUND front line ─────────────────────────────────────────
@@ -277,7 +276,7 @@ test("front line: 5v5 — only the first 3 of each side roll, the round still re
     "reserves never rolled in round 1",
   );
   assert.equal(common.resolveBattleOutcome(battle).winner, null);
-  assert.equal(room.battlesWon.A ?? 0, 0);
+  assert.equal(room.battlesInitiated.A, 1, "the initiation is counted regardless of outcome");
   // The defender reserves are now the front line (the injured dropped out).
   assert.deepEqual(
     common.activeSoldiersOf(battle, "B").map((s) => s.soldier.id),
@@ -392,7 +391,7 @@ test("injured mix: only the healthy defender fights; the battle ends when it fal
   // fought: they stay injured on the vertex.
   const battle2 = driveRound(room, atk, [def[2]], [6], [5]);
   assert.equal(battle2.phase, "finished", "the injured defender is not standing → decided");
-  assert.equal(room.battlesWon.A, 1, "the attacker is credited");
+  assert.equal(room.battlesInitiated.A, 1, "the initiation is counted");
   common.applyRoundCasualties(room.board, battle2);
   assert.equal(room.board.soldiers[def[0].id]?.injured, true, "injured defender 1 survives, injured");
   assert.equal(room.board.soldiers[def[1].id]?.injured, true, "injured defender 2 survives, injured");
@@ -443,7 +442,7 @@ test("injured fight: attacking an all-injured group is a roll-off — defender h
     assert.equal(room.board.soldiers[def[0].id].injured, true, "still injured");
     assert.ok(room.board.soldiers[def[1].id], "second escaped defender survives");
     assert.equal(common.resolveBattleOutcome(battle).winner, "B", "injured win by escaping");
-    assert.equal(room.battlesWon.B, 1);
+    assert.equal(room.battlesInitiated.A, 1, "A initiated the fight");
   }
   // Case 2: defender rolls lower or equal → they die.
   {
@@ -501,17 +500,17 @@ test("injured fight: the whole injured group is committed and rolls off together
 });
 
 // ── 5. cannon in melee ──────────────────────────────────────────────────
-test("cannon melee: pairs by its roll, wins ties, dies on any lost roll", () => {
-  // Rule 57: a cannon pairs by its roll, WINS its ties, and dies on ANY lost
-  // roll — cannons are never injured. Rule 37 still governs the loser's fate:
-  // a loser is injured unless the winner's roll is 2+ higher. So a cannon that
-  // WINS a tie (margin 0) injures its opponent rather than killing it, and a
-  // cannon that LOSES dies outright.
+test("cannon melee: pairs by its roll, loses ties, dies on any lost roll", () => {
+  // Rule 57 (as amended): a cannon pairs by its roll, LOSES its ties (the
+  // defender takes them), and dies on ANY lost roll — cannons are never
+  // injured. Rule 37 still governs the loser's fate: a loser is injured
+  // unless the winner's roll is 2+ higher. A cannon that LOSES a tie dies
+  // outright; a tied pair the defender wins by the normal tie rule.
   const cases = [
     // [attacker type, attacker die, defender type, defender die, expected outcome]
-    ["cannon", 4, "infantry", 4, "injureDefender"], // cannon wins the tie; margin 0 → injured
+    ["cannon", 4, "infantry", 4, "killAttacker"], // the cannon loses the tie → dies (any lost roll)
     ["cannon", 4, "infantry", 5, "killAttacker"], // cannon dies on ANY lost roll
-    ["infantry", 4, "cannon", 4, "injureAttacker"], // defender cannon wins the tie
+    ["infantry", 4, "cannon", 4, "injureAttacker"], // the defender cannon wins the tie; the attacker is injured
     ["cannon", 4, "cannon", 5, "killAttacker"], // cannon vs cannon: lost roll → dies
     ["cannon", 6, "cannon", 4, "killDefender"], // cannon vs cannon: won roll kills
     ["cannon", 6, "infantry", 4, "killDefender"], // margin 2 → the defender dies
@@ -563,7 +562,7 @@ test("injured attacker: an injured soldier is refused as an attacker, and a just
 });
 
 // ── 7. forfeit / early end ──────────────────────────────────────────────
-test("forfeit: ending an undecided battle credits the defender and marks the attacker as having fled", () => {
+test("forfeit: ending an undecided battle marks the attacker as having fled", () => {
   // 3 attackers vs 5 defenders: round 1 (6,6,6 vs 5,5,5) injures the front
   // three defenders, but the defender reserves (4, 5) are standing → the
   // battle is undecided (betweenRounds). The attacker then ends it early.
@@ -571,16 +570,14 @@ test("forfeit: ending an undecided battle credits the defender and marks the att
   startAtk(room, atk.map((s) => s.id), v);
   const battle = driveRound(room, atk, def.slice(0, 3), [6, 6, 6], [5, 5, 5]);
   assert.equal(battle.phase, "betweenRounds", "defender reserves still stand → undecided");
-  assert.equal(room.battlesWon.A ?? 0, 0);
-  assert.equal(room.battlesWon.B ?? 0, 0);
+  assert.equal(room.battlesInitiated.A, 1, "the initiation was counted at start");
   const end = run(room, "endBattle", "A");
   assert.equal(end.error, undefined);
   const finished = room.battleState;
   assert.equal(finished.phase, "finished");
   assert.equal(finished.forfeitedBy, "A", "the attacker forfeited");
   assert.equal(common.resolveBattleOutcome(finished).winner, "B");
-  assert.equal(room.battlesWon.B, 1, "the defender is credited the Conqueror win");
-  assert.equal(room.battlesWon.A ?? 0, 0);
+  assert.equal(room.battlesInitiated.A, 1, "no re-credit on the forfeit");
 });
 
 test("forfeit: a decided battle is never flipped into a forfeit by a later endBattle", () => {
@@ -589,36 +586,34 @@ test("forfeit: a decided battle is never flipped into a forfeit by a later endBa
   // Round 1: attacker 6, defender 4 → defender dies; battle auto-finishes.
   driveRound(room, atk, def, [6], [4]);
   assert.equal(room.battleState.phase, "finished");
-  assert.equal(room.battlesWon.A, 1);
-  // A later endBattle must not re-credit or re-mark the battle.
+  assert.equal(room.battlesInitiated.A, 1);
+  // A later endBattle must not re-mark the battle.
   const end = run(room, "endBattle", "A");
   assert.ok(end.error, "a finished battle cannot be ended again");
-  assert.equal(room.battlesWon.A, 1, "no double credit");
-  assert.equal(room.battlesWon.B ?? 0, 0, "the defender is NOT credited");
   assert.equal(room.battleState.forfeitedBy, undefined);
   assert.equal(common.resolveBattleOutcome(room.battleState).winner, "A");
 });
 
-// ── 8. Conqueror credit ─────────────────────────────────────────────────
-test("conqueror: recordBattleWin credits exactly one win per decided battle and never a mutual wipeout", () => {
+// ── 8. Warmonger initiation credit ──────────────────────────────────────
+test("warmonger: startAttack credits exactly one initiation per battle, whatever the outcome", () => {
   // Decided: attacker wins (defender killed).
   const { room, v, atk, def } = garrisonRoom(1, 1);
   startAtk(room, atk.map((s) => s.id), v);
   driveRound(room, atk, def, [6], [4]);
-  assert.equal(room.battlesWon.A, 1, "one credit");
+  assert.equal(room.battlesInitiated.A, 1, "one credit");
   // The decided-battle winner is stable across repeat outcome reads.
   assert.equal(common.resolveBattleOutcome(room.battleState).winner, "A");
   assert.equal(common.resolveBattleOutcome(room.battleState).winner, "A");
 
-  // Defender wins: attacker killed.
+  // Defender wins: the attacker's initiation still counts.
   const g = garrisonRoom(1, 1);
   const { room: r2, v: v2, atk: a2, def: d2 } = g;
   startAtk(r2, a2.map((s) => s.id), v2);
   driveRound(r2, a2, d2, [2], [6]);
   assert.equal(r2.battleState.phase, "finished");
   assert.equal(common.resolveBattleOutcome(r2.battleState).winner, "B");
-  assert.equal(r2.battlesWon.B, 1);
-  assert.equal(r2.battlesWon.A ?? 0, 0);
+  assert.equal(r2.battlesInitiated.A, 1, "the attacker is credited for starting");
+  assert.equal(r2.battlesInitiated.B ?? 0, 0, "the defender is not credited");
 
   // A cannon pair can never be a mutual wipeout: a cannon dies on ANY lost
   // roll, so exactly one side's cannon always stands. 2v2 cannons, dice
@@ -628,7 +623,7 @@ test("conqueror: recordBattleWin credits exactly one win per decided battle and 
   //          margin >= 2 or against a cannon, so a margin-1 win INJURES.
   // One injured cannon is not standing, but the battle is not decided either
   // (the attacker still has no living troop, the defender has an injured one),
-  // so it sits in betweenRounds and credits nobody until it is committed.
+  // so it sits in betweenRounds.
   const g3 = garrisonRoom(2, 2);
   const { room: r3, v: v3, atk: a3, def: d3 } = g3;
   a3[0].type = "cannon";
@@ -646,8 +641,7 @@ test("conqueror: recordBattleWin credits exactly one win per decided battle and 
   assert.equal(r3.board.soldiers[a3[0].id], undefined, "the losing attacker cannon is gone");
   assert.equal(r3.board.soldiers[d3[1].id], undefined, "the losing defender cannon is gone");
   assert.equal(common.resolveBattleOutcome(wipe).winner, null, "no side stands: no winner");
-  assert.equal(r3.battlesWon.A ?? 0, 0, "no credit while undecided");
-  assert.equal(r3.battlesWon.B ?? 0, 0, "no credit while undecided");
+  assert.equal(r3.battlesInitiated.A, 1, "the initiation is counted at start, not at resolution");
 });
 
 // ── 9. freeze ───────────────────────────────────────────────────────────
@@ -762,7 +756,7 @@ test("exitBattle: only clears a finished battle; any socket may dismiss it", () 
   assert.equal(room.battleState, null);
   open(room);
   assert.equal(room.battleState, null, "nothing left to dismiss");
-  assert.equal(room.battlesWon.A, 1, "the win survived dismissal");
+  assert.equal(room.battlesInitiated.A, 1, "the initiation survived dismissal");
 });
 
 test("exitBattle: a pending post-win robber move survives the dismissal", () => {

@@ -3,9 +3,9 @@ import { sideOf } from './state';
 
 /**
  * The winner-of-the-battle rule — the single source of truth shared by the
- * server (credits `battlesWon` toward the Conqueror bonus) and the UI (the
- * outcome panel). Keep every "who won" decision here; consumers must not
- * re-derive the winner locally.
+ * server (marks a forfeited battle) and the UI (the outcome panel). Keep
+ * every "who won" decision here; consumers must not re-derive the winner
+ * locally.
  */
 
 /**

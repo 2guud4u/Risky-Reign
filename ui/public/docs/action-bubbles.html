@@ -76,9 +76,8 @@ h2{font-size:12px;color:var(--accent);margin:22px 0 6px;text-transform:uppercase
         <span class="gate">→ single: per enemy-kind chip <span class="leaf">cannonAttack(cannon, target)</span><br>
         → chain: per reachable vertex chip <span class="leaf">cannonSplash(cannon, vertex)</span> · SplashPrice<br>
         <b>gate:</b> stationed cannon picked · one shared menu per vertex</span></li>
-      <li>▸ <span class="k">attack-wall</span> <span class="fam">combat</span> menu → 2 pinned submenus<br>
-        <span class="gate">→ breach: roll wallHitTarget+ <span class="leaf">cannonAttackWall(id, edge, false)</span><br>
-        → blast: ExplosiveShotPrice, no roll <span class="leaf">cannonAttackWall(id, edge, true)</span><br>
+      <li>▸ <span class="k">attack-wall</span> <span class="fam">combat</span> menu → per-edge chips<br>
+        <span class="gate">→ breach: roll wallHitTarget+ <span class="leaf">cannonAttackWall(id, edge)</span><br>
         <b>gate:</b> cannonsEnabled && wallsEnabled && adjacent wall edge exists</span></li>
       <li>▸ <span class="k">downgrade-cannon</span> <span class="fam">other</span> <span class="leaf">downgradeCannon(id)</span><br><span class="gate"><b>gate:</b> picked cannons</span></li>
     </ul>
@@ -112,7 +111,7 @@ h2{font-size:12px;color:var(--accent);margin:22px 0 6px;text-transform:uppercase
 
 <h2>Simplification hotspots</h2>
 <div class="note">
-· <b>two-level menus</b>: fire→{single,chain}→targets and attack-wall→{single,explosive}→edges are the only nested choiceGroups — everything else is flat.<br>
+· <b>two-level menus</b>: fire→{single,chain}→targets is the only nested choiceGroup — everything else is flat.<br>
 · <b>firstAllowed pattern</b> repeats for capture / robber-fight / station / unstation / downgrade / disembark — one "pick first eligible soldier" helper already exists; the per-action check wiring is the bulk. <b>attackMenu()</b> is now shared by soldierActions + cannonActions.<br>
 · <b>feature gates</b>: cannonsEnabled, wallsEnabled, shipsEnabled each wrap whole blocks — three independent flags, not one.<br>
 · <b>phase matrix</b>: Build vs Action vs SetUp gates are scattered per-action; a phase→allowed-actions table could replace ~10 inline checks.<br>

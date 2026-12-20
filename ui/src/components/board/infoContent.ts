@@ -4,6 +4,8 @@ import {
   BONUS_VP,
   CANNON_WALL_HIT,
   CONQUEROR_MIN,
+  WARMONGER_MIN,
+  WARMONGER_VP,
   CannonUpgradePrice,
   CityPrice,
   DEVELOPMENT_CARD_DISTRIBUTION,
@@ -130,7 +132,7 @@ export function buildInfoEntries({ flags, turnMode }: InfoContext): InfoEntry[] 
       keywords: 'artillery shoot fire shot station chain',
       bullets: [
         'Upgrade a healthy soldier on your settlement or city. It starts out unstationed, and it can only move while unstationed.',
-        'Station it to fire. Pick a direction to shoot an adjacent vertex: a margin of **2 or more** kills, **1** injures, and cannons win ties.',
+        'Station it to fire. Pick a direction to shoot an adjacent vertex: a margin of **2 or more** kills, **1** injures, and a tie misses (The Warmonger’s shots win their ties).',
         `Chain shot (${priceWords(SplashPrice)}): rolls against every soldier on the target vertex, including yours.`,
         ...only(walls, `Next to a wall, it rolls **${CANNON_WALL_HIT}+** to breach it back into a road.`),
         'Unstationing it or downgrading it back to a soldier spends its action. Shots are final and can’t be undone.',
@@ -253,7 +255,7 @@ export function buildInfoEntries({ flags, turnMode }: InfoContext): InfoEntry[] 
       bullets: [
         `Only the first **${MAX_PER_ROUND}** standing troops per side fight each round. The rest are reserves who step up as the front line falls.`,
         'Each fighter clicks their own die.',
-        `**The defender wins ties.**${cannons ? ' A cannon wins its ties against soldiers.' : ''}`,
+        `**The defender wins ties** — unless the attacker holds The Warmonger, who wins their battles’ ties.${cannons ? ' Cannons never win their ties.' : ''}`,
       ],
     },
     {
@@ -414,7 +416,8 @@ export function buildInfoEntries({ flags, turnMode }: InfoContext): InfoEntry[] 
     score('score-vp', 'star', 'Victory Point card', 1, 'Counted as soon as you draw it.', 'Points on the board'),
     score('bonus-road', 'road', 'Longest Road', BONUS_VP, `The longest unbroken road chain, at least ${LONGEST_ROAD_MIN} roads.`, 'Bonuses'),
     score('bonus-army', 'knight', 'Largest Army', BONUS_VP, `The most soldiers on the board, at least ${LARGEST_ARMY_MIN}.`, 'Bonuses'),
-    score('bonus-conqueror', 'crown', 'Conqueror', BONUS_VP, `The most battles won against players, at least ${CONQUEROR_MIN}.`, 'Bonuses'),
+    score('bonus-conqueror', 'crown', 'Conqueror', BONUS_VP, `The most enemy settlements/cities captured, at least ${CONQUEROR_MIN}.`, 'Bonuses'),
+    score('bonus-warmonger', 'attack', 'The Warmonger', WARMONGER_VP, `The most battles initiated against players, at least ${WARMONGER_MIN}. The holder wins the dice ties of battles they initiate.`, 'Bonuses'),
     ...only<InfoEntry>(
       ships,
       score('bonus-admiral', 'ship', 'The Admiral', ADMIRAL_VP, `The largest fleet, at least ${ADMIRAL_MIN} ships. Each of your ships gains +1 wind.`, 'Bonuses'),

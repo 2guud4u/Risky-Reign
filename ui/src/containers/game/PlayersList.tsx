@@ -24,7 +24,9 @@ const PlayersList: React.FC<PlayersListProps> = ({ players, board, bonuses, curr
         const hasArmy = bonuses?.hasLargestArmy?.[player.name] ?? false;
         const roadLen = bonuses?.longestRoad?.[player.name] ?? 0;
         const hasWar = bonuses?.hasConqueror?.[player.name] ?? false;
-        const battlesWon = bonuses?.battlesWon?.[player.name] ?? 0;
+        const captures = bonuses?.capturesCounted?.[player.name] ?? 0;
+        const hasWarmonger = bonuses?.hasWarmonger?.[player.name] ?? false;
+        const battlesInitiated = bonuses?.battlesInitiated?.[player.name] ?? 0;
         const hasAdmiral = bonuses?.hasAdmiral?.[player.name] ?? false;
         const fleetSize = bonuses?.fleetSize?.[player.name] ?? 0;
         const hasWall = bonuses?.hasGreatWall?.[player.name] ?? false;
@@ -58,8 +60,13 @@ const PlayersList: React.FC<PlayersListProps> = ({ players, board, bonuses, curr
                   </span>
                 )}
                 {hasWar && (
-                  <span className="text-clay font-semibold" title={`Conqueror: ${battlesWon} battles won (+2 VP)`}>
+                  <span className="text-clay font-semibold" title={`Conqueror: ${captures} enemy buildings captured (+2 VP)`}>
                     <GameIcon name="crown" size={12} />
+                  </span>
+                )}
+                {hasWarmonger && (
+                  <span className="text-clay font-semibold" title={`The Warmonger: ${battlesInitiated} battles initiated (+1 VP, wins battle ties)`}>
+                    <GameIcon name="attack" size={12} />
                   </span>
                 )}
                 {hasAdmiral && (
@@ -72,9 +79,9 @@ const PlayersList: React.FC<PlayersListProps> = ({ players, board, bonuses, curr
                     <GameIcon name="wall" size={12} className="inline" />{wallRun}
                   </span>
                 )}
-                {battlesWon > 0 && (
-                  <span className="text-clay font-semibold" title={`Battles won: ${battlesWon}`}>
-                    <GameIcon name="trophy" size={12} className="inline" />{battlesWon}
+                {battlesInitiated > 0 && (
+                  <span className="text-clay font-semibold" title={`Battles initiated: ${battlesInitiated}`}>
+                    <GameIcon name="trophy" size={12} className="inline" />{battlesInitiated}
                   </span>
                 )}
                 {(player.victoryPoints ?? 0) > 0 && (

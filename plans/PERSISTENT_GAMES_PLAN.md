@@ -81,7 +81,7 @@ Timestamps on the persisted row: `created_at`, `updated_at`, `last_activity_at`,
 | `battleState` | ✅ snapshot | Plain data; a battle resumes mid-round |
 | `tradeOffers` | ✅ snapshot | |
 | `devCardDeck` (order) | ✅ snapshot | Never sent to clients; stays server-side |
-| `robberBag`, `bankSupply`, `battlesWon`, `pointsToWin`, `winner` | ✅ snapshot | |
+| `robberBag`, `bankSupply`, `capturesCounted`, `battlesInitiated`, `pointsToWin`, `winner` | ✅ snapshot | |
 | `bonuses` | ✅ snapshot | **Must** persist: `applyBonuses` adjusts VP by diffing against the previous bonuses, so dropping them would double-count VP |
 | `players[]`: name, color, resources, devCards, VP, eliminated, freeRoadsLeft, devCardsBoughtThisTurn | ✅ snapshot (array order preserved: seat order = host order) | |
 | `players[].token` (seat token) | ❌ runtime | Re-issued when a seat is claimed; only used for reloads within a session |

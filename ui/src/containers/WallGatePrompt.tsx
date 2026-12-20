@@ -127,7 +127,7 @@ function NameChip({ name, color, mine }: { name: string; color: string | undefin
 
 /** An empty die slot: the value isn't known (or isn't revealed) yet. */
 const DieSlot: React.FC = () => (
-  <div className="w-9 h-9 rounded-full border-2 border-dashed border-ink-faint/50 grid place-items-center text-ink-faint text-md font-bold">
+  <div className="w-9 h-9 rounded-full border-2 border-dashed border-ink-faint/50 grid place-items-center text-ink-muted text-md font-bold">
     ?
   </div>
 );
@@ -176,21 +176,21 @@ const WallGateBarInner: React.FC<WallGateBarProps> = ({ gate, step, mine, gateRo
           <h2 className="m-0 flex flex-col gap-1 min-w-0">
             <span className="flex items-center gap-2 min-w-0">
               <NameChip name={gate.crosserName} color={colorOf(gate.crosserName)} mine={gate.crosserName === me} />
-              <GameIcon name="wall" size={16} className="text-ink-faint shrink-0" />
+              <GameIcon name="wall" size={16} className="text-ink-muted shrink-0" />
               <NameChip name={gate.wallOwnerName} color={colorOf(gate.wallOwnerName)} mine={gate.wallOwnerName === me} />
             </span>
-            <span className="text-2xs uppercase tracking-wide text-ink-faint font-semibold">
+            <span className="text-2xs uppercase tracking-wide text-ink-muted font-semibold">
               Wall gate · {soldier?.type === 'cannon' ? 'Cannon' : 'Soldier'} crossing
             </span>
           </h2>
           <div className="flex items-center gap-3">
             <div className="flex flex-col items-center gap-0.5">
-              <span className="text-2xs uppercase tracking-wide text-ink-faint font-semibold">Guess</span>
+              <span className="text-2xs uppercase tracking-wide text-ink-muted font-semibold">Guess</span>
               {gate.guess !== null ? <Dice value={gate.guess} size={36} circle /> : <DieSlot />}
             </div>
-            <span className="text-ink-faint text-md font-bold">vs</span>
+            <span className="text-ink-muted text-md font-bold">vs</span>
             <div className="flex flex-col items-center gap-0.5">
-              <span className="text-2xs uppercase tracking-wide text-ink-faint font-semibold">Roll</span>
+              <span className="text-2xs uppercase tracking-wide text-ink-muted font-semibold">Roll</span>
               {revealed ? <Dice value={gate.roll} size={36} circle /> : <DieSlot />}
             </div>
           </div>
@@ -200,7 +200,7 @@ const WallGateBarInner: React.FC<WallGateBarProps> = ({ gate, step, mine, gateRo
         {step === 'result' && revealed && (
           <div
             className={`text-center rounded-md py-1.5 font-extrabold text-base ${
-              crossed ? 'bg-moss-pale text-moss' : 'bg-clay-pale text-clay'
+              crossed ? 'bg-moss-pale text-moss-deep' : 'bg-clay-pale text-clay-deep'
             }`}
           >
             {crossed ? 'CROSSED — the soldier slips through' : 'HELD — the wall stands'}
@@ -224,7 +224,7 @@ const WallGateBarInner: React.FC<WallGateBarProps> = ({ gate, step, mine, gateRo
               </div>
             </div>
           ) : (
-            <p className="m-0 text-sm text-ink-faint italic">
+            <p className="m-0 text-sm text-ink-muted italic">
               Waiting for {gate.crosserName} to guess the roll…
             </p>
           )
@@ -240,7 +240,7 @@ const WallGateBarInner: React.FC<WallGateBarProps> = ({ gate, step, mine, gateRo
               </Button>
             </div>
           ) : (
-            <p className="m-0 text-sm text-ink-faint italic">
+            <p className="m-0 text-sm text-ink-muted italic">
               Waiting for {gate.wallOwnerName} to roll the gate die…
             </p>
           )

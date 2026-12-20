@@ -15,7 +15,6 @@ import { C } from '../../theme';
  * line. With more than one fight the rows shrink (the demo's 3-row layout).
  */
 
-const W = 480;
 const H = 240;
 const CX = 240;
 const GROUND = 205;
@@ -87,12 +86,6 @@ export interface Fight {
   sack?: boolean;
   /** The pair's clash-line row in world coords (map layout only). */
   rowY?: number;
-}
-
-export interface FightStageProps {
-  fights: Fight[];
-  /** Fired once the choreography has played out. */
-  onDone?: () => void;
 }
 
 /** What a cannonball did. A bare target (a wall) reads 'kill' as a breach
@@ -745,9 +738,8 @@ const TroopPoses: React.FC<{ id: string; troop: FightTroop; x: number; ground: n
 );
 
 /**
- * One fight row: the clash-line marker plus the pair's pose stacks. Used by
- * both the modal overlay stage (own <svg>) and the in-map layer (fragment
- * inside MiniView). `x0`/`x1` are the pair's fight spots in row coords.
+ * One fight row: the pair's pose stacks. `x0`/`x1` are the pair's fight spots
+ * in row coords; `cx` is the row's center the troops face.
  */
 const FightRow: React.FC<{
   f: Fight;
@@ -755,12 +747,10 @@ const FightRow: React.FC<{
   x0: number;
   x1: number;
   cx: number;
-  showLine: boolean;
   k: number;
   ground: number;
-}> = ({ f, i, x0, x1, cx, showLine, k, ground }) => (
+}> = ({ f, i, x0, x1, cx, k, ground }) => (
   <>
-    {showLine && <line x1={cx} y1={46} x2={cx} y2={ground} stroke={C['fight.line']} strokeWidth={2} strokeDasharray="6 5" opacity={0.6} />}
     {(['a', 'd'] as const).map((side) => {
       const x = side === 'a' ? x0 : x1;
       return (
@@ -777,56 +767,6 @@ const FightRow: React.FC<{
     })}
   </>
 );
-
-/**
- * The stage itself: rows of troop pairs on a shared ground, playing the
- * choreography from `fights`. Pairs are positioned like the demo: attacker
- * left, defender right of the center line.
- */
-export const FightStage: React.FC<FightStageProps> = ({ fights, onDone }) => {
-  const svgRef = useRef<SVGSVGElement>(null);
-  const multi = fights.length > 1;
-  const sc = multi ? 0.46 : 1;
-  // Demo spacing: attacker left, defender right of the center line.
-  const AX = 120;
-  const DX = 360;
-
-  useEffect(() => {
-    const svg = svgRef.current;
-    if (!svg) return;
-    return playFights(svg, fights, onDone);
-  }, [fights, onDone]);
-
-  return (
-    <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="h-full w-full" preserveAspectRatio="xMidYMid meet">
-      <rect x={0} y={GROUND - 4} width={W} height={H - GROUND + 4} fill={C['fight.ground']} />
-      {fights.map((f, i) => {
-        const rowY = multi ? 80 + i * 66 : GROUND;
-        const inner = (
-          <FightRow
-            f={f}
-            i={i}
-            x0={AX}
-            x1={DX}
-            cx={CX}
-            showLine
-            k={K}
-            ground={GROUND}
-          />
-        );
-        return multi ? (
-          <g key={i} data-row={i} transform={`translate(${W * (1 - sc) / 2},${rowY - GROUND * sc}) scale(${sc})`}>
-            {inner}
-          </g>
-        ) : (
-          <g key={i} data-row={i}>
-            {inner}
-          </g>
-        );
-      })}
-    </svg>
-  );
-};
 
 /** Figure heights: map troops stand TROOP_R·SOLDIER_ICON_HEIGHT tall; the
  *  stage's standing soldier is 110 row units (66 game units × K). Scaling
@@ -870,7 +810,7 @@ export const MapFightLayer: React.FC<{
         const feetY = (f.rowY ?? 0) + FEET_BELOW_LABEL;
         return (
           <g key={i} data-row={i} transform={`translate(${x - CX * MAP_K},${feetY - GROUND * MAP_K}) scale(${MAP_K})`}>
-            <FightRow f={f} i={i} x0={CX - gap} x1={CX + gap} cx={CX} showLine={false} k={K} ground={GROUND} />
+            <FightRow f={f} i={i} x0={CX - gap} x1={CX + gap} cx={CX} k={K} ground={GROUND} />
           </g>
         );
       })}

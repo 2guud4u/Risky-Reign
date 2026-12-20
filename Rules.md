@@ -11,11 +11,16 @@ Battles, robber fights, captures, and cannon shots are final. Once you commit on
 When attacking, you choose how many soldiers to attack with. Defender defend with whatever is on the defending turf. The attacker can continue attack as long as they have soldier but soldier amount is locked.
 When battling in turf with a mix between injured and full health soldiers, only the full health soldiers fight. Once they are all gone the battle ends — the injured defenders do not fight on and stay injured. Attacking them is a separate fight that needs a new action.
 When cannon splash attack on own tile, canon itself is immune but ally troops can still get hit
-When mix fight with cannon in turf, the cannon pairs by its roll like any other troop
+When mix fight with cannon in turf, the cannon pairs by its roll like any other troop — cannons never win ties
 Reroll if tie on ambiguous turf
 Attacker
 After a battle, all surviving soldiers stay where they fought — injured ones remain injured on the battle vertex
-If the attacker ends a battle early while both sides still have troops, the attacker flees and the battle counts as a defender win (it feeds the Conqueror bonus).
+If the attacker ends a battle early while both sides still have troops, the attacker flees and the battle counts as a defender win.
+
+
+Bonuses
+Conqueror: capture at least 2 enemy settlements/cities (a building counts while you hold it and its original builder was someone else) — 2 VP. The holder keeps it on a tie; a challenger must strictly exceed.
+The Warmonger: initiate at least 3 player-vs-player battles (starting an attack counts; winning is not required; robber fights don't count) — 1 VP, and the holder wins the dice ties of battles they initiate (normal melee pairs and cannon ranged duels). The holder keeps it on a tie; a challenger must strictly exceed.
 
 
 Robber
@@ -52,9 +57,9 @@ Cannon
 Upgrade a healthy soldier to a cannon on your settlement/city with 1 rock and 1 wood (an injured soldier must heal first). Starts unstationed. Downgrading back to soldier costs your action and works anywhere.
 Actions: ranged attack, wall attack, station, unstation, move — each costs the cannon's one action per phase. Fire opens a shot-type menu before aiming.
 Can only move while unstationed. Can only attack while stationed.
-Ranged attack: stationed — Fire offers Single shot (aim by direction, one compass chip per valid target) or Chain shot (1 rock: aim at a vertex one intersection away or the cannon's own vertex, the cannon immune). Firing opens a duel panel like a battle: the shooter rolls the cannon's die and each targeted soldier's owner rolls that die. The game immediately rolls only the dice owed by disconnected players. Connected players can still roll until the original 10-second deadline, when the game rolls any remaining dice. The shot resolves when every die is in — win = margin rules on the target, ties go to the cannon, lose = nothing happens. The resolved shot replays over the board like a fight and stays until the shooter dismisses it (Continue).
+Ranged attack: stationed — Fire offers Single shot (aim by direction, one compass chip per valid target) or Chain shot (1 rock: aim at a vertex one intersection away or the cannon's own vertex, the cannon immune). Firing opens a duel panel like a battle: the shooter rolls the cannon's die and each targeted soldier's owner rolls that die. The game immediately rolls only the dice owed by disconnected players. Connected players can still roll until the original 10-second deadline, when the game rolls any remaining dice. The shot resolves when every die is in — win = margin rules on the target, a tie misses (unless the shooter holds The Warmonger, who wins their ties), lose = nothing happens. The resolved shot replays over the board like a fight and stays until the shooter dismisses it (Continue).
 Wall attack: stationed next to a wall — Single shot rolls 4+ (5+ against a Great Wall holder's wall) to break it back into a road; Explosive shot pays 1 rock and breaks it outright, no die. A fired wall shot is committed: the board waits on the table while the breach die is owed, and the resolved shot then stays on for a 3-second reveal that everyone reads before the server clears it.
-Melee: a cannon in a normal battle pairs by its roll like any other troop — highest against highest. It wins its ties (no home field advantage) and dies on ANY lost roll — cannons are never injured.
+Melee: a cannon in a normal battle pairs by its roll like any other troop — highest against highest. It loses its ties (the defender takes them, unless the attacker holds The Warmonger) and dies on ANY lost roll — cannons are never injured.
 On a ship: a cannon can station aboard and fire at targets 1 intersection from the ship's vertex (naval artillery).
 
 

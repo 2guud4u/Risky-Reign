@@ -52,6 +52,20 @@ const PIP_LAYOUTS: Record<number, [number, number][]> = {
 /** Radius of a pip on the 100x100 face. */
 const PIP_RADIUS = 9;
 
+/**
+ * A die face as pips only — no button, no label. Use this wherever a rolled
+ * value is passive information (a readout) rather than an actual roll action:
+ * it renders nothing focusable and nothing a screen reader should announce on
+ * its own (the surrounding readout names the value).
+ */
+export const DiePips: React.FC<{ value: number; size: number; fill?: string }> = ({ value, size, fill = C['board.dicePip'] }) => (
+  <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden="true">
+    {PIP_LAYOUTS[value].map(([cx, cy], i) => (
+      <circle key={i} cx={cx} cy={cy} r={PIP_RADIUS} fill={fill} />
+    ))}
+  </svg>
+);
+
 /** A single die. Shows its value as pips (dots) or "?" when unrolled; clickable to roll. */
 const Dice: React.FC<DiceProps> = ({ value, size, canRoll, onRoll, circle }) => (
   <button
@@ -69,11 +83,7 @@ const Dice: React.FC<DiceProps> = ({ value, size, canRoll, onRoll, circle }) => 
     {value === null ? (
       <span style={{ fontSize: size * 0.4 }}>?</span>
     ) : (
-      <svg width={size} height={size} viewBox="0 0 100 100" aria-label={`Die showing ${value}`}>
-        {PIP_LAYOUTS[value].map(([cx, cy], i) => (
-          <circle key={i} cx={cx} cy={cy} r={PIP_RADIUS} fill={C['board.dicePip']} />
-        ))}
-      </svg>
+      <DiePips value={value} size={size} />
     )}
   </button>
 );

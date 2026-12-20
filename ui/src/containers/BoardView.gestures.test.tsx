@@ -709,4 +709,141 @@ describe('board gestures', () => {
     show({ ...room, gameStatus: 'finished' } as PublicGameRoom);
     expect(container.querySelector('svg[data-board-svg]')!.getAttribute('width')).toBe('100%');
   });
+
+  // ── Wheel zoom edge cases ──────────────────────────────────────────────
+
+  const wheel = (deltaY: number) => act(() => svg.dispatchEvent(new WheelEvent('wheel', { deltaY, cancelable: true, bubbles: true })));
+  /** Effective displayed scale = original fit viewBox width / current viewBox width × inline transform scale.
+   *  `fitW` must be captured before any zoom (the viewBox at mount = fit). */
+  const liveScale = (fitW: number) => {
+    const m = /scale\(([^)]+)\)/.exec(svg.style.transform || '');
+    return fitW / viewWidth() * (m ? parseFloat(m[1]) : 1);
+  };
+
+  it('wheel: three in one out before a frame settles to 1.15² with unchanged center', () => {
+    const fitW = Number(view().split(' ')[2]);
+    const original = view();
+    wheel(-100); wheel(-100); wheel(-100); wheel(100);
+    nextFrame();
+    // Live scale should be 1.15² (two net ticks in).
+    expect(liveScale(fitW)).toBeCloseTo(1.15 * 1.15, 3);
+    frame();
+    // Settled: same scale, viewBox-only (no transform).
+    expect(liveScale(fitW)).toBeCloseTo(1.15 * 1.15, 3);
+    expect(svg.style.transform).toBe('');
+    // Center unchanged: viewBox center matches original.
+    const [ox, oy, ow] = original.split(' ').map(Number);
+    const [nx, ny, nw] = view().split(' ').map(Number);
+    expect(nx + nw / 2).toBeCloseTo(ox + ow / 2, 1);
+    expect(ny + Number(view().split(' ')[3]) / 2).toBeCloseTo(oy + Number(original.split(' ')[3]) / 2, 1);
+  });
+
+  it('wheel: reversing back to fit after three in one out', () => {
+    const fitW = Number(view().split(' ')[2]);
+    wheel(-100); wheel(-100); wheel(-100); wheel(100);
+    nextFrame();
+    // Reverse the two remaining ticks to get back to fit.
+    wheel(100); wheel(100);
+    nextFrame();
+    frame();
+    expect(liveScale(fitW)).toBeCloseTo(1, 3);
+  });
+
+  it('wheel: fourteen in one out gives 6/1.15, not 6', () => {
+    const fitW = Number(view().split(' ')[2]);
+    for (let i = 0; i < 14; i++) wheel(-100);
+    nextFrame();
+    frame();
+    expect(liveScale(fitW)).toBeCloseTo(6, 2);
+    wheel(100);
+    nextFrame();
+    frame();
+    expect(liveScale(fitW)).toBeCloseTo(6 / 1.15, 3);
+  });
+
+  it('wheel: six out one in gives 0.5 × 1.15', () => {
+    const fitW = Number(view().split(' ')[2]);
+    for (let i = 0; i < 6; i++) wheel(100);
+    nextFrame();
+    frame();
+    expect(liveScale(fitW)).toBeCloseTo(0.5, 2);
+    wheel(-100);
+    nextFrame();
+    frame();
+    expect(liveScale(fitW)).toBeCloseTo(0.5 * 1.15, 3);
+  });
+
+  it('wheel: a real wheel event prevents page scrolling', () => {
+    const event = new WheelEvent('wheel', { deltaY: -100, cancelable: true, bubbles: true });
+    svg.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it('wheel: detail crossing shows troops at tick 10 and restores badges at tick 9', () => {
+    const fitW = Number(view().split(' ')[2]);
+    // Count badges at fit (before any zoom). Badges stroke with fight.ball.
+    const badgeCountAtFit = svg.querySelectorAll(`g > circle[stroke="${C['fight.ball']}"]`).length;
+    expect(badgeCountAtFit).toBeGreaterThan(0);
+    // Tick 10 from fit: 1.15^10 ≈ 4.05 ≥ DETAIL_ZOOM_IN (4).
+    for (let i = 0; i < 10; i++) wheel(-100);
+    nextFrame();
+    frame();
+    expect(liveScale(fitW)).toBeGreaterThanOrEqual(4);
+    // At detail zoom, individual soldier SVGs replace count badges.
+    const badgeCountAtDetail = svg.querySelectorAll(`g > circle[stroke="${C['fight.ball']}"]`).length;
+    expect(badgeCountAtDetail).toBe(0);
+    // Tick 9: 1.15^9 ≈ 3.52 < 4.
+    wheel(100);
+    nextFrame();
+    frame();
+    expect(liveScale(fitW)).toBeLessThan(4);
+    // Badges return.
+    const badgeCountBack = svg.querySelectorAll(`g > circle[stroke="${C['fight.ball']}"]`).length;
+    expect(badgeCountBack).toBe(badgeCountAtFit);
+  });
+
+  it('wheel: lock wins immediately over a pending frame', () => {
+    wheel(-100);
+    nextFrame(); // frame pending, live transform active
+    show({ ...room, wallGate });
+    // Lock takes over: viewBox reflects the gate's framing, no live transform.
+    expect(svg.style.transform).toBe('');
+    // Wheel input cannot change the locked view.
+    wheel(-100);
+    nextFrame();
+    frame();
+    expect(svg.style.transform).toBe('');
+    // Unlocking returns to saved framing.
+    show(room);
+    frame();
+    expect(svg.style.transform).toBe('');
+  });
+
+  it('wheel: reset during an outstanding zoom stays at fit after timers drain', () => {
+    const fitW = Number(view().split(' ')[2]);
+    const fit = view();
+    wheel(-100); wheel(-100); wheel(-100);
+    nextFrame();
+    // Reset button appears (isDirty). Click it.
+    const resetBtn = container.querySelector('[title="Reset zoom and position"]') as HTMLButtonElement;
+    expect(resetBtn).toBeTruthy();
+    act(() => resetBtn.click());
+    frame();
+    expect(liveScale(fitW)).toBeCloseTo(1, 3);
+    expect(svg.style.transform).toBe('');
+    // The view settles back to the exact fit viewBox it started from.
+    expect(view()).toBe(fit);
+  });
+
+  it('wheel: overflow and will-change are cleared after settlement', () => {
+    wheel(-100);
+    nextFrame();
+    // During live transform, will-change should be set.
+    expect(svg.style.willChange).toBe('transform');
+    frame();
+    // After settlement, all inline styles cleared.
+    expect(svg.style.transform).toBe('');
+    expect(svg.style.willChange).toBe('');
+    expect(svg.style.overflow).toBe('');
+  });
 });

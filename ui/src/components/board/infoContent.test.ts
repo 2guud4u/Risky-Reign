@@ -21,8 +21,6 @@ describe('info content piece flags', () => {
     const entries = buildInfoEntries({ flags: { ...none, cannons: true }, turnMode });
     const cannon = entries.find((e) => e.id === 'cannon')!;
     expect(cannon.bullets!.join(' ').toLowerCase()).not.toMatch(/wall|ship/);
-    expect(entries.some((e) => e.id === 'cost-explosive')).toBe(false);
-    expect(buildInfoEntries({ flags: all, turnMode }).some((e) => e.id === 'cost-explosive')).toBe(true);
   });
 });
 

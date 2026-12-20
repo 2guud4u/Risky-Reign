@@ -598,7 +598,7 @@ const DuelBar: React.FC<{ scene: DuelScene }> = ({ scene }) => {
             ) : (
               <p className="m-0 text-sm text-ink-soft text-center">Waiting for {shot.shooterName} to continue…</p>
             ))}
-          <p className="m-0 text-xs text-ink-soft">The cannon wins ties; a margin of 2+ destroys.</p>
+          <p className="m-0 text-xs text-ink-soft">A tied shot misses; a margin of 2+ destroys.</p>
         </div>
         <ShotDice
           shot={shot}

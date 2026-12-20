@@ -143,7 +143,7 @@ export interface ClientToServerEvents {
   unstationCannon: (data: { roomId: string; soldierId: string }) => void;
   cannonAttack: (data: { roomId: string; soldierId: string; targetSoldierId: string }) => void;
   cannonSplash: (data: { roomId: string; soldierId: string; vertexId: string }) => void;
-  cannonAttackWall: (data: { roomId: string; soldierId: string; edgeId: string; explosive?: boolean }) => void;
+  cannonAttackWall: (data: { roomId: string; soldierId: string; edgeId: string }) => void;
   /** The shooter rolls the breach die on their pending wall shot. */
   rollWallShot: (data: { roomId: string }) => void;
   /** A roller rolls one owed die on a pending ranged shot: `soldierId` null

@@ -96,8 +96,7 @@ test('Play Again clears the old Wall shot before Setup', () => {
     shooterName: 'host',
     edgeId: Object.keys(room.board.edges)[0],
     wallOwnerName: 'guest',
-    explosive: true,
-    roll: null,
+    roll: 4,
     breached: true,
     threshold: 4,
   };

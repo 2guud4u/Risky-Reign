@@ -40,7 +40,7 @@ export interface BoardActionEmit {
   unstationCannon: (soldierId: string) => void;
   cannonAttack: (soldierId: string, targetSoldierId: string) => void;
   cannonSplash: (soldierId: string, vertexId: string) => void;
-  cannonAttackWall: (soldierId: string, edgeId: string, explosive?: boolean) => void;
+  cannonAttackWall: (soldierId: string, edgeId: string) => void;
   upgradeRoadToWall: (edgeId: string) => void;
   buildShip: (vertexId: string) => void;
   embarkSoldier: (soldierId: string, shipId: string) => void;

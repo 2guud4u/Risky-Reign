@@ -157,5 +157,12 @@ Thumbs.db
 
 .plans/*
 
+# Impeccable motion-review captures (frames, filmstrip, report.json)
+.impeccable/review/
+
 # Playwright browser failure captures
 /test-results/
+
+.motherboard/
+
+.critique/

@@ -106,7 +106,7 @@ function syncPhaseTimer(io: GameServer, room: GameRoom, now: number): void {
  * resolved `reveal` the shooter dismisses (continueCannonShot).
  */
 function cannonStep(shot: CannonShot): CannonStep {
-  if (shot.kind === 'wall') return !shot.explosive && shot.roll === null ? 'pending' : 'wallReveal';
+  if (shot.kind === 'wall') return shot.roll === null ? 'pending' : 'wallReveal';
   return shot.cannonRoll === null || shot.victims.some((v) => v.roll === null) ? 'pending' : 'reveal';
 }
 

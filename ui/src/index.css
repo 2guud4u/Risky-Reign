@@ -50,6 +50,73 @@ body {
     padding-left: env(safe-area-inset-left);
 }
 
+/* ── Last-roll readout (Game.tsx) ───────────────────────────────────────
+   A passive instrument showing the settled turn roll, anchored to the same
+   viewport corner as the gear. The anchor is a fixed, pointer-transparent box
+   sitting directly on the gear's TOP edge: same left as the gear button, its
+   bottom at the gear's top (bottom pad + gear 48px), the gear's 48px width,
+   and a height spanning the free column above it (safe top down to the
+   gear's top). The readout inside positions itself relative to that bottom
+   edge — above the gear with an 8px gap (bottom: 0.5rem) or beside it — so it
+   can never land on the gear. The anchor is a named container so the queries
+   below flip the placement when the free column runs short, with no JS resize
+   listener. Its `fixed` positioning resolves against the viewport, so the
+   device safe-area insets are applied once here — never doubled with
+   `.safe-inset`.
+
+   Geometry (project default, 16px root): gear 48px, gap 8px (0.5rem),
+   readout 64px with wind / 38px without, 8px clearance each side, 12px bottom
+   pad. The 👤 Players column ends 224px below the safe top, so the container
+   height (safe top down to the gear's top) is the space the readout has
+   above the gear; the queries below dock it beside the gear when 224px tools
+   + 8px clearance + the readout no longer fit in it. */
+.roll-readout-anchor {
+    position: fixed;
+    left: max(0.75rem, env(safe-area-inset-left));
+    /* Gear's top edge: bottom pad + gear height. */
+    bottom: calc(max(0.75rem, env(safe-area-inset-bottom)) + 3rem);
+    /* Empty box: a `container-type: size` container reports no usable size
+       when an axis is 0 and every query would match, so both axes are set
+       explicitly. Width = the gear's; height = the free column from the safe
+       top down to the gear's top edge. */
+    width: 3rem;
+    height: calc(
+        100dvh
+        - env(safe-area-inset-top)
+        - env(safe-area-inset-bottom)
+        - 0.75rem
+        - 3rem
+    );
+    container: roll-corner / size;
+    overflow: visible;
+}
+
+/* The readout itself, parked above the gear with the 8px gap by default. */
+.roll-readout {
+    position: absolute;
+    left: 0;
+    bottom: 0.5rem;
+}
+
+/* The container height is the free column from the safe top to the gear's
+   top. "Above" fits when 224px tools + 8px clearance + the readout's height
+   + the readout's own 8px bottom gap all fit in it: wind 224 + 8 + 64 + 8 =
+   304px, no-wind 224 + 8 + 38 + 8 = 278px. Below those, dock beside the
+   gear. At equality stay above. */
+@container roll-corner (height < calc(304px - 0.75rem)) {
+    .roll-readout--wind {
+        left: 3.5rem;
+        bottom: 0;
+    }
+}
+
+@container roll-corner (height < calc(278px - 0.75rem)) {
+    .roll-readout:not(.roll-readout--wind) {
+        left: 3.5rem;
+        bottom: 0;
+    }
+}
+
 /* SVG selection cues. The vertex pulse is opacity-only (compositor); the road
    dashes are static - animating stroke-dashoffset repaints every selected
    road every frame. */

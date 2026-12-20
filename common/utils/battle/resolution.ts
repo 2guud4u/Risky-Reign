@@ -16,9 +16,11 @@ function pairOutcome(battle: BattleState, attacker: SoldierBattleState, defender
 
   const atkCannon = attacker.soldier.type === 'cannon';
   const defCannon = defender.soldier.type === 'cannon';
-  // Defender wins ties except when only the attacker is a Cannon. A Cannon
-  // never survives a lost roll; any other loser is injured by a margin < 2.
-  if (a > d || (a === d && atkCannon && !defCannon)) {
+  // The Warmonger's battles: the attacker wins ties (Rules.md "Warmonger").
+  // Cannons never win ties — a tied pair always goes to the defender unless
+  // the attacker holds The Warmonger. A Cannon never survives a lost roll;
+  // any other loser is injured by a margin < 2.
+  if (a > d || (a === d && battle.warmongerAttacker)) {
     return a - d >= 2 || defCannon ? 'killDefender' : 'injureDefender';
   }
   return d - a >= 2 || atkCannon ? 'killAttacker' : 'injureAttacker';

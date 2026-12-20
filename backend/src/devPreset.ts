@@ -14,8 +14,10 @@ export const DEV_PRESET =
 /** Playable cards handed to every player (Victory Point is counted on draw, never held). */
 const PRESET_HAND: DevelopmentCardType[] = ['knight', 'road_building', 'year_of_plenty', 'monopoly'];
 
-/** Battle wins pre-credited to player A: one more win earns Conqueror. */
-const PRESET_A_BATTLES_WON = 2;
+/** Captures pre-credited to player A: one more capture earns Conqueror. */
+const PRESET_A_CAPTURES = 1;
+/** Battles pre-initiated to player A: one more initiation earns The Warmonger. */
+const PRESET_A_BATTLES_INITIATED = 2;
 
 let devId = 0;
 const nextId = (prefix: string) => `dev_${prefix}_${++devId}`;
@@ -61,7 +63,7 @@ function roadBetween(board: Board, vertexAId: string, vertexBId: string) {
 
 function addSettlement(board: Board, owner: string, vertexId: string, level: 'settlement' | 'city'): void {
   const id = nextId('settlement');
-  board.settlements[id] = { id, vertexId, ownerId: owner, level, builtAt: Date.now() };
+  board.settlements[id] = { id, vertexId, ownerId: owner, originalOwner: owner, level, builtAt: Date.now() };
   board.vertices[vertexId].settlementId = id;
 }
 
@@ -123,8 +125,12 @@ function pickSettlementVertex(board: Board, robberHexId: string | undefined): st
 
 /**
  * Hand every player one of each playable development card (immediately
- * playable) and credit one Victory Point card, taking the cards out of the
- * shared deck so its count stays honest.
+ * playable), taking the cards out of the shared deck so its count stays
+ * honest. The Victory Point card is counted on draw (never held) and is NOT
+ * credited here: the preset board already hands every player their building
+ * and bonus VP, and a direct credit would start a player at or near the win
+ * threshold (the first battle could end the game). Bonus VP stays
+ * recomputable from the board alone — see applyBonuses.
  */
 function dealDevCards(room: GameRoom): void {
   const take = (card: DevelopmentCardType) => {
@@ -135,7 +141,6 @@ function dealDevCards(room: GameRoom): void {
     p.developmentCards = [...PRESET_HAND];
     p.devCardsBoughtThisTurn = 0;
     for (const card of PRESET_HAND) take(card);
-    p.victoryPoints += 1;
     take('victory_point');
   }
 }
@@ -232,7 +237,8 @@ export function applyDevPreset(room: GameRoom): void {
       );
       if (robberVertex) addSoldiers(board, a, robberVertex.id, 1); // robber fight
     }
-    room.battlesWon[a] = PRESET_A_BATTLES_WON; // conqueror
+    room.capturesCounted[a] = PRESET_A_CAPTURES; // conqueror
+    room.battlesInitiated[a] = PRESET_A_BATTLES_INITIATED; // warmonger
   }
   if (a && b) {
     const contested = roadEnds[a];
@@ -250,7 +256,17 @@ export function applyDevPreset(room: GameRoom): void {
       addSoldiers(board, a, injuredFight, 2);
       addSoldiers(board, b, injuredFight, 2, { injured: true });
     }
-    if (settlements[b]) addSoldiers(board, a, settlements[b], 1); // capture
+    if (settlements[b]) {
+      addSoldiers(board, a, settlements[b], 1); // capture
+      // A's capture target: mark it as already captured from B so the
+      // pre-credited capture matches a real building on the board.
+      const stId = board.vertices[settlements[b]]?.settlementId;
+      const st = stId ? board.settlements[stId] : undefined;
+      if (st) {
+        st.ownerId = a;
+        st.originalOwner = b;
+      }
+    }
     if (cities[b]) addSoldiers(board, a, cities[b], 1); // blocked capture
     const counter = roadEnds[b];
     if (counter) {

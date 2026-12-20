@@ -22,9 +22,6 @@ import { C } from '../theme';
 /** Fallback colour for a troop icon whose owner has no mapped colour. */
 export const FALLBACK_OWNER_COLOR = C['board.fallback'];
 
-/** The clash line spans at least this many rows so it stays visible. */
-const MIN_CLASH_LINE_ROWS = 2;
-
 /**
  * Whether this round's casualty is still pending removal from the formation:
  * a troop that rolled this round (rollNum set) keeps its opening pose and
@@ -138,30 +135,6 @@ export function layoutSide(
     });
   });
   return slots;
-}
-
-/** Troops still fighting this round: rolled and not dead/injured (pending-aware). */
-const countInFight = (
-  soldiers: SoldierBattleState[],
-  phase: BattlePhase,
-  injuredFightDefender: boolean
-): number =>
-  soldiers.filter(
-    (s) => s.rollNum !== null && !effDead(s, phase) && (injuredFightDefender || !effInjured(s, phase))
-  ).length;
-
-/**
- * Pixel height of the center clash line. It spans only the troops in the
- * fight (at most MAX_PER_ROUND per side), not the waiting side line.
- */
-export function clashLineSpread(battle: BattleState, phase: BattlePhase): number {
-  const atkInFight = countInFight(battle.states[battle.attacker]?.soldiers ?? [], phase, false);
-  const defInFight = countInFight(
-    battle.states[battle.defender]?.soldiers ?? [],
-    phase,
-    !!battle.injuredFight
-  );
-  return Math.max(atkInFight, defInFight, MIN_CLASH_LINE_ROWS) * ROW_H;
 }
 
 /**

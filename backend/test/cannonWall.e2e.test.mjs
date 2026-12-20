@@ -579,7 +579,7 @@ test("a player's own soldiers cross their OWN wall with no gate", () => {
 });
 
 // =====================================================================
-// 10. Wall shot — single (d6) and explosive (no die, 1 ore)
+// 10. Wall shot — single (d6) breach
 // =====================================================================
 
 test("single wall shot: breach threshold is CANNON_WALL_HIT (4); a miss leaves the wall up but still spends the cannon's action; a breach reverts to a normal road", () => {
@@ -606,39 +606,6 @@ test("single wall shot: breach threshold is CANNON_WALL_HIT (4); a miss leaves t
   assert.ok(room.board.roads[wall.id], "road still exists after breach");
   assert.equal(room.board.roads[wall.id].isWall, false, "breached wall is a normal road");
   assert.equal(room.board.roads[wall.id].edgeId, edge.id, "road stays on the same edge");
-});
-
-test("explosive wall shot: pays 1 ore, breaches with NO die, road survives as a normal road", () => {
-  const room = freshRoom();
-  const [v, w] = inlandPath(room, 2);
-  const cannon = soldier(room, "A", v, { type: "cannon", stationed: true });
-  const wall = road(room, "B", v, w, true);
-  const edge = edgeBetween(room, v, w);
-  const oreBefore = P(room, "A").resources.Ore;
-  assert.equal(
-    run(room, "cannonAttackWall", "A", { soldierId: cannon.id, edgeId: edge.id, explosive: true }).error,
-    undefined,
-  );
-  assert.equal(P(room, "A").resources.Ore, oreBefore - 1, "explosive costs 1 ore");
-  assert.equal(room.cannonShot.explosive, true);
-  assert.equal(room.cannonShot.breached, true, "explosive breaches on fire");
-  assert.equal(room.board.roads[wall.id].isWall, false, "wall down on fire");
-  assert.ok(room.board.roads[wall.id], "road survives");
-  // no die is ever rolled
-  assert.equal(run(room, "rollWallShot", "A").error, "That shot is already resolved");
-});
-
-test("explosive wall shot needs the ore", () => {
-  const room = freshRoom();
-  const [v, w] = inlandPath(room, 2);
-  const cannon = soldier(room, "A", v, { type: "cannon", stationed: true });
-  road(room, "B", v, w, true);
-  const edge = edgeBetween(room, v, w);
-  setHand(room, "A", { Ore: 0 });
-  assert.equal(
-    run(room, "cannonAttackWall", "A", { soldierId: cannon.id, edgeId: edge.id, explosive: true }).error,
-    "Not enough ore for an explosive shot",
-  );
 });
 
 // =====================================================================
@@ -724,8 +691,10 @@ test("a resolved wall shot cannot be dismissed by a non-shooter nor twice", () =
   const cannon = soldier(room, "A", v, { type: "cannon", stationed: true });
   road(room, "B", v, w, true);
   const edge = edgeBetween(room, v, w);
-  assert.equal(run(room, "cannonAttackWall", "A", { soldierId: cannon.id, edgeId: edge.id, explosive: true }).error, undefined);
-  // explosive is already resolved (breached true)
+  assert.equal(run(room, "cannonAttackWall", "A", { soldierId: cannon.id, edgeId: edge.id }).error, undefined);
+  // The breach die must land before the shooter can dismiss the shot.
+  assert.equal(run(room, "continueCannonShot", "A").error, "The shot has not resolved yet");
+  withRoll(4, () => assert.equal(run(room, "rollWallShot", "A").error, undefined));
   assert.equal(run(room, "continueCannonShot", "B").error, "Only the shooter dismisses the shot");
   assert.equal(run(room, "continueCannonShot", "A").error, undefined);
   assert.equal(room.cannonShot.dismissed, true);

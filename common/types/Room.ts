@@ -16,15 +16,19 @@ import type { ChatMessage } from './SocketEvents';
  *  - `longestRoad`      : the single longest continuous road chain (≥ 5 roads)
  *                          earns 2 VP.
  *  - `largestArmy`      : the player with the most soldiers (≥ 3) earns 2 VP.
- *  - `battlesWon`       : the player with the most battles won (≥ 3) holds
+ *  - `capturesCounted`  : enemy buildings captured per player (≥ 2) holds
  *                          Conqueror and earns 2 VP.
+ *  - `battlesInitiated` : player-vs-player battles initiated per player
+ *                          (≥ 3) holds The Warmonger: 1 VP, and the holder
+ *                          wins the dice ties of battles they initiate.
  *  - `fleetSize`        : the ships a player owns (empty or crewed). The
  *                          largest fleet (≥ 3 ships) holds The Admiral:
  *                          1 VP and +1 sail step per ship per Action phase.
- *  - `hasLongestRoad` / `hasLargestArmy` / `hasConqueror` / `hasAdmiral` :
- *                          whether this player currently holds that bonus
- *                          (at most one holder each; a tie keeps it with the
- *                          current holder — you must strictly beat them).
+ *  - `hasLongestRoad` / `hasLargestArmy` / `hasConqueror` / `hasWarmonger` /
+ *                          `hasAdmiral` : whether this player currently holds
+ *                          that bonus (at most one holder each; a tie keeps it
+ *                          with the current holder — you must strictly beat
+ *                          them).
  */
 export interface RoomBonuses {
   /** Longest continuous road chain per player (0 when the player has no roads). */
@@ -35,10 +39,14 @@ export interface RoomBonuses {
   hasLongestRoad: Record<string, boolean>;
   /** Players currently holding the Largest Army bonus (2 VP). */
   hasLargestArmy: Record<string, boolean>;
-  /** Player-vs-player battles won per player (mirrors `GameRoom.battlesWon`). */
-  battlesWon: Record<string, number>;
+  /** Enemy settlements/cities captured per player (mirrors `GameRoom.capturesCounted`). */
+  capturesCounted: Record<string, number>;
   /** Players currently holding the Conqueror bonus (2 VP). */
   hasConqueror: Record<string, boolean>;
+  /** Player-vs-player battles initiated per player (mirrors `GameRoom.battlesInitiated`). */
+  battlesInitiated: Record<string, number>;
+  /** Players currently holding The Warmonger bonus (1 VP + battle-tie wins). */
+  hasWarmonger: Record<string, boolean>;
   /** Ships owned per player (0 when the player has no ships). */
   fleetSize: Record<string, number>;
   /** Players currently holding The Admiral bonus (1 VP). */
@@ -148,6 +156,12 @@ export interface CannonDuelShot {
   cannonId: string;
   /** The shooter's player name. */
   shooterName: string;
+  /**
+   * Set when the shooter held The Warmonger bonus at initiation: the shooter
+   * wins the dice ties of this duel (a tied shot injures the target instead
+   * of missing). Absent otherwise.
+   */
+  warmongerShooter?: boolean;
   /** The vertex the cannon fired from (where it stands during the shot). */
   vertexId: string;
   /** The vertex the victims stood on (the arena's center). */
@@ -298,11 +312,18 @@ export interface GameRoom {
   /** Recomputed scoring bonuses (longest road / largest army / conqueror). */
   bonuses: RoomBonuses;
   /**
-   * Player-vs-player battles won, per player name. Incremented when a battle
-   * ends with only one side standing or the attacker flees an undecided
-   * battle (robber fights don't count). Drives the Conqueror bonus.
+   * Enemy settlements/cities captured, per player name. Incremented when a
+   * capture action succeeds on a building whose original builder was another
+   * player (rebuilt or recaptured buildings don't count). Drives the
+   * Conqueror bonus.
    */
-  battlesWon: Record<string, number>;
+  capturesCounted: Record<string, number>;
+  /**
+   * Player-vs-player battles initiated, per player name. Incremented when
+   * the startAttack action commits (robber fights don't count). Drives the
+   * Warmonger bonus.
+   */
+  battlesInitiated: Record<string, number>;
   /** Last activity timestamp (ms). Used to sweep idle rooms and free memory. */
   lastActivityAt: number;
   /**

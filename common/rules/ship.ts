@@ -438,6 +438,7 @@ export function applyConvertShipToSettlement(
     id: settlementId,
     vertexId,
     ownerId: player.name,
+    originalOwner: player.name,
     level: 'settlement',
     builtAt: Date.now(),
   };

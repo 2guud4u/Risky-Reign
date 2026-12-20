@@ -17,7 +17,6 @@ import GameIcon from '../../components/ui/GameIcon';
 import Button from '../../components/ui/Button';
 import { playerColorMap } from '../../utils/soldierPlacement';
 import {
-  clashLineSpread,
   presentBattleRound,
   computeRoundReplay,
   computeWaitingLines,
@@ -106,7 +105,6 @@ interface BattleScene {
   colors: Record<string, string>;
   attackerSlots: TroopSlot[];
   defenderSlots: TroopSlot[];
-  troopSpread: number;
   /** The troop whose roll is in flight (clicked, awaiting the result). */
   rollingSoldierId: string | null;
   canRoll: (s: SoldierBattleState) => boolean;
@@ -129,9 +127,9 @@ const BattleSceneContext = createContext<BattleScene | null>(null);
 const NO_IDS: ReadonlySet<string> = new Set();
 
 /**
- * Per-battle UI state shared by the board layer (troops, clash line, round
- * replay) and the bottom bar (prompts, matchup, controls). Every player sees
- * the battle as soon as one is in progress.
+ * Per-battle UI state shared by the board layer (troops and the round replay)
+ * and the bottom bar (prompts, matchup, controls). Every player sees the
+ * battle as soon as one is in progress.
  */
 export const BattleSceneProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { gameRoom, currentPlayer } = useGameState();
@@ -236,7 +234,6 @@ export const BattleSceneProvider: React.FC<{ children: React.ReactNode }> = ({ c
       colors,
       attackerSlots,
       defenderSlots,
-      troopSpread: clashLineSpread(active.layoutBattle, live.phase),
       rollingSoldierId,
       canRoll: (s) => canRoll(s) && !heldBattle,
       onRoll: (soldierId) => {
@@ -295,10 +292,10 @@ export const BattleSceneProvider: React.FC<{ children: React.ReactNode }> = ({ c
 };
 
 /**
- * The battle drawn on the main board, in board world units: the dashed clash
- * line and both armies around the battle vertex (click your troop to roll),
- * then the resolved round's fights replayed in place. Scaled about the vertex
- * so the formation fits among the hexes. Belongs inside the board's <svg>.
+ * The battle drawn on the main board, in board world units: both armies around
+ * the battle vertex (click your troop to roll), then the resolved round's
+ * fights replayed in place. Scaled about the vertex so the formation fits among
+ * the hexes. Belongs inside the board's <svg>.
  */
 export const BattleBoardLayer: React.FC = () => {
   const scene = useContext(BattleSceneContext);
@@ -312,7 +309,6 @@ export const BattleBoardLayer: React.FC = () => {
         center={center}
         attackerSlots={scene.attackerSlots}
         defenderSlots={scene.defenderSlots}
-        troopSpread={scene.troopSpread}
         canRoll={scene.canRoll}
         rollingSoldierId={scene.rollingSoldierId}
         colors={scene.colors}

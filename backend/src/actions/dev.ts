@@ -90,7 +90,7 @@ function placeSettlement(
   if (!vertex) return 'Vertex not found';
   if (vertex.settlementId) removeSettlement(board, vertex.settlementId);
   const id = nextId('settlement');
-  board.settlements[id] = { id, vertexId, ownerId: owner, level, builtAt: Date.now() };
+  board.settlements[id] = { id, vertexId, ownerId: owner, originalOwner: owner, level, builtAt: Date.now() };
   vertex.settlementId = id;
   return null;
 }

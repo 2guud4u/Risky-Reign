@@ -274,6 +274,8 @@ export function createBattleState(
     phase: 'rolling',
     round: 1,
     injuredFight,
+    // The Warmonger's battles: the attacker wins ties (Rules.md "Warmonger").
+    warmongerAttacker: !!room.bonuses?.hasWarmonger?.[attackerName],
   };
 }
 

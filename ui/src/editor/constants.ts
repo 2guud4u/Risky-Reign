@@ -39,8 +39,6 @@ export const HEX_SIZE = LOBBY_HEX_SIZE;
 export const GRID_RADIUS = 8;
 /** Screen px before a drag becomes a pan. */
 export const PAN_THRESHOLD = 5;
-/** Board units; click within this of a hex center grabs its number. */
-export const TOKEN_RADIUS = 16;
 
 /** Base viewBox width of the editor canvas (board units at scale 1). */
 export const CANVAS_BASE_WIDTH = 900;
@@ -54,7 +52,8 @@ export const MAX_EDITOR_ZOOM = 3;
 
 /** Fraction of HEX_SIZE used for the drawn polygon (small gutter between hexes). */
 export const HEX_SCALE = 0.96;
-/** Radius (board units) of the white number token circle. */
+/** Radius (board units) of the white number token circle; also the grab
+ *  radius around a hex center for picking up its number. */
 export const TOKEN_CIRCLE_RADIUS = 16;
 /** Font size (board units) of the roll number on a token. */
 export const TOKEN_FONT_SIZE = 16;

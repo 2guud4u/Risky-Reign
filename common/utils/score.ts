@@ -1,14 +1,33 @@
 import { Board } from '../types/Board';
 import { GameRoom } from '../types/Room';
-import { LONGEST_ROAD_MIN, LARGEST_ARMY_MIN, CONQUEROR_MIN, ADMIRAL_MIN, ADMIRAL_VP, GREAT_WALL_MIN, GREAT_WALL_VP, BONUS_VP } from '../Constant';
+import { LONGEST_ROAD_MIN, LARGEST_ARMY_MIN, CONQUEROR_MIN, WARMONGER_MIN, WARMONGER_VP, ADMIRAL_MIN, ADMIRAL_VP, GREAT_WALL_MIN, GREAT_WALL_VP, BONUS_VP } from '../Constant';
+
+/**
+ * Count the enemy settlements/cities a player has captured (their Conqueror
+ * progress). A settlement counts when its current owner captured it from its
+ * original builder — `originalOwner` is set at creation and never updated by
+ * captures. Legacy settlements without `originalOwner` fall back to their
+ * current owner, so a pre-existing building never counts as a capture.
+ */
+export function countEnemyCaptures(board: Board, playerName: string): number {
+  return Object.values(board.settlements).filter(
+    (s) => s.ownerId === playerName && !!s.originalOwner && s.originalOwner !== playerName
+  ).length;
+}
 
 /**
  * Room scoring bonuses: Longest Road, Largest Army (standard Catan rules),
- * Conqueror and The Admiral.
+ * Conqueror, The Warmonger, The Great Wall and The Admiral.
  *  - Longest Road: a single continuous chain of at least 5 roads earns 2 VP.
  *  - Largest Army: having at least 3 soldiers earns 2 VP (soldier count is
  *    simply how many soldiers a player has on the board).
- *  - Conqueror: winning at least 3 player-vs-player battles earns 2 VP.
+ *  - Conqueror: capturing at least 2 enemy settlements/cities earns 2 VP
+ *    (a building counts while its current owner captured it from its
+ *    original builder — see `countEnemyCaptures`).
+ *  - The Warmonger: initiating at least 3 player-vs-player battles earns
+ *    1 VP, and the holder wins the dice ties of battles they initiate.
+ *  - The Great Wall: the longest contiguous wall run (at least 3 walls) earns
+ *    1 VP, and the holder's walls break on 5+ instead of 4+.
  *  - The Admiral: owning the largest fleet (at least 3 ships; eliminated
  *    players' ships count for nobody) earns 1 VP, and each ship the holder
  *    owns gains one extra sail step per Action phase.
@@ -176,7 +195,8 @@ export function applyBonuses(room: GameRoom): void {
   const fleet: Record<string, number> = {};
   const wallRun: Record<string, number> = {};
   const settlementVp: Record<string, number> = {};
-  const battles: Record<string, number> = {};
+  const captures: Record<string, number> = {};
+  const initiated: Record<string, number> = {};
   const shipsOn = room.shipsEnabled !== false;
   const wallsOn = room.wallsEnabled !== false;
   for (const p of room.players) {
@@ -189,25 +209,29 @@ export function applyBonuses(room: GameRoom): void {
         : 0;
     wallRun[name] = board && wallsOn && !p.eliminated ? wallRunLength(board, name) : 0;
     settlementVp[name] = board ? countSettlementVp(board, name) : 0;
-    battles[name] = room.battlesWon?.[name] ?? 0;
+    captures[name] = board ? countEnemyCaptures(board, name) : 0;
+    initiated[name] = room.battlesInitiated?.[name] ?? 0;
   }
 
   const prev = room.bonuses;
   const roadHolder = pickBonusHolder(road, names, LONGEST_ROAD_MIN, prev?.hasLongestRoad);
   const armyHolder = pickBonusHolder(army, names, LARGEST_ARMY_MIN, prev?.hasLargestArmy);
-  const warHolder = pickBonusHolder(battles, names, CONQUEROR_MIN, prev?.hasConqueror);
+  const warHolder = pickBonusHolder(captures, names, CONQUEROR_MIN, prev?.hasConqueror);
+  const warmongerHolder = pickBonusHolder(initiated, names, WARMONGER_MIN, prev?.hasWarmonger);
   const admiralHolder = pickBonusHolder(fleet, names, ADMIRAL_MIN, prev?.hasAdmiral);
   const wallHolder = pickBonusHolder(wallRun, names, GREAT_WALL_MIN, prev?.hasGreatWall);
 
   const hasLongestRoad: Record<string, boolean> = {};
   const hasLargestArmy: Record<string, boolean> = {};
   const hasConqueror: Record<string, boolean> = {};
+  const hasWarmonger: Record<string, boolean> = {};
   const hasAdmiral: Record<string, boolean> = {};
   const hasGreatWall: Record<string, boolean> = {};
   for (const name of names) {
     hasLongestRoad[name] = name === roadHolder;
     hasLargestArmy[name] = name === armyHolder;
     hasConqueror[name] = name === warHolder;
+    hasWarmonger[name] = name === warmongerHolder;
     hasAdmiral[name] = name === admiralHolder;
     hasGreatWall[name] = name === wallHolder;
   }
@@ -219,6 +243,8 @@ export function applyBonuses(room: GameRoom): void {
     const isArmy = hasLargestArmy[p.name] ?? false;
     const wasWar = prev?.hasConqueror?.[p.name] ?? false;
     const isWar = hasConqueror[p.name] ?? false;
+    const wasWarmonger = prev?.hasWarmonger?.[p.name] ?? false;
+    const isWarmonger = hasWarmonger[p.name] ?? false;
     const wasAdmiral = prev?.hasAdmiral?.[p.name] ?? false;
     const isAdmiral = hasAdmiral[p.name] ?? false;
     const wasWall = prev?.hasGreatWall?.[p.name] ?? false;
@@ -232,6 +258,8 @@ export function applyBonuses(room: GameRoom): void {
       (wasArmy ? BONUS_VP : 0) +
       (isWar ? BONUS_VP : 0) -
       (wasWar ? BONUS_VP : 0) +
+      (isWarmonger ? WARMONGER_VP : 0) -
+      (wasWarmonger ? WARMONGER_VP : 0) +
       (isAdmiral ? ADMIRAL_VP : 0) -
       (wasAdmiral ? ADMIRAL_VP : 0) +
       (isWall ? GREAT_WALL_VP : 0) -
@@ -244,8 +272,10 @@ export function applyBonuses(room: GameRoom): void {
     largestArmy: army,
     hasLongestRoad,
     hasLargestArmy,
-    battlesWon: battles,
+    capturesCounted: captures,
     hasConqueror,
+    battlesInitiated: initiated,
+    hasWarmonger,
     fleetSize: fleet,
     hasAdmiral,
     settlementVp,

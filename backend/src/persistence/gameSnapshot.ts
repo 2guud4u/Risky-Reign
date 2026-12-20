@@ -13,7 +13,7 @@ import { DEV_PRESET } from '../devPreset';
  * a `migrate` arm when a rules change alters what must be persisted.
  */
 
-export const SNAPSHOT_VERSION = 7;
+export const SNAPSHOT_VERSION = 8;
 
 /** Persistent player: identity + game state + seat token (kept so a live
     socket's saved token still re-attaches after a server restart). Runtime
@@ -69,11 +69,14 @@ export function fromSnapshot(id: string, snap: GameSnapshot): GameRoom {
     passwordHash: snap.passwordHash ?? null,
     bonuses: {
       ...snap.bonuses,
-      // Snapshots written before the rename still carry hasWarmonger.
-      hasConqueror:
-        snap.bonuses?.hasConqueror ??
-        (snap.bonuses as { hasWarmonger?: Record<string, boolean> } | undefined)?.hasWarmonger ??
-        {},
+      // Snapshots written before The Warmonger bonus still carry
+      // battlesWon-driven hasConqueror; the new hasWarmonger is absent.
+      // applyBonuses recomputes every bonus on the first broadcast, so
+      // empty maps suffice.
+      hasConqueror: snap.bonuses?.hasConqueror ?? {},
+      hasWarmonger: snap.bonuses?.hasWarmonger ?? {},
+      capturesCounted: snap.bonuses?.capturesCounted ?? {},
+      battlesInitiated: snap.bonuses?.battlesInitiated ?? {},
       // Snapshots written before The Admiral lack these; applyBonuses
       // recomputes every bonus on the first broadcast, so empty maps suffice.
       fleetSize: snap.bonuses?.fleetSize ?? {},
@@ -81,6 +84,8 @@ export function fromSnapshot(id: string, snap: GameSnapshot): GameRoom {
       wallRun: snap.bonuses?.wallRun ?? {},
       hasGreatWall: snap.bonuses?.hasGreatWall ?? {},
     },
+    capturesCounted: snap.capturesCounted ?? {},
+    battlesInitiated: snap.battlesInitiated ?? {},
     id,
     players: snap.players.map((p) => ({
       ...p,
@@ -115,6 +120,10 @@ export function fromSnapshot(id: string, snap: GameSnapshot): GameRoom {
  * after upgrading — refunding exactly what was paid back then.
  * v6 → v7 drops the saved Action-phase undo log: captures are no longer
  * reversible, and a battle that already closed left no undo boundary.
+ * v7 → v8 renames the Conqueror counter (battles won → enemy captures) and
+ * adds The Warmonger (battles initiated): settlements gain `originalOwner`,
+ * and the room's counters are re-keyed. Old snapshots keep their board; the
+ * counters start empty and rebuild from the board on the first broadcast.
  */
 export function migrate(snapshot: unknown, fromVersion: number): GameSnapshot {
   if (fromVersion === SNAPSHOT_VERSION) return snapshot as GameSnapshot;
@@ -164,6 +173,19 @@ export function migrate(snapshot: unknown, fromVersion: number): GameSnapshot {
   }
   if (fromVersion <= 6 && snap.turnState?.phase === 'Action') {
     snap.turnState.undoLog = [];
+  }
+  if (fromVersion <= 7) {
+    // v7 → v8: settlements gain `originalOwner` (the builder). Legacy
+    // buildings have no record of who built them — treat the current owner
+    // as the builder so a pre-existing building never counts as a capture.
+    for (const settlement of Object.values(snap.board?.settlements ?? {})) {
+      settlement.originalOwner ??= settlement.ownerId;
+    }
+    // The old battles-won counter is dropped; the room's capture and
+    // initiation counters start empty and rebuild on the first broadcast.
+    if (snap && typeof snap === 'object' && 'battlesWon' in snap) {
+      delete (snap as Record<string, unknown>).battlesWon;
+    }
   }
   return snap;
 }

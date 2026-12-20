@@ -38,8 +38,10 @@ export function emptyBonuses() {
     largestArmy: {},
     hasLongestRoad: {},
     hasLargestArmy: {},
-    battlesWon: {},
+    capturesCounted: {},
     hasConqueror: {},
+    battlesInitiated: {},
+    hasWarmonger: {},
     fleetSize: {},
     hasAdmiral: {},
     wallRun: {},
@@ -144,7 +146,8 @@ type MatchState = Pick<
   | 'robberBag'
   | 'bankSupply'
   | 'bonuses'
-  | 'battlesWon'
+  | 'capturesCounted'
+  | 'battlesInitiated'
   | 'phaseTimerEndsAt'
   | 'phaseTimerRemainingMs'
 >;
@@ -184,7 +187,8 @@ function freshMatchState(playerOrder: string[]): MatchState {
     robberBag: freshResourceCount(0),
     bankSupply: freshBankSupply(),
     bonuses: emptyBonuses(),
-    battlesWon: {},
+    capturesCounted: {},
+    battlesInitiated: {},
     phaseTimerEndsAt: null,
     phaseTimerRemainingMs: null,
   };

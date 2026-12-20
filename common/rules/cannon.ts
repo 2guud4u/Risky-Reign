@@ -250,6 +250,7 @@ export function applyFireRangedShot(
     kind: 'duel',
     cannonId: soldierId,
     shooterName: player.name,
+    warmongerShooter: !!room.bonuses?.hasWarmonger?.[player.name],
     vertexId,
     targetVertexId,
     cannonRoll: null,
@@ -289,10 +290,11 @@ export function canRollCannonShot(room: GameRoom, player: Player, soldierId: str
 
 /**
  * Apply one rolled die on the pending ranged shot (`soldierId` null = the
- * cannon's die). Once every die is in, outcomes apply: cannon wins ties, a
- * margin of >=CANNON_KILL_MARGIN kills, a lesser margin injures (victim
- * cannons die on any loss and are never injured). The shot then sits for
- * the reveal timer.
+ * cannon's die). Once every die is in, outcomes apply: a tied shot goes to
+ * the shooter when they held The Warmonger at initiation (`warmongerShooter`),
+ * otherwise it misses; a margin of >=CANNON_KILL_MARGIN kills, a lesser
+ * margin injures (victim cannons die on any loss and are never injured). The
+ * shot then sits for the reveal timer.
  */
 export function applyRollCannonShot(
   room: GameRoom,
@@ -312,7 +314,13 @@ export function applyRollCannonShot(
   const board = room.board!;
   for (const victim of shot.victims) {
     const margin = shot.cannonRoll - victim.roll!;
-    victim.outcome = margin < 0 ? 'miss' : margin >= CANNON_KILL_MARGIN || victim.type === 'cannon' ? 'kill' : 'injure';
+    const winsTie = margin === 0 && !!shot.warmongerShooter;
+    victim.outcome =
+      margin < 0 && !winsTie
+        ? 'miss'
+        : margin >= CANNON_KILL_MARGIN || victim.type === 'cannon'
+          ? 'kill'
+          : 'injure';
     const soldier = board.soldiers[victim.soldierId];
     if (!soldier) continue;
     victim.atFire ??= { injured: soldier.injured, stationed: soldier.stationed };

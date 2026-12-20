@@ -126,13 +126,13 @@ export const PIECE_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
     run: (
       room: GameRoom,
       player: Player,
-      { soldierId, edgeId, explosive }: { roomId: string; soldierId: string; edgeId: string; explosive?: boolean }
+      { soldierId, edgeId }: { roomId: string; soldierId: string; edgeId: string }
     ) => {
-      const check = canCannonAttackWall(room, player, soldierId, edgeId, explosive === true);
+      const check = canCannonAttackWall(room, player, soldierId, edgeId);
       if (!check.allowed) return fail(check.reason ?? 'Cannot fire on that wall');
-      // Committed on fire: a Single shot opens pending (the breach lands in
-      // rollWallShot), an Explosive shot resolves on the spot.
-      applyFireWallShot(room, player, soldierId, edgeId, explosive === true);
+      // Committed on fire: the shot opens pending (the breach lands in
+      // rollWallShot).
+      applyFireWallShot(room, player, soldierId, edgeId);
     },
   },
   // Pending participant: the shooter rolls their breach die on the pending

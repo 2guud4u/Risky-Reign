@@ -158,8 +158,12 @@ export const terrainColors: Record<string, string> = {
 export const LONGEST_ROAD_MIN = 5;
 /** Minimum soldier count for the Largest Army bonus. */
 export const LARGEST_ARMY_MIN = 3;
-/** Minimum battles won for the Conqueror bonus. */
-export const CONQUEROR_MIN = 3;
+/** Minimum enemy settlements/cities captured for the Conqueror bonus. */
+export const CONQUEROR_MIN = 2;
+/** Minimum player-vs-player battles initiated for the Warmonger bonus. */
+export const WARMONGER_MIN = 3;
+/** Victory points The Warmonger awards. */
+export const WARMONGER_VP = 1;
 /** Minimum fleet size for The Admiral bonus. */
 export const ADMIRAL_MIN = 3;
 /** Victory points The Admiral awards (1 — less than the other bonuses). */

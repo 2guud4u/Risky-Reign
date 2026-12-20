@@ -102,6 +102,15 @@ export const SOLDIER_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
       settlement.ownerId = currentPlayer.name;
       for (const road of roads) road.ownerId = currentPlayer.name;
 
+      // Count the capture toward Conqueror when the building was built by
+      // someone else (Rules.md "Conqueror": capturing an enemy building).
+      // `originalOwner` is set at creation and never updated by captures; a
+      // missing value means a legacy building — treat it as the owner's own.
+      const originalOwner = settlement.originalOwner ?? settlement.ownerId;
+      if (originalOwner !== currentPlayer.name) {
+        room.capturesCounted[currentPlayer.name] = (room.capturesCounted[currentPlayer.name] ?? 0) + 1;
+      }
+
       // A capture is final, like a battle or cannon shot.
       turnState.undoLog.length = 0;
       turnState.soldiersActedThisTurn.push(soldierId);
