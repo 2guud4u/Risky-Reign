@@ -15,6 +15,7 @@ import { hidePiece, showPiece, clearHiddenPieces } from './buildFx';
 import { TintedSprite } from '../TintedSprite';
 import { CITY_ART, SETTLEMENT_ART } from '../../utils/tintedArt';
 import { BoardEdgeRender, BoardVertexRender } from '../../types/board';
+import { wallSpriteGeometry } from './wallSprite';
 import { C } from '../../theme';
 
 /**
@@ -41,7 +42,7 @@ let nextAnimKey = 0;
 
 interface ActiveAnim {
   key: number;
-  kind: 'settlement' | 'city' | 'road';
+  kind: 'settlement' | 'city' | 'road' | 'wall';
   id: string;
   token: symbol;
   vertex?: BoardVertexRender;
@@ -73,11 +74,38 @@ const DURATION_MS: Record<ActiveAnim['kind'], number> = {
   settlement: BUILD_SETTLE_MS + 50,
   road: BUILD_ROAD_MS + 50,
   city: BUILD_CITY_REVEAL_MS + BUILD_CITY_POP_MS + 50,
+  wall: BUILD_SETTLE_MS + 50,
 };
 
 /** Pure renderer: draws the stand-in piece for one anim. No effects, no
  *  timers — its lifecycle is owned by the layer (StrictMode-safe). */
 const PieceAnim: React.FC<{ anim: ActiveAnim }> = ({ anim }) => {
+  // Fortification: the wall sprite pops up from the edge midpoint with the
+  // same springy settle a settlement gets (no smoke — it replaces a road).
+  if (anim.kind === 'wall' && anim.edge) {
+    const g = wallSpriteGeometry(anim.edge.start, anim.edge.end);
+    if (!g) return null;
+    return (
+      <g pointerEvents="none">
+        <motion.g
+          style={{ transformBox: 'fill-box', transformOrigin: '50% 100%' }}
+          initial={POP_FROM}
+          animate={POP_TO}
+          transition={{ duration: BUILD_SETTLE_MS / 1000, times: POP_TIMES, ease: POP_EASE }}
+        >
+          <TintedSprite
+            art={g.art}
+            color={anim.edge.ownerColor ?? C['board.wood']}
+            x={g.x}
+            y={g.y}
+            width={g.width}
+            height={g.height}
+          />
+        </motion.g>
+      </g>
+    );
+  }
+
   if (anim.kind === 'road' && anim.edge) {
     const { start, end } = anim.edge;
     const len = Math.hypot(end.x - start.x, end.y - start.y);
@@ -228,7 +256,7 @@ const BuildAnimationLayer: React.FC<{
     const fresh: ActiveAnim[] = changes.map((c) => {
       const token = hidePiece(c.id);
       const a: ActiveAnim = { key: nextAnimKey++, kind: c.kind, id: c.id, token };
-      if (c.kind === 'road') {
+      if (c.kind === 'road' || c.kind === 'wall') {
         const edge = base.edges[c.id];
         if (edge) a.edge = { ...edge, ownerColor: colorOf(edge.roadOwnerId) };
       } else {

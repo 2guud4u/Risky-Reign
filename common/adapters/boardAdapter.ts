@@ -75,6 +75,7 @@ export function domainToPresentation(board: Board, hexSize: number = 50): BoardU
       end: b ? b.position : { x: 0, y: 0 },
       hasRoad: road !== null,
       roadOwnerId: road ? road.ownerId : null,
+      isWall: road !== null && road.isWall,
       isSelectable: true,
       isHovered: false,
       isSelected: false,

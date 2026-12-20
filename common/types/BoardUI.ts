@@ -27,6 +27,8 @@ export interface BoardEdge {
   end: PixelCoord;
   hasRoad: boolean;
   roadOwnerId: string | null;
+  /** The road on this edge has been fortified into a wall. */
+  isWall: boolean;
   isSelectable: boolean;
   isHovered: boolean;
   isSelected: boolean;

@@ -45,6 +45,13 @@ function ProbeVertex({ id }: { id: string }) {
   return <g data-vertex-id={id}>{hidden ? null : <image data-probe="visible" />}</g>;
 }
 
+/** An edge stand-in mirroring the real Wall: hidden while the layer claims
+ *  the edge id, draws its sprite otherwise. */
+function ProbeEdge({ id }: { id: string }) {
+  const hidden = usePieceHidden(id);
+  return <g data-edge-id={id}>{hidden ? null : <image data-edge-probe />}</g>;
+}
+
 function Harness({ base }: { base: BoardUIState }) {
   return (
     <svg>
@@ -115,6 +122,35 @@ describe('BuildAnimationLayer', () => {
       await Promise.resolve();
     });
     expect(container.querySelector('line[stroke-dasharray]')).toBeNull();
+  });
+
+  it('plays the wall pop when a road is fortified into a wall', async () => {
+    const harness = (base: BoardUIState) => (
+      <svg>
+        <ProbeEdge id="E" />
+        <BuildAnimationLayer base={base} colorOf={colorOf} />
+      </svg>
+    );
+    act(() => root.render(harness(state({}, { E: edge('E', { hasRoad: true, roadOwnerId: 'me' }) }))));
+    expect(document.querySelector('[data-edge-probe]')).not.toBeNull();
+    // Fortify: the edge's road becomes a wall.
+    act(() =>
+      root.render(
+        harness(
+          state({}, { E: edge('E', { hasRoad: true, roadOwnerId: 'me', isWall: true }) })
+        )
+      )
+    );
+    // The real wall is suppressed while the pop plays, and the anim layer
+    // mounts a springy stand-in (transform group).
+    expect(document.querySelector('[data-edge-probe]')).toBeNull();
+    const animGroups = container.querySelectorAll('svg g[style*="transform"]');
+    expect(animGroups.length).toBeGreaterThan(0);
+    await act(async () => {
+      vi.advanceTimersByTime(600);
+      await Promise.resolve();
+    });
+    expect(document.querySelector('[data-edge-probe]')).not.toBeNull();
   });
 
   it('keeps the claim alive across a child remount (StrictMode probe)', async () => {

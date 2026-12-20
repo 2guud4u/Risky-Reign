@@ -42,6 +42,21 @@ describe('diffBuilds', () => {
     expect(diffBuilds(prev, next)).toEqual([{ kind: 'road', id: 'E' }]);
   });
 
+  it('detects a road fortified into a wall', () => {
+    const prev = state({}, { E: edge({ hasRoad: true, roadOwnerId: 'me' }) });
+    const next = state(
+      {},
+      { E: edge({ hasRoad: true, roadOwnerId: 'me', isWall: true }) }
+    );
+    expect(diffBuilds(prev, next)).toEqual([{ kind: 'wall', id: 'E' }]);
+  });
+
+  it('does not re-emit a wall that was already a wall', () => {
+    const prev = state({}, { E: edge({ hasRoad: true, isWall: true }) });
+    const next = state({}, { E: edge({ hasRoad: true, isWall: true }) });
+    expect(diffBuilds(prev, next)).toEqual([]);
+  });
+
   it('ignores unchanged and torn-down pieces', () => {
     const prev = state(
       { A: vertex({ hasSettlement: true, settlementLevel: 'city' }), B: vertex({}) },

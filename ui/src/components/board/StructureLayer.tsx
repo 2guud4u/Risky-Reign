@@ -1,10 +1,11 @@
 import React from 'react';
-import { BOARD_VERTEX_SIZE, WALL_SCALE } from '../../constants';
+import { BOARD_VERTEX_SIZE } from '../../constants';
 import { BoardEdgeRender, BoardVertexRender } from '../../types/board';
-import { houseFrame, wallView } from '../../utils/boardPresentation';
-import { CITY_ART, SETTLEMENT_ART, WALL_VIEWS } from '../../utils/tintedArt';
+import { houseFrame } from '../../utils/boardPresentation';
+import { CITY_ART, SETTLEMENT_ART } from '../../utils/tintedArt';
 import { TintedSprite } from '../TintedSprite';
 import { usePieceHidden } from './buildFx';
+import { wallSpriteGeometry } from './wallSprite';
 import { C } from '../../theme';
 import { PIECE_OUTLINE_R } from './PieceOutline';
 
@@ -12,20 +13,16 @@ import { PIECE_OUTLINE_R } from './PieceOutline';
 const Wall: React.FC<{ edge: BoardEdgeRender }> = ({ edge }) => {
   const hidden = usePieceHidden(edge.id);
   if (hidden) return null;
-  const { start, end } = edge;
-  const dx = end.x - start.x;
-  const dy = end.y - start.y;
-  const { art, width, height, footX, footY, boardWidth } = WALL_VIEWS[wallView(dx, dy)];
-  const scale = (Math.hypot(dx, dy) * boardWidth * WALL_SCALE) / (100 * width);
-  if (scale === 0) return null;
+  const g = wallSpriteGeometry(edge.start, edge.end);
+  if (!g) return null;
   return (
     <TintedSprite
-      art={art}
+      art={g.art}
       color={edge.ownerColor ?? C['board.wood']}
-      x={(start.x + end.x) / 2 - footX * scale}
-      y={(start.y + end.y) / 2 - footY * scale}
-      width={width * scale}
-      height={height * scale}
+      x={g.x}
+      y={g.y}
+      width={g.width}
+      height={g.height}
       outline={PIECE_OUTLINE_R}
       pointerEvents="none"
     />

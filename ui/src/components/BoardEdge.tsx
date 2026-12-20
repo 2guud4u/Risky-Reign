@@ -7,8 +7,6 @@ import { C } from '../theme';
 interface BoardEdgeProps extends BoardEdgeType {
   onClick: (edgeId: string) => void;
   ownerColor?: string;
-  /** The road is a wall (gates enemy crossings). */
-  isWall?: boolean;
 };
 
 const BoardEdgeInner: React.FC<BoardEdgeProps> = ({

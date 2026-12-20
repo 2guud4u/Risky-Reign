@@ -14,5 +14,6 @@ Test note: BuildAnimationLayer.test.tsx sets MotionGlobalConfig.skipAnimations b
 | 006 | Explicit transitions, gated hover | MEDIUM | DONE |
 | 007 | Shorter coach card entrance | LOW | DONE |
 | 008 | [Outline the active drag destination](008-active-drop-target.md) | MEDIUM | DONE |
+| 009 | [Wall fortification gets the springy build pop](009-wall-fortify-pop.md) | MEDIUM | DONE |
 
 Independent; no ordering constraints.

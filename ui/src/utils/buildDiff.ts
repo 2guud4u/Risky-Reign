@@ -2,16 +2,16 @@ import { BoardUIState, EdgeId, VertexId } from 'common';
 
 /**
  * Detects builds between two consecutive presentation board states so every
- * client (builder and observers alike) plays the same piece animation from
- * the same room broadcast.
+ * client (builder and observers alike) plays the same piece animation from the
+ * same room broadcast.
  *
- * Only settlement placement, city upgrade and road placement animate; the
- * other buildables (soldier, ship, wall) render instantly. A `null` previous
- * board is treated as "already baseline" (join/rejoin) — existing pieces
- * don't replay their entrance.
+ * Settlement placement, city upgrade, road placement and road→wall
+ * fortification animate; the other buildables (soldier, ship) render
+ * instantly. A `null` previous board is treated as "already baseline"
+ * (join/rejoin) — existing pieces don't replay their entrance.
  */
 export interface BuildChange {
-  kind: 'settlement' | 'city' | 'road';
+  kind: 'settlement' | 'city' | 'road' | 'wall';
   id: VertexId | EdgeId;
 }
 
@@ -29,7 +29,9 @@ export function diffBuilds(prev: BoardUIState | null, next: BoardUIState): Build
   for (const [id, e] of Object.entries(next.edges)) {
     const pe = prev.edges[id];
     if (!pe) continue;
-    if (e.hasRoad && !pe.hasRoad) out.push({ kind: 'road', id });
+    if (!pe.hasRoad && e.hasRoad) out.push({ kind: 'road', id });
+    else if (pe.hasRoad && e.hasRoad && e.isWall && !pe.isWall)
+      out.push({ kind: 'wall', id });
   }
   return out;
 }
