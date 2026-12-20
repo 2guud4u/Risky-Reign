@@ -23,16 +23,23 @@ const same = (a: string, b: string) => normalizeColor(a) === normalizeColor(b);
 
 
 
+/** The lobby's piece lineup, in display order (preview sizes in px). */
+const PIECES = [
+  { art: SETTLEMENT_ART, width: 42, height: 43 },
+  { art: CITY_ART, width: 47, height: 56 },
+  { art: SHIP_ART, width: 52, height: 34 },
+  { art: SOLDIER_ART, width: 27, height: 62 },
+  { art: CANNON_UNSTATIONED_ART, width: 57, height: 48 },
+] as const;
+
 /** Your pieces tinted with `color` — the same art and tinting as the board. */
 const PiecePreview: React.FC<{ color: string; label: string }> = ({ color, label }) => (
   <div
     className="flex items-center justify-center gap-2 px-2 sm:gap-4 h-24 rounded-lg bg-canvas-raised/70 border border-paper-line/25 [&>*]:min-w-0"
   >
-    <TintedImg art={SETTLEMENT_ART} color={color} width={42} height={43} />
-    <TintedImg art={CITY_ART} color={color} width={47} height={56} />
-    <TintedImg art={SHIP_ART} color={color} width={52} height={34} />
-    <TintedImg art={SOLDIER_ART} color={color} width={27} height={62} />
-    <TintedImg art={CANNON_UNSTATIONED_ART} color={color} width={57} height={48} />
+    {PIECES.map(({ art, width, height }) => (
+      <TintedImg key={art.href} art={art} color={color} width={width} height={height} />
+    ))}
     <span className="sr-only">{label}</span>
   </div>
 );

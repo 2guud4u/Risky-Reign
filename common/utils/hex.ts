@@ -1,6 +1,7 @@
 import { CubeCoord } from '../types/Coordinates';
 import { Terrain } from '../types/Hex';
 import { TOKENS, TERRAIN_COUNTS } from '../Constant';
+import { hexCoordsForRadius } from './coordinates';
 
 /**
  * Board-terrain assignment (pure code). The terrain / token data lives in
@@ -15,12 +16,7 @@ import { TOKENS, TERRAIN_COUNTS } from '../Constant';
 export function assignStandardHexes(
   boardRadius: number
 ): { coord: CubeCoord; terrain: Terrain; rollNumber: number | null }[] {
-  const coords: CubeCoord[] = [];
-  for (let q = -boardRadius; q <= boardRadius; q++) {
-    for (let r = Math.max(-boardRadius, -q - boardRadius); r <= Math.min(boardRadius, -q + boardRadius); r++) {
-      coords.push({ q, r, s: -q - r });
-    }
-  }
+  const coords = hexCoordsForRadius(boardRadius);
 
   const terrains: Terrain[] = [];
   (Object.keys(TERRAIN_COUNTS) as (keyof typeof TERRAIN_COUNTS)[]).forEach((t) => {

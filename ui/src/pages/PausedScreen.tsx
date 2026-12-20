@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { PausedGameInfo } from 'common';
 import { useSocket } from '../contexts/SocketContext';
 import { useGameState } from '../contexts/GameContext';
@@ -56,7 +56,7 @@ const PausedScreen: React.FC<PausedScreenProps> = ({ info, onBack }) => {
     claimSeat(info.roomId, name, info.requiresLobbyPassword ? lobbyPassword : undefined);
   };
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (!socket) return;
     const onUnlocked = (d: { roomId: string }) => {
       if (d.roomId === info.roomId) setUnlocked(true);

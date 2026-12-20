@@ -13,7 +13,7 @@ import type { BuildCheck } from '../types/Logic';
 import type { Player } from '../types/Player';
 import type { GameRoom } from '../types/Room';
 import type { SoldierObj } from '../types/Pieces';
-import { WallPrice } from '../Constant';
+import { WallPrice, WALL_GATE_REVEAL_MS } from '../Constant';
 import { canAfford } from '../utils/logic';
 import { addPrice, subtractPrice } from '../utils/trade';
 import { refundSoldierAction, type UndoRules } from './undo';
@@ -111,10 +111,6 @@ export function canRollWallGate(room: GameRoom, player: Player): BuildCheck {
  * server-side after WALL_GATE_REVEAL_MS) so every client can show the
  * outcome before it disappears.
  */
-
-/** How long a resolved gate lingers so every player sees the outcome. */
-export const WALL_GATE_REVEAL_MS = 3000;
-
 export function applyRollWallGate(
   room: GameRoom,
   _player: Player,

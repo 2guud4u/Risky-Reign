@@ -18,8 +18,8 @@ import {
 } from 'common';
 import { announceTrade, freshResourceCount } from '../store';
 import type { ActionEntry } from '../dispatch';
+import { fail } from './shared';
 
-const fail = (error: string) => ({ error });
 const silent = { broadcast: false as const };
 
 export const TRADE_ACTIONS: Record<string, ActionEntry> = {

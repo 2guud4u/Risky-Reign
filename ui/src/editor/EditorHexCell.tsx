@@ -33,6 +33,7 @@ const EditorHexCell: React.FC<EditorHexCellProps> = ({
   onRemove,
 }) => {
   const { x, y } = cubeToPixel(coord, HEX_SIZE);
+  const numberOpacity = dragKind === 'number' && isDragSource ? DRAG_SOURCE_OPACITY : 1;
   return (
     <g
       style={{ cursor: placed ? 'grab' : 'pointer' }}
@@ -70,7 +71,7 @@ const EditorHexCell: React.FC<EditorHexCellProps> = ({
           fill={EDITOR_COLORS.tokenFill}
           stroke={EDITOR_COLORS.tokenStroke}
           strokeWidth={TOKEN_STROKE_WIDTH}
-          opacity={dragKind === 'number' && isDragSource ? DRAG_SOURCE_OPACITY : 1}
+          opacity={numberOpacity}
         />
       )}
       {placed && placed.rollNumber !== null && (
@@ -82,7 +83,7 @@ const EditorHexCell: React.FC<EditorHexCellProps> = ({
           fontSize={TOKEN_FONT_SIZE}
           fontWeight="bold"
           fill={EDITOR_COLORS.tokenStroke}
-          opacity={dragKind === 'number' && isDragSource ? DRAG_SOURCE_OPACITY : 1}
+          opacity={numberOpacity}
         >
           {placed.rollNumber}
         </text>

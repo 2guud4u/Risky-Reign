@@ -22,7 +22,7 @@ import { BOARD_RADIUS, GAME_HEX_SIZE } from '../Constant';
 import { CubeCoord } from '../types/Coordinates';
 import { DockSpec, HexLayout } from '../types/BoardGenerator';
 import { hexId as toHexId, getNeighbors } from './coordinates';
-import { assignStandardHexes } from './hex';
+import { assignStandardHexes, shuffle } from './hex';
 import { computeAdjacency } from './adjacency';
 
 /**
@@ -42,16 +42,6 @@ export function withWaterRing(layouts: HexLayout[]): HexLayout[] {
   return [...layouts, ...[...water.values()].map((coord) => ({ coord, terrain: 'Water' as const, rollNumber: null }))];
 }
 
-export { HexLayout };
-
-/** Fisher-Yates shuffle (in place). */
-function shuffle<T>(arr: T[]): T[] {
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
-}
 /**
  * The coast ring: vertices touching exactly one non-water hex (land or
  * desert), sorted by angle around the board origin — the stable order the

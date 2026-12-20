@@ -1,6 +1,7 @@
 import React from 'react';
 import { PortType } from 'common';
 import { DockPaletteProps } from './types';
+import { CHIP_ACTIVE_CLASS, CHIP_IDLE_CLASS, PALETTE_PANEL_CLASS } from './constants';
 import { PORT_GENERIC_FILL, PORT_SPECIAL_FILL } from '../constants';
 import Button from '../components/ui/Button';
 
@@ -32,7 +33,7 @@ const DockPalette: React.FC<DockPaletteProps> = ({
 }) => {
   const selected = selectedDockIndex !== null ? docks[selectedDockIndex] : null;
   return (
-    <div className="p-3 border border-white/20 rounded-lg bg-panel-warm">
+    <div className={PALETTE_PANEL_CLASS}>
       <div className="flex items-center justify-between mb-2">
         <div className="flex flex-col">
           <h3 className="text-md font-semibold text-white">Docks</h3>
@@ -69,7 +70,7 @@ const DockPalette: React.FC<DockPaletteProps> = ({
                   : `New docks are ${label} (drag onto the coast to place)`
               }
               className={`flex items-center gap-2 px-2 py-1.5 border rounded-md text-md cursor-grab active:cursor-grabbing ${
-                active ? 'border-sky ring-1 ring-sky bg-panel-warm text-white' : 'border-white/25 bg-panel-warm/80 text-white'
+                active ? CHIP_ACTIVE_CLASS : CHIP_IDLE_CLASS
               }`}
             >
               <span

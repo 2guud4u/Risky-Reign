@@ -12,6 +12,24 @@ import { BoardActionsInput } from './types';
 import { BoardRules } from './rules';
 import { choiceGroup, firstAllowed } from './helpers';
 
+/** Human-readable kind of a troop, shared by the disembark and cannon menus. */
+export function troopKindLabel(soldier: SoldierObj): string {
+  if (soldier.type === 'cannon') return 'cannon';
+  return soldier.injured ? 'injured soldier' : 'soldier';
+}
+
+/** The troops grouped into one chip per kind, in first-seen kind order. */
+function groupTroopsByKind(troops: SoldierObj[]): SoldierObj[][] {
+  const kinds = new Map<string, SoldierObj[]>();
+  for (const s of troops) {
+    const kind = troopKindLabel(s);
+    const group = kinds.get(kind);
+    if (group) group.push(s);
+    else kinds.set(kind, [s]);
+  }
+  return [...kinds.values()];
+}
+
 /**
  * The Disembark bubble for troops aboard a ship: one chip per picked troop
  * (the player taps individual crew sprites on the crew panel to pick them),
@@ -27,18 +45,9 @@ const disembarkAction = (
   const picked = troops.filter((s) => selectedSoldierIds.includes(s.id));
   const chips: SoldierObj[][] = picked.length > 0
     ? picked.map((s) => [s])
-    : (() => {
-        const kinds = new Map<string, SoldierObj[]>();
-        for (const s of troops) {
-          const kind = s.type === 'cannon' ? 'cannon' : s.injured ? 'injured soldier' : 'soldier';
-          const group = kinds.get(kind);
-          if (group) group.push(s);
-          else kinds.set(kind, [s]);
-        }
-        return [...kinds.values()];
-      })();
+    : groupTroopsByKind(troops);
   const choices: BubbleAction[] = chips.map((group) => {
-    const kind = group[0].type === 'cannon' ? 'cannon' : group[0].injured ? 'injured soldier' : 'soldier';
+    const kind = troopKindLabel(group[0]);
     const { candidate: lander, check } = firstAllowed(group, (s) => rules.disembarkCheck(s.id, landingAt));
     return {
       key: `land-${group[0].id}`,

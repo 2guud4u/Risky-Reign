@@ -1,19 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CityPrice, RoadPrice, SettlementPrice, ShipPrice, SoldierPrice, WallPrice, ResourceKey, RESOURCES } from 'common';
+import { CityPrice, RoadPrice, SettlementPrice, ShipPrice, SoldierPrice, WallPrice, ResourceKey } from 'common';
 import { useGameState } from '../contexts/GameContext';
 import { SPEND_DURATION, SPEND_STAGGER } from '../constants';
-import { emitEffect, onEffect } from '../effects';
+import { onEffect } from '../effects';
 import { FlyIcon } from '../types/flyIcon';
 import { BuildType, BuildAnimationInfo } from '../types/buildAnimation';
-import { nextIconId, toScreen, FlyIconView, resolveResourceAnchor } from './FlyIcon';
-
-/**
- * Dispatch a build animation event so the ResourceSpendLayer can animate the
- * spent resources flying from the resource panel to the build location.
- */
-export const triggerBuildAnimation = (info: BuildAnimationInfo): void => {
-  emitEffect('buildAnimation', info);
-};
+import { buildFlightIcons, toScreen, FlyIconView, resolveResourceAnchor } from './FlyIcon';
 
 /** Map a build type to its resource cost. */
 const PRICE_BY_TYPE: Record<BuildType, Partial<Record<ResourceKey, number>>> = {
@@ -74,26 +66,13 @@ const ResourceSpendLayer: React.FC = () => {
       let source: { x: number; y: number } = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
       resolveResourceAnchor((center) => { source = center; });
 
-      // Create one icon per resource in the cost. Stagger them with a
-      // running index (like the gain layer) so each resource flies after
+      // One icon per unit of the cost, staggered so each resource flies after
       // the previous one instead of all launching at once and stacking.
-      const price = PRICE_BY_TYPE[info.type];
-      const newIcons: FlyIcon[] = [];
-      let staggerIdx = 0;
-      RESOURCES.forEach((k) => {
-        const count = price[k] ?? 0;
-        for (let i = 0; i < count; i++) {
-          newIcons.push({
-            id: nextIconId(),
-            resource: k,
-            sourceX: source.x,
-            sourceY: source.y,
-            targetX: screenTarget.x,
-            targetY: screenTarget.y,
-            delay: staggerIdx++ * SPEND_STAGGER,
-          });
-        }
-      });
+      const newIcons = buildFlightIcons(
+        PRICE_BY_TYPE[info.type],
+        () => ({ source, target: screenTarget }),
+        SPEND_STAGGER
+      );
       setIcons((prev) => [...prev, ...newIcons]);
     };
     return onEffect('buildAnimation', onBuild);

@@ -4,6 +4,24 @@ import { BoardActionsInput, ALLOWED } from './types';
 import { BoardRules } from './rules';
 
 /**
+ * The soldier group a selection commands. A land selection acts on exactly
+ * the picked actable soldiers; a ship selection commands its crew — the ids
+ * the player picked on the crew panel, falling back to the whole actable
+ * crew when nothing is picked yet.
+ */
+export function groupIds(
+  onShip: boolean,
+  pickedIds: string[],
+  actableIds: string[],
+  predicate?: (id: string) => boolean
+): string[] {
+  const eligible = (ids: string[]) => ids.filter((id) => !predicate || predicate(id));
+  if (!onShip) return eligible(pickedIds.filter((id) => actableIds.includes(id)));
+  const picked = pickedIds.filter((id) => actableIds.includes(id));
+  return eligible(picked.length > 0 ? picked : actableIds);
+}
+
+/**
  * The "first eligible wins" result used across the catalog: the first
  * candidate whose check allows it, plus the check to report on the bubble —
  * that candidate's when one exists, otherwise the first candidate's reason

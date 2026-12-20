@@ -1,6 +1,6 @@
 import React from 'react';
 import { terrainColors } from 'common';
-import { TERRAIN_OPTIONS } from './constants';
+import { CHIP_ACTIVE_CLASS, CHIP_IDLE_CLASS, PALETTE_PANEL_CLASS, TERRAIN_OPTIONS } from './constants';
 import { Tactic, TerrainPaletteProps, TerrainTarget } from './types';
 import GameIcon from '../components/ui/GameIcon';
 import Button from '../components/ui/Button';
@@ -27,7 +27,7 @@ const TerrainPalette: React.FC<TerrainPaletteProps> = ({
   onExcludeWaterChange,
   onAssignTerrain,
 }) => (
-  <div className="p-3 border border-white/20 rounded-lg bg-panel-warm">
+  <div className={PALETTE_PANEL_CLASS}>
     <div className="flex items-center justify-between mb-2">
       <div className="flex flex-col">
         <h3 className="text-md font-semibold text-white">Terrain</h3>
@@ -38,7 +38,7 @@ const TerrainPalette: React.FC<TerrainPaletteProps> = ({
         variant="unstyled"
         onClick={onTogglePaintMode}
         title={paintMode ? 'Paint mode ON: click a hex to paint it' : 'Paint mode OFF: click a hex to select it'}
-        className={`p-1 rounded-md border text-md ${paintMode ? 'bg-sky border-sky text-white' : 'border-white/25 bg-panel-warm/80 text-white'
+        className={`p-1 rounded-md border text-md ${paintMode ? 'bg-sky border-sky text-white' : CHIP_IDLE_CLASS
           }`}
       >
         <GameIcon name="palette" size={14} />
@@ -56,7 +56,7 @@ const TerrainPalette: React.FC<TerrainPaletteProps> = ({
           onClick={() => onTerrainClick(t)}
           title={`Apply ${t} to the selected hex (or set for the next placed / drag onto the board)`}
           className={`flex items-center gap-2 px-2 py-1.5 border rounded-md text-md cursor-grab active:cursor-grabbing ${
-            activeTerrain === t ? 'border-sky ring-1 ring-sky bg-panel-warm text-white' : 'border-white/25 bg-panel-warm/80 text-white'
+            activeTerrain === t ? CHIP_ACTIVE_CLASS : CHIP_IDLE_CLASS
           }`}
         >
           <span className="w-4 h-4 rounded-full border border-ink-soft" style={{ background: terrainColors[t] }} />

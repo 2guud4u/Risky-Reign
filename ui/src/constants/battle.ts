@@ -13,8 +13,6 @@ export const FIGHT_GAP = 30;
 export const ROW_H = 34;
 /** Troop circle radius. */
 export const TROOP_R = 26;
-/** Small soldier dot radius — matches how garrisoned soldiers are drawn in MiniView. */
-export const SOLDIER_DOT_R = 6;
 /** Horizontal spacing between columns of the waiting line. */
 export const COL_W = 34;
 /** Maximum troops in a single column of the waiting line. */

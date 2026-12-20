@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { useReducedMotion } from 'motion/react';
+import { RESOURCES, ResourceKey } from 'common';
 import { RESOURCE_ICONS } from '../utils/resourceIcons';
 import { FlyIcon } from '../types/flyIcon';
 import GameIcon from './ui/GameIcon';
@@ -64,6 +65,39 @@ export function resolveResourceAnchor(
     return;
   }
   onResolve({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
+}
+
+/**
+ * One icon per unit of each resource (in `RESOURCES` order), staggered so the
+ * icons fly one after another instead of stacking. `pointFor` gives the screen
+ * source and target for a resource (the gain layer resolves these per resource;
+ * the spend layer returns the same pair for all). `staggerMs` is the delay
+ * between successive launches.
+ */
+export function buildFlightIcons(
+  counts: Partial<Record<ResourceKey, number>>,
+  pointFor: (resource: ResourceKey) => { source: { x: number; y: number }; target: { x: number; y: number } },
+  staggerMs: number
+): FlyIcon[] {
+  const icons: FlyIcon[] = [];
+  let staggerIdx = 0;
+  for (const resource of RESOURCES) {
+    const count = counts[resource] ?? 0;
+    if (count <= 0) continue;
+    const { source, target } = pointFor(resource);
+    for (let i = 0; i < count; i++) {
+      icons.push({
+        id: nextIconId(),
+        resource,
+        sourceX: source.x,
+        sourceY: source.y,
+        targetX: target.x,
+        targetY: target.y,
+        delay: staggerIdx++ * staggerMs,
+      });
+    }
+  }
+  return icons;
 }
 
 /**

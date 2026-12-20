@@ -169,21 +169,20 @@ export function clashLineSpread(battle: BattleState, phase: BattlePhase): number
  * the active front line — reserves beyond MAX_PER_ROUND don't roll yet.
  */
 export function computeWaitingLines(battle: BattleState, phase: BattlePhase): string[] {
+  if (phase !== 'rolling') return [];
   const waitingLines: string[] = [];
-  if (phase === 'rolling') {
-    const owners = new Set<string>();
-    for (const side of Object.values(battle.states)) {
-      for (const s of side.soldiers) owners.add(s.soldier.owner);
-    }
-    for (const name of owners) {
-      let n = 0;
-      for (const sideName of Object.keys(battle.states)) {
-        for (const s of activeSoldiersOf(battle, sideName)) {
-          if (s.soldier.owner === name && s.rollNum === null) n++;
-        }
+  const owners = new Set<string>();
+  for (const side of Object.values(battle.states)) {
+    for (const s of side.soldiers) owners.add(s.soldier.owner);
+  }
+  for (const name of owners) {
+    let n = 0;
+    for (const sideName of Object.keys(battle.states)) {
+      for (const s of activeSoldiersOf(battle, sideName)) {
+        if (s.soldier.owner === name && s.rollNum === null) n++;
       }
-      if (n > 0) waitingLines.push(`${name} (${n})`);
     }
+    if (n > 0) waitingLines.push(`${name} (${n})`);
   }
   return waitingLines;
 }

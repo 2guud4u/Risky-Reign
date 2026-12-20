@@ -199,7 +199,7 @@ export const RESOURCE_ART = {
   ship: '/art/icons/ship.png',
 } as const satisfies Partial<Record<IconName, string>>;
 
-export interface GameIconProps extends Omit<LucideProps, 'size' | 'name'> {
+interface GameIconProps extends Omit<LucideProps, 'size' | 'name'> {
   /** Registry key (e.g. 'settlement', 'sheep'). */
   name: IconName;
   /** Icon box in px (same meaning as lucide's `size`). */

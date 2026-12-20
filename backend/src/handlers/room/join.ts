@@ -1,4 +1,3 @@
-import { randomBytes } from 'crypto';
 import {
   PLAYER_COLORS,
   isHexColor,
@@ -23,8 +22,14 @@ import { publishRoomUpdate } from '../../roomUpdates';
 import { MAX_ROOMS } from '../../constants';
 import { HandlerContext } from '../context';
 import { hydrateRoom, pausedInfo, persistedMeta } from '../../lifecycle';
-import { broadcastPausedInfo, disconnectedSeats, passwordAttempts, PLAYER_NAME_RE } from './shared';
-import { verifyPassword } from '../../persistence/passwords';
+import {
+  attachSeat,
+  broadcastPausedInfo,
+  checkRoomPassword,
+  disconnectedSeats,
+  newSeatToken,
+  PLAYER_NAME_RE,
+} from './shared';
 
 /**
  * Room joining: create-or-attach, seat-token re-attach, the resume-lobby and
@@ -35,7 +40,6 @@ import { verifyPassword } from '../../persistence/passwords';
 export function registerJoinHandlers(ctx: HandlerContext, joinedRoomIds: Set<string>): void {
   const { io, socket } = ctx;
 
-  // Handle room joining.
   socket.on('joinRoom', (data: { roomId: string; playerName: string; color?: string; layouts?: HexLayout[]; token?: string; password?: string }) => {
     const { roomId, color, layouts } = data;
     const token = typeof data.token === 'string' ? data.token : undefined;
@@ -106,31 +110,14 @@ export function registerJoinHandlers(ctx: HandlerContext, joinedRoomIds: Set<str
     // playerName with a valid token also re-attaches (nameless rejoin).
     const seat = token ? room.players.find((p) => p.token === token) : undefined;
     if (seat) {
-      seat.id = socket.id;
-      seat.connected = true;
-      room.spectators = room.spectators.filter((id) => id !== socket.id);
-      socket.join(roomId);
-      joinedRoomIds.add(roomId);
-      if (seat.token) socket.emit('joined', { token: seat.token });
-      applyBonuses(room);
-      publishRoomUpdate(io, room, 'roomUpdate');
-      broadcastPausedInfo(io, roomId);
+      attachSeat(io, socket, room, joinedRoomIds, seat);
       return;
     }
     // Private rooms gate EVERY non-seat path on the room password — the
     // seat-token re-attach above is proof enough for a returning player,
     // but nobody else learns the seat list or joins without the password.
-    if (room.passwordHash) {
-      if (!passwordAttempts.check(socket.id)) {
-        socket.emit('error', { message: 'Too many attempts — try again shortly' });
-        return;
-      }
-      const pw = typeof data.password === 'string' ? data.password : '';
-      if (!pw || !verifyPassword(pw, room.passwordHash)) {
-        socket.emit('error', { message: 'Wrong room password', code: 'PASSWORD_REQUIRED' });
-        return;
-      }
-      passwordAttempts.reset(socket.id);
+    if (room.passwordHash && !checkRoomPassword(socket, data.password, room.passwordHash)) {
+      return;
     }
 
     // A reopened lobby collects seats through the resume screen instead of
@@ -168,7 +155,7 @@ export function registerJoinHandlers(ctx: HandlerContext, joinedRoomIds: Set<str
         : PLAYER_COLORS.find((c) => playerColorError(c, used) === null) ?? PLAYER_COLORS[0];
     // The seat token is a server-issued secret the client echoes back on every
     // joinRoom to prove ownership of this seat across reconnects.
-    const seatToken = randomBytes(16).toString('hex');
+    const seatToken = newSeatToken();
     const player: Player = {
       id: socket.id,
       name: playerName,
@@ -189,7 +176,6 @@ export function registerJoinHandlers(ctx: HandlerContext, joinedRoomIds: Set<str
     joinedRoomIds.add(roomId);
     socket.emit('joined', { token: seatToken });
 
-    // Send updated room state to all players.
     applyBonuses(room);
     publishRoomUpdate(io, room, 'roomUpdate');
   });

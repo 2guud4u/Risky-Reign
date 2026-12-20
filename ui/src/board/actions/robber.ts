@@ -1,5 +1,5 @@
+import type { Board, BuildCheck } from 'common';
 import { canPlayDevelopmentCard, cubeToPixel, pendingBlock } from 'common';
-import type { Board } from 'common';
 import { BubbleAction } from '../../components/board/ActionBubbles';
 import { actableSoldierIds, robberTargets } from '../selectors';
 import { directionOf, hexDirectionOf } from '../../utils/direction';
@@ -52,14 +52,14 @@ export const robberActions = (
     })
     .filter((v) => v.fighter || v.firstCheck);
   const fightChoices: BubbleAction[] = perVertex
-    .filter((v) => v.fighter)
+    .filter((v): v is { vertexId: string; fighter: string; firstCheck: BuildCheck | null } => v.fighter != null)
     .map((v) => ({
       key: `attack-${v.vertexId}`,
       icon: 'attack',
       label: vertexLabel(board, v.vertexId, robberHexId),
       costText: 'Uses 1 soldier’s action',
       check: ALLOWED,
-      run: () => emit.fightRobber(v.fighter!, v.vertexId),
+      run: () => emit.fightRobber(v.fighter, v.vertexId),
     }));
   const noFight = winPending
     ? 'You won — move the robber one hex over'

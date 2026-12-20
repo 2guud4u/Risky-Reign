@@ -4,9 +4,6 @@
  * are local to the battle window's SVG art.
  */
 
-/** Minimum render size for the enlarged battle mini-map (MiniView). */
-export const BATTLE_MINI_MIN_VIEW_SIZE = 300;
-
 /** Opacity of a dead troop's icon. */
 export const DEAD_TROOP_OPACITY = 0.4;
 

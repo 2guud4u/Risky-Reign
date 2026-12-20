@@ -8,7 +8,7 @@
 import { ROBBER_ART, ROBBER_H_FRACTION, ROBBER_W_FRACTION, ROBBER_Y_OFFSET_FRACTION } from '../constants';
 
 /** Unit-offset corners of a hexagon (radius 1), top vertex first, clockwise. */
-export const HEX_CORNER_OFFSETS: ReadonlyArray<readonly [number, number]> = [
+const HEX_CORNER_OFFSETS: ReadonlyArray<readonly [number, number]> = [
   [0, -1],
   [Math.sqrt(3) / 2, -0.5],
   [Math.sqrt(3) / 2, 0.5],

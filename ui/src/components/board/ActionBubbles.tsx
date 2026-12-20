@@ -243,6 +243,8 @@ const groupIntoFamilies = (actions: BubbleAction[]): RailItem[] => {
 
 const SLOT_HEIGHT = 86;
 const SLOT_GAP = 12;
+/** The rail's scroll budget: the column may use 70% of the viewport height. */
+const VIEWPORT_BUDGET_FRACTION = 0.7;
 
 const useViewportHeight = (): number => {
   const [height, setHeight] = useState(() => window.innerHeight);
@@ -279,7 +281,7 @@ const ActionBubbles: React.FC<ActionBubblesProps> = ({ actions, sailing }) => {
   const [expandedGrand, setExpandedGrand] = useState<string | null>(null);
   const height = useViewportHeight();
   // Reserve one slot for Close and one for a possible coach finger.
-  const maxSlots = Math.max(0, Math.floor((height * 0.7) / SLOT_HEIGHT) - 2);
+  const maxSlots = Math.max(0, Math.floor((height * VIEWPORT_BUDGET_FRACTION) / SLOT_HEIGHT) - 2);
   const reduce = useReducedMotion();
 
   // Flat first: while every action (plus the Close slot, already removed
@@ -587,7 +589,8 @@ const ActionBubbles: React.FC<ActionBubblesProps> = ({ actions, sailing }) => {
             {...itemMotion}
             role={choices ? 'group' : undefined}
             aria-label={choices ? a.label : undefined}
-            className="relative h-[86px] flex items-center justify-center"
+            className="relative flex items-center justify-center"
+            style={{ height: SLOT_HEIGHT }}
           >
             {!back && !choices && a.coach && (
               <span
@@ -618,7 +621,7 @@ const ActionBubbles: React.FC<ActionBubblesProps> = ({ actions, sailing }) => {
         );
       })}
       {/* Close ✕ sits at the bottom of the column. */}
-      <motion.div layout transition={spring} className="h-[86px] flex flex-col items-center justify-center gap-1">
+      <motion.div layout transition={spring} className="flex flex-col items-center justify-center gap-1" style={{ height: SLOT_HEIGHT }}>
         <Button
           variant="unstyled"
           onClick={() => setSelectedObject(null)}

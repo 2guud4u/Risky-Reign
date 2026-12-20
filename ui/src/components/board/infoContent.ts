@@ -39,7 +39,7 @@ import type { IconName } from '../ui/GameIcon';
 import { DEV_CARD_ICONS } from '../../utils/resourceIcons';
 
 /** The room's piece toggles — 'soldier' and 'robber' are always in play. */
-export type PieceFlag = 'cannons' | 'walls' | 'ships';
+type PieceFlag = 'cannons' | 'walls' | 'ships';
 export type PieceFlags = Record<PieceFlag, boolean>;
 
 /** Info modal tabs, in display order. */
@@ -73,7 +73,7 @@ export interface InfoEntry {
   keywords?: string;
 }
 
-export interface InfoContext {
+interface InfoContext {
   flags: PieceFlags;
   turnMode: TurnMode | undefined;
 }
@@ -456,9 +456,6 @@ export function priceWords(price: Price): string {
     .join(', ');
 }
 
-/** Entry text with `**` emphasis markers removed. */
-export const stripEmphasis = (text: string) => text.replaceAll('**', '');
-
 function searchText(entry: InfoEntry): string {
   const tab = INFO_TABS.find((t) => t.key === entry.tab)?.label ?? '';
   const value = entry.value;
@@ -470,7 +467,7 @@ function searchText(entry: InfoEntry): string {
         : '';
   return [entry.name, tab, entry.group, entry.rule, ...(entry.bullets ?? []), entry.keywords, valueWords]
     .filter(Boolean)
-    .map((s) => stripEmphasis(s!))
+    .map((s) => s!.replaceAll('**', ''))
     .join(' ')
     .toLowerCase();
 }

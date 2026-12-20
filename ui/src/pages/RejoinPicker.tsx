@@ -46,11 +46,14 @@ const RejoinPicker: React.FC<RejoinPickerProps> = ({ roomId, seats, onBack }) =>
   };
   const watch = () => {
     const pw = watchPassword.trim();
+    // Reuse the saved password for this room so a returning watcher is not
+    // asked again; a fresh password in the field wins.
+    const saved = readSavedSession();
     saveSession({
       roomId,
       playerName: '',
       spectating: true,
-      ...(pw ? { password: pw } : readSavedSession()?.roomId === roomId ? { password: readSavedSession()?.password } : {}),
+      ...(pw ? { password: pw } : saved?.roomId === roomId && saved.password ? { password: saved.password } : {}),
     });
     spectateRoom(roomId, pw || undefined);
   };

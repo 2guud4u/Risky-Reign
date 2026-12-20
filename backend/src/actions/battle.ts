@@ -25,9 +25,8 @@ import {
 } from 'common';
 import { passKnockedOutTurn } from '../turn';
 import type { ActionEntry } from '../dispatch';
+import { fail } from './shared';
 import { freezeWhileBusy } from './boardFreeze';
-
-const fail = (error: string) => ({ error });
 
 export const BATTLE_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
   // Begin an attack on a vertex and commit the actions that led to it.
@@ -49,10 +48,6 @@ export const BATTLE_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
       if (turnState.phase !== 'Action' || turnState.player !== currentPlayer.name) {
         return fail('You can only start a battle on your turn in the Action phase');
       }
-      // Only one battle at a time: the board freeze (battle / open wall
-      // gate) is enforced by freezeWhileBusy around this table.
-
-      // Authoritative rules live in common (shared with the UI).
       const check = canStartBattle(room, currentPlayer.name, soldierIds, targetVertexId, defenderName);
       if (!check.allowed) return fail(check.reason ?? 'Cannot start a battle here');
 
@@ -80,7 +75,6 @@ export const BATTLE_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
         return fail('Cannot roll for this soldier');
       }
 
-      // Roll the die and record the result.
       rollBattleDie(battle, currentPlayer.name, soldierId);
 
       let effects: GameEffect[] | undefined;

@@ -9,9 +9,6 @@ import { C } from '../theme';
 /** Internal projection size — must match the backend's board projection. */
 export const PROJ_SIZE = GAME_HEX_SIZE;
 
-/** Distance from a vertex center to its soldier badges, as a fraction of the hex size. */
-export const SOLDIER_BADGE_RADIUS_FRACTION = 0.2;
-
 /** Radius of a soldier badge circle (SVG units). */
 export const SOLDIER_BADGE_R = 10;
 

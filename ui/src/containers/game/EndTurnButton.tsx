@@ -34,9 +34,10 @@ const EndTurnButton: React.FC<{ variant?: 'panel' | 'snackbar' }> = ({ variant =
     onEndTurn();
   };
 
+  // Not your turn: render nothing — the owner pill under the bar (see
+  // TurnOverlay) already says whose turn it is.
   const isMyTurn = !!(gameRoom && currentPlayer && gameRoom.turnState.player === currentPlayer.name);
-
-  if (!gameRoom || !gameRoom.turnState || !currentPlayer) return null;
+  if (!gameRoom || !gameRoom.turnState || !currentPlayer || !isMyTurn) return null;
   const phase = gameRoom.turnState.phase;
   if (phase === 'SetUp' || phase === 'Dice') return null;
   // The server rejects ending the phase while a battle is open.
@@ -47,17 +48,11 @@ const EndTurnButton: React.FC<{ variant?: 'panel' | 'snackbar' }> = ({ variant =
       ? 'px-3 py-3 md:py-1.5 text-sm font-bold rounded-md bg-canvas-raised text-ink cursor-pointer hover:bg-canvas-sunken'
       : 'w-full px-4 py-2 text-md text-center rounded-md border border-ink-faint/50 bg-sky text-white cursor-pointer';
 
-  if (isMyTurn) {
-    return (
-      <Button variant="unstyled" onClick={handleClick} className={buttonClass}>
-        {phaseText(phase)}
-      </Button>
-    );
-  }
-
-  // Not your turn: render nothing — the owner pill under the bar (see
-  // TurnOverlay) already says whose turn it is.
-  return null;
+  return (
+    <Button variant="unstyled" onClick={handleClick} className={buttonClass}>
+      {phaseText(phase)}
+    </Button>
+  );
 };
 
 export default EndTurnButton;

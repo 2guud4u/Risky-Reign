@@ -59,12 +59,12 @@ const res = (r: (typeof RESOURCES)[number], size = 12) => (
  * rules (where you may build) are left to the on-map bubbles.
  */
 export function affordableSummary(board: Board, player: Player, phase: TurnState['phase']): AffordLine[] {
-  const res_ = player.resources;
+  const resources = player.resources;
   const lines: AffordLine[] = [];
   const buys = PHASE_BUYS[phase] ?? [];
   for (const b of buys) {
-    if (!canAfford(res_, b.price)) continue;
-    const times = Math.min(...RESOURCES.filter((r) => b.price[r] > 0).map((r) => Math.floor(res_[r] / b.price[r])));
+    if (!canAfford(resources, b.price)) continue;
+    const times = Math.min(...RESOURCES.filter((r) => b.price[r] > 0).map((r) => Math.floor(resources[r] / b.price[r])));
     lines.push({
       key: `buy-${b.name}`,
       icon: b.icon,
@@ -72,7 +72,7 @@ export function affordableSummary(board: Board, player: Player, phase: TurnState
     });
   }
   if (phase === 'Action') {
-    const healWith = HealSoldierResources.filter((r) => res_[r] >= HealSoldierAmount);
+    const healWith = HealSoldierResources.filter((r) => resources[r] >= HealSoldierAmount);
     if (healWith.length > 0) {
       lines.push({
         key: 'heal',
@@ -95,7 +95,7 @@ export function affordableSummary(board: Board, player: Player, phase: TurnState
   if (phase !== 'SetUp') {
     for (const r of RESOURCES) {
       const ratio = bestBankTradeRatio(board, player, r);
-      if (res_[r] >= ratio) {
+      if (resources[r] >= ratio) {
         lines.push({
           key: `trade-${r}`,
           icon: 'trade',
@@ -104,16 +104,16 @@ export function affordableSummary(board: Board, player: Player, phase: TurnState
       }
     }
   }
-  const affordable = buys.some((b) => canAfford(res_, b.price));
+  const affordable = buys.some((b) => canAfford(resources, b.price));
   if (!affordable && buys.length > 0) {
     // Nothing affordable outright: name the buy needing the fewest extra
     // cards (a bank trade above may cover it).
-    const short = (p: Price) => RESOURCES.reduce((n, r) => n + Math.max(0, p[r] - res_[r]), 0);
+    const short = (p: Price) => RESOURCES.reduce((n, r) => n + Math.max(0, p[r] - resources[r]), 0);
     const closest = [...buys].sort((a, b) => short(a.price) - short(b.price))[0];
     lines.push({
       key: 'closest',
       icon: closest.icon,
-      text: <>A {closest.name} needs {missingText(res_, closest.price)} more</>,
+      text: <>A {closest.name} needs {missingText(resources, closest.price)} more</>,
     });
   }
   return lines;

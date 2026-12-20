@@ -21,9 +21,8 @@ import {
   SoldierObj,
 } from 'common';
 import type { ActionEntry } from '../dispatch';
+import { fail } from './shared';
 import type { DevSpawnPayload } from 'common';
-
-const fail = (error: string) => ({ error });
 
 let devId = 0;
 const nextId = (prefix: string) => `dev_${prefix}_${++devId}`;

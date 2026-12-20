@@ -84,6 +84,13 @@ export const EMPTY_CELL_DASH = '6 4';
 /** Dash pattern for the drop-target preview outline. */
 export const PREVIEW_DASH = '8 4';
 
+/** The sidebar palette panels' shared chrome (Terrain/Numbers/Docks/Maps/Save). */
+export const PALETTE_PANEL_CLASS = 'p-3 border border-white/20 rounded-lg bg-panel-warm';
+
+/** Palette chip states: selected vs idle. */
+export const CHIP_ACTIVE_CLASS = 'border-sky ring-1 ring-sky bg-panel-warm text-white';
+export const CHIP_IDLE_CLASS = 'border-white/25 bg-panel-warm/80 text-white';
+
 /** SVG colors used by the editor canvas (not themed via CSS). */
 export const EDITOR_COLORS = {
   emptyCellStroke: C['editor.emptyCellStroke'],

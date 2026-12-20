@@ -10,7 +10,6 @@ import Button from '../components/ui/Button';
 import { PriceText, priceLabel } from '../utils/price';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 
-
 /**
  * One fanned resource card. The card body is keyed by count, so every count
  * change replays its entrance: cards spring up into the fan when the count
@@ -266,7 +265,6 @@ const ResourceDisplay: React.FC = () => {
           return cards;
         })()}
       </div>
-
 
       {/* Free roads from a played Road Building card — pinned above the
           hand's right edge. */}

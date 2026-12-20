@@ -110,7 +110,6 @@ export interface WallGateState {
   /** Where the soldier lands if the guess matches. */
   targetVertexId: string;
   /** The crosser's 1-6 guess (null until `wallGuess`). */
-  /** The crosser's 1-6 guess (null until `wallGuess`). */
   guess: number | null;
   /** The resolving roll once the owner (or the server) has rolled; a non-null
       roll means the gate is resolved and lingers briefly so everyone sees the
@@ -144,7 +143,7 @@ export interface CannonShotVictim {
  * every victim.
  */
 export interface CannonDuelShot {
-  kind?: 'duel';
+  kind: 'duel';
   /** The firing cannon's soldier id. */
   cannonId: string;
   /** The shooter's player name. */

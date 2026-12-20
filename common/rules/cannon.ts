@@ -15,8 +15,8 @@ import type { Board, EdgeId, VertexId } from '../types/Board';
 import type { BuildCheck } from '../types/Logic';
 import type { SoldierObj } from '../types/Pieces';
 import type { Player } from '../types/Player';
-import type { GameRoom } from '../types/Room';
-import { CannonUpgradePrice, ExplosiveShotPrice, CANNON_WALL_HIT, GREAT_WALL_HIT } from '../Constant';
+import type { CannonDuelShot, GameRoom } from '../types/Room';
+import { CannonUpgradePrice, ExplosiveShotPrice, SplashPrice, CANNON_WALL_HIT, CANNON_KILL_MARGIN, GREAT_WALL_HIT } from '../Constant';
 import { canAfford } from '../utils/logic';
 import { addPrice, subtractPrice } from '../utils/trade';
 import { verticesAdjacent } from '../utils/water';
@@ -196,17 +196,14 @@ export function canCannonSplash(
     return fail('Target must be this vertex or one intersection away');
   if (!Object.values(room.board.soldiers).some((s) => s.vertexId === vertexId && s.id !== soldierId))
     return fail('No soldiers on that vertex');
-  if (!canAfford(player.resources, { Wood: 0, Brick: 0, Sheep: 0, Wheat: 0, Ore: 1 }))
+  if (!canAfford(player.resources, SplashPrice))
     return fail('Not enough ore for a splash shot');
   return pass;
 }
 
 /** The dice a player still owes on a pending ranged shot: the cannon's die
  *  (`soldierId: null`) plus one entry per victim of theirs. */
-export function owedDice(
-  shot: { kind?: 'duel'; shooterName: string; cannonRoll: number | null; victims: { soldierId: string; ownerName: string; roll: number | null }[] },
-  playerName: string
-): (string | null)[] {
+export function owedDice(shot: CannonDuelShot, playerName: string): (string | null)[] {
   const owed: (string | null)[] = [];
   if (shot.shooterName === playerName && shot.cannonRoll === null) owed.push(null);
   for (const v of shot.victims) {
@@ -247,9 +244,7 @@ export function applyFireRangedShot(
   room.turnState.soldiersActedThisTurn.push(soldierId);
   room.turnState.undoLog.length = 0;
   if (chained) {
-    player.resources = subtractPrice(player.resources, {
-      Wood: 0, Brick: 0, Sheep: 0, Wheat: 0, Ore: 1,
-    });
+    player.resources = subtractPrice(player.resources, SplashPrice);
   }
   room.cannonShot = {
     kind: 'duel',
@@ -295,8 +290,9 @@ export function canRollCannonShot(room: GameRoom, player: Player, soldierId: str
 /**
  * Apply one rolled die on the pending ranged shot (`soldierId` null = the
  * cannon's die). Once every die is in, outcomes apply: cannon wins ties, a
- * margin of >=2 kills, a lesser margin injures (victim cannons die on any
- * loss and are never injured). The shot then sits for the reveal timer.
+ * margin of >=CANNON_KILL_MARGIN kills, a lesser margin injures (victim
+ * cannons die on any loss and are never injured). The shot then sits for
+ * the reveal timer.
  */
 export function applyRollCannonShot(
   room: GameRoom,
@@ -316,11 +312,9 @@ export function applyRollCannonShot(
   const board = room.board!;
   for (const victim of shot.victims) {
     const margin = shot.cannonRoll - victim.roll!;
-    victim.outcome = margin < 0 ? 'miss' : margin >= 2 || victim.type === 'cannon' ? 'kill' : 'injure';
+    victim.outcome = margin < 0 ? 'miss' : margin >= CANNON_KILL_MARGIN || victim.type === 'cannon' ? 'kill' : 'injure';
     const soldier = board.soldiers[victim.soldierId];
     if (!soldier) continue;
-    // A pending shot restored from an older snapshot has not changed its
-    // victims yet, so their opening state is still available here.
     victim.atFire ??= { injured: soldier.injured, stationed: soldier.stationed };
     if (victim.outcome === 'kill') delete board.soldiers[victim.soldierId];
     else if (victim.outcome === 'injure') soldier.injured = true;
@@ -366,7 +360,6 @@ export function applyDismissWallShot(room: GameRoom): void {
   if (!shot || shot.kind !== 'wall') return;
   shot.dismissed = true;
 }
-
 
 /**
  * Wall-attack check: stationed cannon adjacent to a walled edge (the wall's

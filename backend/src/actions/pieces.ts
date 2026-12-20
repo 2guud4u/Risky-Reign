@@ -53,9 +53,9 @@ import {
   rollDie,
 } from 'common';
 import type { ActionEntry } from '../dispatch';
+import { fail } from './shared';
 import { freezeWhileBusy } from './boardFreeze';
 
-const fail = (error: string) => ({ error });
 const newId = (prefix: string) =>
   `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2)}`;
 
@@ -137,7 +137,8 @@ export const PIECE_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
   },
   // Pending participant: the shooter rolls their breach die on the pending
   // Single shot (canRollWallShot checks the seat on room.cannonShot). The
-  // server also rolls for them after WALL_SHOT_ROLL_MS (cannonShotTimer).
+  // server also rolls for them after WALL_SHOT_ROLL_MS (syncCannonShotTimer
+  // in roomUpdates.ts).
   rollWallShot: {
     run: (room: GameRoom, player: Player) => {
       const check = canRollWallShot(room, player);
@@ -196,8 +197,8 @@ export const PIECE_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
     },
   },
   // Pending participant: the wall owner triggers the resolving roll (the
-  // server supplies the d6). The 30s auto-roll timer lives in
-  // wallGateTimer.ts and calls this same apply path.
+  // server supplies the d6). The auto-roll timer (syncWallGateTimer in
+  // roomUpdates.ts) calls this same apply path.
   rollWallGate: {
     run: (room: GameRoom, player: Player, _payload: { roomId: string }) => {
       const check = canRollWallGate(room, player);

@@ -24,9 +24,8 @@ import {
   type UndoRules,
 } from 'common';
 import type { ActionEntry } from '../dispatch';
+import { fail } from './shared';
 import { freezeWhileBusy } from './boardFreeze';
-
-const fail = (error: string) => ({ error });
 
 export const SOLDIER_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
   moveSoldier: {
@@ -39,10 +38,6 @@ export const SOLDIER_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
       if (!board) return fail('Game board is not available');
       const turnState = room.turnState;
 
-      // One action at a time: the board freeze (battle / open wall gate)
-      // is enforced by freezeWhileBusy around this table.
-
-      // Authoritative rules live in common (shared with the UI).
       const check = canMoveSoldierTo(board, turnState, currentPlayer.name, soldierId, targetVertexId);
       if (!check.allowed) return fail(check.reason ?? 'Cannot move soldier there');
 
@@ -96,9 +91,8 @@ export const SOLDIER_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
       if (!board) return fail('Game board is not available');
       const turnState = room.turnState;
 
-      // Authoritative rules live in common (shared with the UI). A capture
-      // is done by exactly one soldier (own, on the vertex, no enemy or
-      // other troops there, action still available).
+      // A capture is done by exactly one soldier (own, on the vertex, no
+      // enemy or other troops there, action still available).
       if (typeof soldierId !== 'string') return fail('Pick one soldier to capture with');
       const check = canCaptureSettlementAt(board, turnState, currentPlayer.name, soldierId, vertexId);
       if (!check.allowed) return fail(check.reason ?? 'Cannot capture this settlement');
@@ -126,8 +120,7 @@ export const SOLDIER_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
       if (!board) return fail('Game board is not available');
       const turnState = room.turnState;
 
-      // Authoritative rules live in common (shared with the UI), including the
-      // heal payment choice: 1 card of either Wheat or Sheep.
+      // The heal payment choice is part of the check: 1 card of either Wheat or Sheep.
       const check = canHealSoldierAt(board, turnState, currentPlayer.name, soldierId, currentPlayer.resources, payWith);
       if (!check.allowed) return fail(check.reason ?? 'Cannot heal this soldier');
 
@@ -159,7 +152,6 @@ export const SOLDIER_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
       if (!board) return fail('Game board is not available');
       const turnState = room.turnState;
 
-      // Authoritative rules live in common (shared with the UI).
       const check = canFightRobber(room, currentPlayer.name, soldierId, vertexId);
       if (!check.allowed) return fail(check.reason ?? 'Cannot fight the robber here');
 

@@ -21,11 +21,10 @@ import {
 } from 'common';
 import type { Board, GameRoom, Player, UndoEntryByKind, UndoRules } from 'common';
 import type { ActionEntry } from '../dispatch';
+import { fail } from './shared';
 import { advanceTurn } from '../turn';
 import { BUILD_UNDO } from './build';
 import { SOLDIER_UNDO } from './soldier';
-
-const fail = (error: string) => ({ error });
 
 const undoRules: UndoRules = {
   ...BUILD_UNDO,

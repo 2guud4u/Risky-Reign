@@ -67,20 +67,13 @@ function sanitizeDocks(input: unknown): DockSpec[] | undefined {
  * Rule/board edits go through Customize Game, gated by the room's
  * customization lock: unlocked (default) lets any seated player change
  * them; locked keeps them host-only. Password/start/reset stay host-only.
+ * Returns the lock error, or null when the caller may customize.
  */
-function canCustomize(
-  room: { players: { id: string }[]; rulesLocked: boolean },
-  socketId: string
-): boolean {
-  return !room.rulesLocked || room.players[0]?.id === socketId;
-}
-
-/** The lock error, or null when the caller may customize. */
 function rejectIfLockedOut(
   room: { players: { id: string }[]; rulesLocked: boolean },
   socketId: string
 ): string | null {
-  if (canCustomize(room, socketId)) return null;
+  if (!room.rulesLocked || room.players[0]?.id === socketId) return null;
   return 'The host locked game customization';
 }
 
@@ -95,7 +88,6 @@ export const ROOM_ACTIONS: Record<string, ActionEntry> = {
       if (room.gameStatus !== 'waiting') return { error: 'The game has already started' };
       const locked = rejectIfLockedOut(room, socketId);
       if (locked) return { error: locked };
-      // Regenerate the game board.
       room.board = createBoard();
       // The new board resets the robber to the desert; drop any pending move.
       room.robberMove = null;

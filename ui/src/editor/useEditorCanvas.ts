@@ -1,6 +1,6 @@
 import React, { useRef, useState, useCallback, useEffect, useLayoutEffect, useMemo } from 'react';
-import { Terrain, cubeToPixel, DockSpec, GAME_HEX_SIZE } from 'common';
-import { PORT_DOCK_SIZE, PORT_OFFSET } from '../constants';
+import { Terrain, cubeToPixel, DockSpec } from 'common';
+import { PORT_OFFSET } from '../constants';
 import { BoardEditorCanvasProps, CanvasDragKind, CanvasDragState } from './types';
 import {
   CANVAS_BASE_HEIGHT,
@@ -9,15 +9,14 @@ import {
   MAX_EDITOR_ZOOM,
   MIN_EDITOR_ZOOM,
   PAN_THRESHOLD,
-  TOKEN_RADIUS,
+  TOKEN_CIRCLE_RADIUS,
   ZOOM_FACTOR,
 } from './constants';
+import { DOCK_GRIP_R, DOCK_SIZE } from './BoardEditorCanvas';
 import { coordKey, dockSpanVertices, eventToBoardPoint, isClientPointInside, pixelToCube } from './utils';
 
-/** Dock size + hit radii in editor units (scaled to match the game view). */
-const DOCK_SIZE = (PORT_DOCK_SIZE * HEX_SIZE) / GAME_HEX_SIZE;
-const DOCK_MARKER_R = DOCK_SIZE * 1.4; // port medallion is ~1.2x size
-const DOCK_GRIP_R = DOCK_SIZE * 0.9;
+/** Dock marker hit radius in editor units (the medallion is ~1.4x the dock size). */
+const DOCK_MARKER_R = DOCK_SIZE * 1.4;
 const VIEW_ORIGIN = { x: 0, y: 0 };
 
 /** Marker position = the span anchor pushed radially outward by the offset. */
@@ -191,7 +190,7 @@ export function useEditorCanvas({
       const hex = map[coordKey(cube)];
       if (hex) {
         const { x, y } = cubeToPixel(hex.coord, HEX_SIZE);
-        const onToken = hex.rollNumber !== null && Math.hypot(pt.px - x, pt.py - y) <= TOKEN_RADIUS;
+        const onToken = hex.rollNumber !== null && Math.hypot(pt.px - x, pt.py - y) <= TOKEN_CIRCLE_RADIUS;
         if (onToken) {
           dragRef.current = { kind: 'number', from: hex.coord, value: hex.rollNumber as number, startX: e.clientX, startY: e.clientY, moved: false };
           setDragKind('number');

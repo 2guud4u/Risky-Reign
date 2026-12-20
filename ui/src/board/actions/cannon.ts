@@ -11,8 +11,9 @@ import {
 import { BubbleAction } from '../../components/board/ActionBubbles';
 import { PriceText } from '../../utils/price';
 import { directionAngleOf, directionOf } from '../../utils/direction';
+import { troopKindLabel } from './ship';
 import { BoardActionsInput } from './types';
-import { firstAllowed, choiceGroup, attackMenu } from './helpers';
+import { firstAllowed, choiceGroup, attackMenu, groupIds } from './helpers';
 import { BoardRules } from './rules';
 
 /**
@@ -34,16 +35,7 @@ export const cannonActions = (
 
   const onLand = input.selection.type === 'vertex';
   const onShip = input.selection.type === 'ship';
-  // Land picks come from selectedSoldierIds; a ship commands the crew the
-  // player picked on the crew panel (falling back to the whole crew).
-  const shipPicked = onShip
-    ? input.selectedSoldierIds.filter((id) => actableIds.includes(id))
-    : [];
-  const picked = onLand
-    ? input.selectedSoldierIds.filter((id) => actableIds.includes(id))
-    : onShip && shipPicked.length > 0
-      ? shipPicked
-      : actableIds;
+  const picked = groupIds(onShip, input.selectedSoldierIds, actableIds);
   const infantry = picked.filter((id) => board.soldiers[id]?.type === 'infantry');
   const cannons = picked.filter((id) => board.soldiers[id]?.type === 'cannon');
 
@@ -142,8 +134,7 @@ export const cannonActions = (
         const nextDoor = adjacent.has(target.vertexId);
         if (nextDoor || target.vertexId === vertex.id) chainTargets.add(target.vertexId);
         if (!nextDoor || target.owner === me.name) continue;
-        const kind = target.type === 'cannon' ? 'cannon' : target.injured ? 'injured soldier' : 'soldier';
-        const label = `${target.owner}’s ${kind}`;
+        const label = `${target.owner}’s ${troopKindLabel(target)}`;
         const key = `${target.vertexId}:${label}`;
         const group = kinds.get(key);
         if (group) group.count++;

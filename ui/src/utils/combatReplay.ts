@@ -33,15 +33,15 @@ export function useCombatReplay<Input>(
 ): Playback<Input> | null {
   const [replay, setReplay] = useState<Replay<Input> | null>(null);
   if ((replay?.key ?? null) !== key) {
-    if (key === null) {
-      setReplay(null);
-    } else {
+    if (key !== null) {
       const input = enabled ? capture() : null;
       const playback: Playback<Input> | null = input === null ? null : {
         input,
         onDone: () => setReplay((active) => active?.playback === playback ? { key, playback: null } : active),
       };
       setReplay({ key, playback });
+    } else {
+      setReplay(null);
     }
     return null;
   }

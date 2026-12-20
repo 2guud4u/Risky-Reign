@@ -11,9 +11,10 @@ import DragPreview from './DragPreview';
 import TrashCan from './TrashCan';
 import { C } from '../theme';
 
-/** Port size scaled to editor units (matches the game's proportions). */
-const DOCK_SIZE = (PORT_DOCK_SIZE * HEX_SIZE) / GAME_HEX_SIZE;
-const DOCK_GRIP_R = DOCK_SIZE * 0.9;
+/** Port size + grip hit radius in editor units (scaled to match the game view;
+ *  shared with useEditorCanvas so hit tests and drawing agree). */
+export const DOCK_SIZE = (PORT_DOCK_SIZE * HEX_SIZE) / GAME_HEX_SIZE;
+export const DOCK_GRIP_R = DOCK_SIZE * 0.9;
 
 /**
  * The infinite-grid board editor canvas. Renders a window of the hex grid
@@ -104,6 +105,11 @@ const BoardEditorCanvas: React.FC<BoardEditorCanvasProps> = (props) => {
         {dockHit.map(({ verts, marker }, i) => {
           if (verts.length === 0) return null;
           const dock = docks[i];
+          // A 1-vertex dock's ghost extension handle: the next ring vertex.
+          const ghost =
+            docksMode && dock.coast.length === 1 && coast.length > 1
+              ? coast[(((dock.coast[0] % coast.length) + coast.length) % coast.length + 1) % coast.length]
+              : null;
           return (
             <g key={`dock-${i}`}>
               <PortDock vertices={verts} port={dock.port} size={DOCK_SIZE} interactive={false} />
@@ -124,10 +130,10 @@ const BoardEditorCanvas: React.FC<BoardEditorCanvasProps> = (props) => {
                   style={{ cursor: 'grab' }}
                 />
               ))}
-              {docksMode && dock.coast.length === 1 && coast.length > 1 && (
+              {ghost && (
                 <circle
-                  cx={coast[(((dock.coast[0] % coast.length) + coast.length) % coast.length + 1) % coast.length].x}
-                  cy={coast[(((dock.coast[0] % coast.length) + coast.length) % coast.length + 1) % coast.length].y}
+                  cx={ghost.x}
+                  cy={ghost.y}
                   r={DOCK_GRIP_R}
                   fill="none"
                   stroke={C['editor.water']}

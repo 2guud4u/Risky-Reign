@@ -52,7 +52,7 @@ const TILT = (62 * Math.PI) / 180;
  *  walls and camera scale off the same unit, so raising/lowering this resizes
  *  the dice everywhere; the clamps bound it per viewport (phones → large
  *  monitors). */
-export const DIE_PX = { min: 40, base: 10, max: 68 };
+const DIE_PX = { min: 40, base: 10, max: 68 };
 
 // BoxGeometry material order: +x, -x, +y, -y, +z, -z. Opposite faces sum to 7.
 const FACE_VALUES = [3, 4, 1, 6, 2, 5];

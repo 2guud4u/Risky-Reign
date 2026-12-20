@@ -25,6 +25,16 @@ const SHIP_ANCHOR_Y = 0.78;
 /** Troop-count badge radius, in multiples of the vertex dot. */
 const BADGE_SCALE = 1.6;
 
+/** Bounding box of a formation's sprite boxes (world coordinates). */
+function formationBounds(troops: { x: number; y: number; w: number; h: number }[]) {
+  return {
+    minX: Math.min(...troops.map((fs) => fs.x - fs.w / 2)),
+    maxX: Math.max(...troops.map((fs) => fs.x + fs.w / 2)),
+    minY: Math.min(...troops.map((fs) => fs.y - fs.h / 2)),
+    maxY: Math.max(...troops.map((fs) => fs.y + fs.h / 2)),
+  };
+}
+
 /**
  * A ship drawn on its water vertex: the ship sprite with its sail and pennant
  * tinted in the owner's color. The whole glyph lives in a clickable group
@@ -186,12 +196,7 @@ const CrewPanel: React.FC<{
           pre-transform space as the sprites. */}
       <PanelPlate formation={formation} />
       {[...byOwner.entries()].map(([ownerName, troops]) => {
-        const bounds = {
-          minX: Math.min(...troops.map((fs) => fs.x - fs.w / 2)),
-          maxX: Math.max(...troops.map((fs) => fs.x + fs.w / 2)),
-          minY: Math.min(...troops.map((fs) => fs.y - fs.h / 2)),
-          maxY: Math.max(...troops.map((fs) => fs.y + fs.h / 2)),
-        };
+        const bounds = formationBounds(troops);
         const army: GarrisonArmy = {
           ownerName,
           group: troops.map((fs) => fs.soldier),
@@ -235,10 +240,7 @@ const CrewPanel: React.FC<{
  * pre-transform space as the sprites.
  */
 const PanelPlate: React.FC<{ formation: CrewSoldier[] }> = ({ formation }) => {
-  const minX = Math.min(...formation.map((fs) => fs.x - fs.w / 2));
-  const maxX = Math.max(...formation.map((fs) => fs.x + fs.w / 2));
-  const minY = Math.min(...formation.map((fs) => fs.y - fs.h / 2));
-  const maxY = Math.max(...formation.map((fs) => fs.y + fs.h / 2));
+  const { minX, maxX, minY, maxY } = formationBounds(formation);
   const x = minX - CREW_PANEL_PAD;
   const y = minY - CREW_PANEL_PAD;
   const w = maxX - minX + 2 * CREW_PANEL_PAD;

@@ -17,6 +17,11 @@ import { fieldClass, labelClass } from './ui/field';
 
 const inputClass = `w-full ${fieldClass({ surface: 'night' })}`;
 
+/** Seconds-per-phase step on the turn-timer input. */
+const TIMER_STEP_S = 5;
+/** Milliseconds per second — the room stores the timer in ms. */
+const MS_PER_S = 1000;
+
 /** Segmented option button (turn-structure presets, setup-cities counts). */
 const segClass = (active: boolean) =>
   `flex-1 py-1.5 px-1 rounded-md text-sm font-semibold border cursor-pointer transition-colors disabled:opacity-60 ${
@@ -202,7 +207,7 @@ const GameRulesForm: React.FC<{ room: PublicGameRoom; disabled: boolean }> = ({ 
                   checked={on}
                   disabled={disabled}
                   onChange={(e) => {
-                    setTurnTimer(e.target.checked ? MIN_TURN_TIMER_S * 1000 : 0);
+                    setTurnTimer(e.target.checked ? MIN_TURN_TIMER_S * MS_PER_S : 0);
                     applied(e.target.checked ? 'Turn timer on' : 'Turn timer off');
                   }}
                 />
@@ -214,17 +219,13 @@ const GameRulesForm: React.FC<{ room: PublicGameRoom; disabled: boolean }> = ({ 
                     type="number"
                     min={MIN_TURN_TIMER_S}
                     max={MAX_TURN_TIMER_S}
-                    step={5}
-                    value={Math.round(room.turnTimerMs / 1000)}
+                    step={TIMER_STEP_S}
+                    value={Math.round(room.turnTimerMs / MS_PER_S)}
                     disabled={disabled}
                     onChange={(e) => {
                       const s = parseInt(e.target.value, 10);
-                      if (
-                        !Number.isNaN(s) &&
-                        s >= MIN_TURN_TIMER_S &&
-                        s <= MAX_TURN_TIMER_S
-                      ) {
-                        setTurnTimer(s * 1000);
+                      if (!Number.isNaN(s) && s >= MIN_TURN_TIMER_S && s <= MAX_TURN_TIMER_S) {
+                        setTurnTimer(s * MS_PER_S);
                       }
                     }}
                     className="w-24 px-2 py-1.5 border border-white/25 rounded-md text-sm bg-panel-warm/80 text-white disabled:opacity-60 focus:border-gold focus:outline-none"

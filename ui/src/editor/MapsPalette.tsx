@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { MapsPaletteProps } from './types';
+import { PALETTE_PANEL_CLASS } from './constants';
 import MapThumbnail from './MapThumbnail';
 import Button from '../components/ui/Button';
 
@@ -7,6 +8,23 @@ const GENERATORS = [
   { kind: 'standard', label: 'Standard 19-hex' },
   { kind: 'expansion', label: 'Expansion 30-hex' },
 ] as const;
+
+/** The Replace/Keep prompt shown where a generator or catalog entry would
+ *  load, while a replacement choice is pending. */
+const ReplacePrompt: React.FC<{ prompt: NonNullable<MapsPaletteProps['pendingReplacement']>; label: string }> = ({
+  prompt,
+  label,
+}) => (
+  <div className="flex items-center gap-1.5">
+    <span className="text-xs text-white/80">{label}</span>
+    <Button variant="confirm" size="sm" onClick={prompt.replace}>
+      Replace
+    </Button>
+    <Button size="sm" variant="secondary" onClick={prompt.keep}>
+      Keep
+    </Button>
+  </div>
+);
 
 /**
  * Maps palette: the Maps tab of the board editor sidebar — the marketplace.
@@ -30,7 +48,7 @@ const MapsPalette: React.FC<MapsPaletteProps> = ({
   );
 
   return (
-    <div className="p-3 border border-white/20 rounded-lg bg-panel-warm">
+    <div className={PALETTE_PANEL_CLASS}>
       <div className="flex items-center justify-between mb-2">
         <div className="flex flex-col">
           <h3 className="text-md font-semibold text-white">Maps</h3>
@@ -50,23 +68,7 @@ const MapsPalette: React.FC<MapsPaletteProps> = ({
       <div className="flex gap-2 mb-2">
         {GENERATORS.map(({ kind, label }) =>
           pendingReplacement?.choice === kind ? (
-            <div key={kind} className="flex-1 flex items-center gap-1.5">
-              <span className="text-xs text-white/80">Replace draft?</span>
-              <Button
-                variant="confirm"
-                size="sm"
-                onClick={pendingReplacement.replace}
-              >
-                Replace
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={pendingReplacement.keep}
-              >
-                Keep
-              </Button>
-            </div>
+            <ReplacePrompt key={kind} prompt={pendingReplacement} label="Replace draft?" />
           ) : (
             <Button
               key={kind}
@@ -109,22 +111,8 @@ const MapsPalette: React.FC<MapsPaletteProps> = ({
                   {m.tags.length > 0 ? ` · ${m.tags.join(', ')}` : ''}
                 </div>
                 {replacement ? (
-                  <div className="mt-1.5 flex items-center gap-1.5">
-                    <span className="text-xs text-white/80">Replace your draft?</span>
-                    <Button
-                      variant="confirm"
-                      size="sm"
-                      onClick={replacement.replace}
-                    >
-                      Replace
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={replacement.keep}
-                    >
-                      Keep
-                    </Button>
+                  <div className="mt-1.5">
+                    <ReplacePrompt prompt={replacement} label="Replace your draft?" />
                   </div>
                 ) : (
                   <Button

@@ -112,39 +112,23 @@ const BoardEdgeInner: React.FC<BoardEdgeProps> = ({
           opacity={isSelectable ? 1 : 0.5}
         />
       )}
-      {/* Red dotted selection outline */}
-      {isSelected && (
-        <>
-          {/* Top/first side */}
-<line
-  x1={start.x + offsetX}
-  y1={start.y + offsetY}
-  x2={end.x + offsetX}
-  y2={end.y + offsetY}
-  stroke={C['board.danger']}
-  strokeWidth={2}
-  strokeLinecap="round"
-  strokeDasharray="2 6"
-  className="blink-road"
-  pointerEvents="none"
-/>
-
-{/* Bottom/second side - opposite direction */}
-<line
-  x1={start.x - offsetX}
-  y1={start.y - offsetY}
-  x2={end.x - offsetX}
-  y2={end.y - offsetY}
-  stroke={C['board.danger']}
-  strokeWidth={2}
-  strokeLinecap="round"
-  strokeDasharray="2 6"
-  className="blink-road-reverse"
-  pointerEvents="none"
-/>
-        </>
-      )}
-
+      {/* Red dotted selection outline: one dashed line on each side of the
+          road, the two blinks running in opposite directions. */}
+      {isSelected && [1, -1].map((side) => (
+        <line
+          key={side}
+          x1={start.x + side * offsetX}
+          y1={start.y + side * offsetY}
+          x2={end.x + side * offsetX}
+          y2={end.y + side * offsetY}
+          stroke={C['board.danger']}
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeDasharray="2 6"
+          className={side > 0 ? 'blink-road' : 'blink-road-reverse'}
+          pointerEvents="none"
+        />
+      ))}
     </g>
   );
 };

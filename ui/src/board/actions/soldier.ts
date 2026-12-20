@@ -9,7 +9,7 @@ import { RESOURCE_ICONS } from '../../utils/resourceIcons';
 import { directionAngleOf, directionOf } from '../../utils/direction';
 import { soldierMovesFrom } from '../selectors';
 import { BoardActionsInput, ALLOWED } from './types';
-import { firstAllowed, choiceGroup, attackMenu } from './helpers';
+import { firstAllowed, choiceGroup, attackMenu, groupIds } from './helpers';
 import { BoardRules } from './rules';
 
 /**
@@ -36,29 +36,16 @@ export const soldierActions = (
 
   const onLand = input.selection.type === 'vertex';
   const onShip = input.selection.type === 'ship';
-  // A land selection pre-picks every actable soldier; a ship selection commands
-  // the crew the player picked on the crew panel (falling back to the whole
-  // crew when nothing is picked yet, matching the old ship behavior).
-  const shipPicked = onShip
-    ? input.selectedSoldierIds.filter((id) => actableIds.includes(id))
-    : [];
-  const group = (onLand
-    ? input.selectedSoldierIds.filter((id) => actableIds.includes(id))
-    : onShip && shipPicked.length > 0
-      ? shipPicked
-      : actableIds
-  ).filter((id) => board.soldiers[id]?.type !== 'cannon');
-  // A land selection can pick individual sprites. A ship commands its crew —
-  // the toggle covers soldiers only, cannons are picked via cannonActions.
-  const soldierIds = actableIds.filter((id) => board.soldiers[id]?.type !== 'cannon');
+  const isInfantry = (id: string) => board.soldiers[id]?.type !== 'cannon';
+  // The toggle covers soldiers only — cannons are picked via cannonActions.
+  const group = groupIds(onShip, input.selectedSoldierIds, actableIds, isInfantry);
+  const soldierIds = actableIds.filter(isInfantry);
   // Whether any picked cannon joins the attack — on land the pick list holds
   // both kinds; a ship selection's pick list also carries the crew cannons,
   // so check the picked ids directly. Then `cannonActions`' combined bubble
   // covers this vertex and the infantry-only menu here would be a second,
   // weaker copy of the same offer.
-  const noCannonPicked = input.selectedSoldierIds.every(
-    (id) => board.soldiers[id]?.type !== 'cannon'
-  );
+  const noCannonPicked = input.selectedSoldierIds.every(isInfantry);
   if ((onLand || onShip) && soldierIds.length >= 2) {
     const allSelected = group.length === soldierIds.length;
     actions.push({

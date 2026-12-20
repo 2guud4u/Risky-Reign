@@ -21,14 +21,6 @@ import { nearestWithin } from '../utils/boardInteraction';
  * over the broadcast room/board — every rule delegates to the authoritative
  * `common` validators (or the same turn-state flags they read); nothing
  * re-derives game rules inline.
- *
- * Two soldier predicates, kept deliberately distinct:
- * - `soldierCanAct` — the soldier still has its one action this phase. A
- *   freshly healed soldier CAN still act (healing blocks moves, not
- *   actions — Rule 25 / canHealSoldierAt).
- * - `soldierMovable` — can act AND is allowed to move: not freshly healed
- *   and not a stationed cannon (Rule 49: unstation before moving). This is
- *   the eligibility half of `canMoveSoldierTo`; use it for drag/pick gates.
  */
 
 /** Whether a soldier still has its one action to spend this phase. */
@@ -37,17 +29,6 @@ export function soldierCanAct(soldier: SoldierObj, turn: TurnState | undefined):
   return (
     !turn.soldiersActedThisTurn.includes(soldier.id) &&
     !turn.soldiersCreatedThisTurn.includes(soldier.id)
-  );
-}
-
-/** Whether a soldier may move this turn (the eligibility half of `canMoveSoldierTo`). */
-export function soldierMovable(soldier: SoldierObj, room: PublicGameRoom): boolean {
-  return (
-    soldierCanAct(soldier, room.turnState) &&
-    !room.turnState.soldiersHealedThisTurn.includes(soldier.id) &&
-    !(soldier.type === 'cannon' && soldier.stationed) &&
-    // Embarked troops ride the ship — they leave only via disembarkSoldier.
-    soldier.aboardShipId === null
   );
 }
 
@@ -77,7 +58,7 @@ export function actableSoldierIds(
 
 /**
  * The player's soldiers that may still move this Action phase: own turn,
- * `soldierMovable` each, and an unfrozen board. Freshly healed soldiers and
+ * `soldierCanAct` each, and an unfrozen board. Freshly healed soldiers and
  * stationed cannons may still act but must not claim a drag.
  */
 export function movableSoldierIds(
@@ -91,7 +72,11 @@ export function movableSoldierIds(
     .filter(
       (s) =>
         s.owner === playerName &&
-        soldierMovable(s, room)
+        soldierCanAct(s, turn) &&
+        !turn.soldiersHealedThisTurn.includes(s.id) &&
+        !(s.type === 'cannon' && s.stationed) &&
+        // Embarked troops ride the ship — they leave only via disembarkSoldier.
+        s.aboardShipId === null
     )
     .map((s) => s.id);
 }

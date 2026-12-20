@@ -153,16 +153,13 @@ const GameScreen: React.FC<{ rollId: string; unrevealedRoll: PublicGameRoom['rol
     };
   }, [gameRoom, currentPlayer]);
 
-
   // A board click while the dev panel has an action armed: translate it to a
   // devSpawn payload (or, for remove-soldier, remember the vertex so the
   // panel's soldier picker can list who stands there).
   const handleDevTarget = (target: { vertexId?: string; edgeId?: string }) => {
     if (!devArmed || !gameRoom) return;
     if (devArmed.kind === 'remove' && devArmed.what === 'soldier') {
-      if (target.vertexId && !devArmed.vertexId) {
-        setDevArmed({ kind: 'remove', what: 'soldier', vertexId: target.vertexId });
-      } else if (target.vertexId && devArmed.vertexId === target.vertexId) {
+      if (target.vertexId && devArmed.vertexId === target.vertexId) {
         // Same vertex re-clicked: remove all of my soldiers there.
         devSpawn({
           kind: 'remove',
@@ -405,7 +402,6 @@ const GameScreen: React.FC<{ rollId: string; unrevealedRoll: PublicGameRoom['rol
           )}
         </div>
       </div>
-
 
       {/* Resource gain animation: cards fly from the source to the panel. */}
       <ResourceGainLayer />

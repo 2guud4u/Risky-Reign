@@ -25,9 +25,8 @@ import {
 import type { Board, GameRoom, Player, UndoRules } from 'common';
 import { advanceTurn } from '../turn';
 import type { ActionEntry } from '../dispatch';
+import { fail } from './shared';
 import { freezeWhileBusy } from './boardFreeze';
-
-const fail = (error: string) => ({ error });
 
 const newSoldier = (owner: string, vertexId: string) => ({
   id: `soldier_${Date.now()}_${Math.random().toString(36).slice(2)}`,

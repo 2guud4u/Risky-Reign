@@ -3,7 +3,7 @@ import { useGameState } from '../contexts/GameContext';
 import { cubeToPixel, ResourceKey, RESOURCES } from 'common';
 import { BOARD_CENTER, GAIN_DURATION, GAIN_STAGGER, PROJ_SIZE } from '../constants';
 import { FlyIcon } from '../types/flyIcon';
-import { nextIconId, toScreen, FlyIconView, resolveResourceAnchor } from './FlyIcon';
+import { buildFlightIcons, toScreen, FlyIconView, resolveResourceAnchor } from './FlyIcon';
 import { useDiceTray } from '../dice3d/DiceTray';
 
 
@@ -109,34 +109,22 @@ const ResourceGainLayer: React.FC = () => {
       };
 
       const spawnIcons = () => {
-        const newIcons: FlyIcon[] = [];
-        let staggerIdx = 0;
-        for (const k of RESOURCES) {
-          const count = gains[k] ?? 0;
-          if (count <= 0) continue;
-
-          const sp = sourceFor(k);
-          const screen = svg ? toScreen(svg, sp.x, sp.y) : null;
-          const sx = screen ? screen.x : window.innerWidth / 2;
-          const sy = screen ? screen.y : window.innerHeight / 2;
-
-          // Land on this resource's own fanned card (falls back to the tray
-          // center, then the Cards tab header).
-          let target: { x: number; y: number } = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
-          resolveResourceAnchor((center) => { target = center; }, k);
-
-          for (let i = 0; i < count; i++) {
-            newIcons.push({
-              id: nextIconId(),
-              resource: k,
-              sourceX: sx,
-              sourceY: sy,
-              targetX: target.x,
-              targetY: target.y,
-              delay: staggerIdx++ * GAIN_STAGGER,
-            });
-          }
-        }
+        const newIcons = buildFlightIcons(
+          gains,
+          (k) => {
+            const sp = sourceFor(k);
+            const screen = svg ? toScreen(svg, sp.x, sp.y) : null;
+            // Land on this resource's own fanned card (falls back to the tray
+            // center, then the Cards tab header).
+            let target: { x: number; y: number } = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+            resolveResourceAnchor((center) => { target = center; }, k);
+            return {
+              source: screen ? { x: screen.x, y: screen.y } : { x: window.innerWidth / 2, y: window.innerHeight / 2 },
+              target,
+            };
+          },
+          GAIN_STAGGER
+        );
         if (newIcons.length > 0) {
           setIcons((prevIcons) => [...prevIcons, ...newIcons]);
         }

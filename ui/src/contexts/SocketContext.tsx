@@ -301,7 +301,6 @@ const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ children }) =
     socket.emit('claimSeat', { roomId, name, lobbyPassword });
   };
 
-
   const leaveGame = () => {
     if (!socket) return;
     emitAction(socket, 'leaveGame', { roomId: joinedRoomIdRef.current });

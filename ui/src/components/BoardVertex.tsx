@@ -1,6 +1,6 @@
 import React from 'react';
 import { BoardVertex as BoardVertexType } from 'common';
-import { VERTEX_HIT_SCALE } from '../constants';
+import { BOARD_VERTEX_SIZE, VERTEX_HIT_SCALE } from '../constants';
 import { C } from '../theme';
 interface BoardVertexProps extends BoardVertexType {
   onClick: (vertexId: string) => void;
@@ -21,7 +21,7 @@ const BoardVertexInner: React.FC<BoardVertexProps> = ({
   isSelectable,
   onClick,
   onHover,
-  size = 8,
+  size = BOARD_VERTEX_SIZE,
 }) => {
   const handleClick = () => {
     if (isSelectable) {

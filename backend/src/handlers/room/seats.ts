@@ -1,6 +1,3 @@
-import { randomBytes } from 'crypto';
-import { applyBonuses } from 'common';
-
 import { getRoom, removeRoom } from '../../store';
 import { publishRoomUpdate } from '../../roomUpdates';
 import { HandlerContext, requireRoom } from '../context';
@@ -11,8 +8,15 @@ import {
   resumeLobbyHash,
   transition,
 } from '../../lifecycle';
-import { verifyPassword } from '../../persistence/passwords';
-import { broadcastPausedInfo, disconnectedSeats, passwordAttempts } from './shared';
+import {
+  attachSeat,
+  broadcastPausedInfo,
+  checkRoomPassword,
+  disconnectedSeats,
+  newSeatToken,
+  passwordAttempts,
+  verifyPassword,
+} from './shared';
 
 /**
  * Seat membership and presence: reclaiming a dropped seat, spectating,
@@ -54,16 +58,10 @@ export function registerSeatHandlers(ctx: HandlerContext, joinedRoomIds: Set<str
       }
       return;
     }
-    seat.id = socket.id;
-    seat.connected = true;
-    seat.token = randomBytes(16).toString('hex');
-    room.spectators = room.spectators.filter((id) => id !== socket.id);
-    socket.join(room.id);
-    joinedRoomIds.add(room.id);
-    socket.emit('joined', { token: seat.token });
-    applyBonuses(room);
-    publishRoomUpdate(io, room, 'roomUpdate');
-    broadcastPausedInfo(io, room.id);
+    // The claimer gets a fresh seat token: the old one stops working, so a
+    // stale tab of the dropped player can't snatch the seat back mid-turn.
+    seat.token = newSeatToken();
+    attachSeat(io, socket, room, joinedRoomIds, seat);
   });
 
   // Watch a started game without a seat: room updates with every hand masked,
@@ -89,17 +87,8 @@ export function registerSeatHandlers(ctx: HandlerContext, joinedRoomIds: Set<str
     }
     // Private means invisible: watching a passworded room needs the room
     // password too, same as joining.
-    if (room.passwordHash) {
-      if (!passwordAttempts.check(socket.id)) {
-        socket.emit('error', { message: 'Too many attempts — try again shortly' });
-        return;
-      }
-      const pw = typeof data.password === 'string' ? data.password : '';
-      if (!pw || !verifyPassword(pw, room.passwordHash)) {
-        socket.emit('error', { message: 'Wrong room password', code: 'PASSWORD_REQUIRED' });
-        return;
-      }
-      passwordAttempts.reset(socket.id);
+    if (room.passwordHash && !checkRoomPassword(socket, data.password, room.passwordHash)) {
+      return;
     }
     if (room.gameStatus === 'resuming') {
       // The resume lobby has nothing to spectate until the game continues.

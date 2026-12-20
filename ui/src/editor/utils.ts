@@ -69,61 +69,57 @@ export function toHexLayouts(map: EditorMap): { coord: CubeCoord; terrain: strin
   return Object.values(map).map((h) => ({ coord: h.coord, terrain: h.terrain, rollNumber: h.rollNumber }));
 }
 
+/** The six land terrains the mixer draws from (Desert included; Water never). */
+const LAND_TERRAINS: Terrain[] = ['Wood', 'Sheep', 'Wheat', 'Brick', 'Ore', 'Desert'];
+
 /**
- * Build a number list that follows the standard Catan token ratio
- * (the `TOKENS` weights), scaled to exactly `count` entries, then shuffled.
- * Uses largest-remainder rounding so the total is always exactly `count`.
+ * Allocate `count` items across `weights` by largest-remainder rounding
+ * (every entry gets its proportional share, rounded, with the leftovers going
+ * to the largest fractional remainders), then shuffle. The result is exactly
+ * `count` entries — the shared mixer behind `balancedNumbers` and
+ * `balancedTerrains`.
  */
-export function balancedNumbers(count: number): number[] {
+function mixByWeights<T>(weights: { value: T; weight: number }[], count: number): T[] {
   if (count <= 0) return [];
-  const weights = Object.entries(TOKENS).map(([n, w]) => ({ n: Number(n), w }));
-  const totalWeight = weights.reduce((s, x) => s + x.w, 0);
-  const result: number[] = [];
-  const remainders: { n: number; frac: number }[] = [];
-  for (const { n, w } of weights) {
-    const ideal = (w * count) / totalWeight;
+  const totalWeight = weights.reduce((s, x) => s + x.weight, 0);
+  const result: T[] = [];
+  const remainders: { value: T; frac: number }[] = [];
+  for (const { value, weight } of weights) {
+    const ideal = (weight * count) / totalWeight;
     const whole = Math.floor(ideal);
-    for (let i = 0; i < whole; i++) result.push(n);
-    remainders.push({ n, frac: ideal - whole });
+    for (let i = 0; i < whole; i++) result.push(value);
+    remainders.push({ value, frac: ideal - whole });
   }
   remainders.sort((a, b) => b.frac - a.frac);
   let remaining = count - result.length;
   for (const r of remainders) {
     if (remaining <= 0) break;
-    result.push(r.n);
+    result.push(r.value);
     remaining -= 1;
   }
   return shuffle(result);
 }
 
-/** The six land terrains the mixer draws from (Desert included; Water never). */
-const LAND_TERRAINS: Terrain[] = ['Wood', 'Sheep', 'Wheat', 'Brick', 'Ore', 'Desert'];
+/**
+ * Build a number list that follows the standard Catan token ratio
+ * (the `TOKENS` weights), scaled to exactly `count` entries, then shuffled.
+ */
+export function balancedNumbers(count: number): number[] {
+  return mixByWeights(
+    Object.entries(TOKENS).map(([n, w]) => ({ value: Number(n), weight: w })),
+    count
+  );
+}
 
 /**
  * Build a terrain list following the standard board mix (`TERRAIN_COUNTS`,
- * land-only) scaled to exactly `count` entries, then shuffled — same
- * largest-remainder rounding as `balancedNumbers`.
+ * land-only) scaled to exactly `count` entries, then shuffled.
  */
 export function balancedTerrains(count: number): Terrain[] {
-  if (count <= 0) return [];
-  const weights = LAND_TERRAINS.map((t) => ({ t, w: TERRAIN_COUNTS[t as LandTerrain] }));
-  const totalWeight = weights.reduce((s, x) => s + x.w, 0);
-  const result: Terrain[] = [];
-  const remainders: { t: Terrain; frac: number }[] = [];
-  for (const { t, w } of weights) {
-    const ideal = (w * count) / totalWeight;
-    const whole = Math.floor(ideal);
-    for (let i = 0; i < whole; i++) result.push(t);
-    remainders.push({ t, frac: ideal - whole });
-  }
-  remainders.sort((a, b) => b.frac - a.frac);
-  let remaining = count - result.length;
-  for (const r of remainders) {
-    if (remaining <= 0) break;
-    result.push(r.t);
-    remaining -= 1;
-  }
-  return shuffle(result);
+  return mixByWeights(
+    LAND_TERRAINS.map((t) => ({ value: t, weight: TERRAIN_COUNTS[t as LandTerrain] })),
+    count
+  );
 }
 
 

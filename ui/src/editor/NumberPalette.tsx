@@ -1,5 +1,5 @@
 import React from 'react';
-import { NUMBER_OPTIONS } from './constants';
+import { CHIP_ACTIVE_CLASS, CHIP_IDLE_CLASS, NUMBER_OPTIONS, PALETTE_PANEL_CLASS } from './constants';
 import { NumberPaletteProps, Tactic, Target } from './types';
 import Button from '../components/ui/Button';
 import { fieldClass } from '../components/ui/field';
@@ -20,8 +20,8 @@ const NumberPalette: React.FC<NumberPaletteProps> = ({
   onDragEnd,
   onAssign,
 }) => (
-  <div className="p-3 border border-white/20 rounded-lg bg-panel-warm">
-    <h3 className="text-md font-semibold text-white ">
+  <div className={PALETTE_PANEL_CLASS}>
+    <h3 className="text-md font-semibold text-white">
       Number
     </h3>
         <p className="w-full max-w-[1200px] text-xs text-white/60 mb-2">
@@ -37,7 +37,7 @@ const NumberPalette: React.FC<NumberPaletteProps> = ({
           onClick={() => onNumberClick(n)}
           title={`Drag onto a hex to set ${n}`}
           className={`w-9 h-9 rounded-full border text-md font-semibold cursor-grab active:cursor-grabbing ${
-            selectedNumber === n ? 'border-sky ring-1 ring-sky bg-panel-warm text-white' : 'border-white/25 bg-panel-warm/80 text-white'
+            selectedNumber === n ? CHIP_ACTIVE_CLASS : CHIP_IDLE_CLASS
           }`}
         >
           <span className="flex flex-col items-center leading-none">

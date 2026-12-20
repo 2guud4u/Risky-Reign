@@ -14,7 +14,6 @@ import OptionGrid from '../../components/ui/OptionGrid';
 import { usePlayers } from '../../contexts/GameContext';
 import { C } from '../../theme';
 
-
 /** A player-color dot. */
 const Dot: React.FC<{ color?: string; size?: number }> = ({ color, size = 10 }) => (
   <span

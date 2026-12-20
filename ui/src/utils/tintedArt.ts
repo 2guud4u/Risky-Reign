@@ -94,7 +94,7 @@ export interface BakedArt {
 }
 
 /** A dark border baked around the art's silhouette. */
-export interface ArtOutline {
+interface ArtOutline {
   /** Border thickness, in the units of the box the art is fitted into. */
   radius: number;
   width: number;

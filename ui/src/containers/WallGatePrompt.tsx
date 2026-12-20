@@ -23,9 +23,6 @@ const WALL_GATE_MIN_VIEW_SIZE = 120;
 
 const wallGateRollId = (gate: WallGateState) => `wall-gate:${gate.soldierId}`;
 
-const sameGate = (a: WallGateState, b: WallGateState) =>
-  a.soldierId === b.soldierId && a.edgeId === b.edgeId && a.guess === b.guess && a.roll === b.roll;
-
 /** The last resolved gate; `expired` once its die has landed and the result
  *  has been readable for DICE_RESULT_LINGER_MS. */
 interface ResolvedGate {

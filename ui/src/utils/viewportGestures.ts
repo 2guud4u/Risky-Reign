@@ -87,7 +87,7 @@ export function beginPinch(a: GestureTouch, b: GestureTouch, center: PixelCoord,
   return { dist: touchDist(a, b), originX: center.x, originY: center.y, zoom };
 }
 
-export const touchDist = (a: GestureTouch, b: GestureTouch): number =>
+const touchDist = (a: GestureTouch, b: GestureTouch): number =>
   Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY);
 
 /**
