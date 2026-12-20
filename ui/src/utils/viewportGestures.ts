@@ -43,7 +43,7 @@ export interface ViewportRect {
 /**
  * Begin (or re-base) a one-finger pan. Re-basing on the live center/zoom
  * when the pan crosses the dead-zone keeps the board glued to the finger —
- * no jump when a focus animation was mid-flight.
+ * no jump when a pinch becomes a pan.
  */
 export function beginPan(t: GestureTouch, originX: number, originY: number): PanGesture {
   return { startX: t.clientX, startY: t.clientY, originX, originY, active: false, scale: 1 };
@@ -51,21 +51,26 @@ export function beginPan(t: GestureTouch, originX: number, originY: number): Pan
 
 /**
  * Advance a pan. Returns null while the finger is still inside the dead
- * zone; on the first move past it, re-bases the origin so the board doesn't
- * jump. `pxPerBoard` is only read at activation (zoom can't change mid-pan).
+ * zone. Mouse panning keeps the press point pinned; touch can anchor at
+ * activation for a seamless pinch-to-pan handoff. Scale is read once.
  */
 export function panStep(
   pan: PanGesture,
   t: GestureTouch,
   deadZone: number,
   liveCenter: PixelCoord,
-  pxPerBoard: () => number
+  pxPerBoard: () => number,
+  anchor: 'press' | 'activation'
 ): { pan: PanGesture; center: PixelCoord } | null {
   if (!pan.active) {
     if (Math.hypot(t.clientX - pan.startX, t.clientY - pan.startY) < deadZone) return null;
-    return {
-      pan: { startX: t.clientX, startY: t.clientY, originX: liveCenter.x, originY: liveCenter.y, active: true, scale: pxPerBoard() },
-      center: { x: liveCenter.x, y: liveCenter.y },
+    pan = {
+      startX: anchor === 'press' ? pan.startX : t.clientX,
+      startY: anchor === 'press' ? pan.startY : t.clientY,
+      originX: liveCenter.x,
+      originY: liveCenter.y,
+      active: true,
+      scale: pxPerBoard(),
     };
   }
   return {

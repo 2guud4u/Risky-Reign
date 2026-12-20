@@ -77,7 +77,7 @@ export function useBoardGestures(
   const { moveSoldier, moveRobber, moveRobberAfterWin, disembarkSoldier } = useSocket();
   const board = gameRoom?.board;
   const playerName = currentPlayer?.eliminated ? undefined : currentPlayer?.name;
-  const { startPan, panTo, startPinch, pinchTo, ...viewport } = useBoardViewport(svgRef, baseSize, screen, !!base);
+  const { startPan, panTo, endMousePan, startPinch, pinchTo, ...viewport } = useBoardViewport(svgRef, baseSize, screen, !!base);
 
   const { movable, badgeChoices } = useMemo(() => {
     const ids = sailingShipId ? [] : movableSoldierIds(gameRoom, playerName);
@@ -249,12 +249,22 @@ export function useBoardGestures(
     if (robber?.fromHexId && !gesture.current) begin(e, { kind: 'robber', mode: robber.mode, fromHexId: robber.fromHexId });
   }, [begin, robber]);
 
-  const cancel = useCallback(() => {
-    if (!gesture.current) return;
+  const finishGesture = useCallback((active: Gesture) => {
     gesture.current = null;
+    if (active.kind !== 'board' || !active.pan?.active || active.contact.type !== 'mouse') return;
+    endMousePan();
+    const svg = svgRef.current;
+    const { id } = active.contact;
+    if (svg?.hasPointerCapture?.(id)) svg.releasePointerCapture(id);
+  }, [svgRef, endMousePan]);
+
+  const cancel = useCallback(() => {
+    const active = gesture.current;
+    if (!active) return;
     consumedClick.current = true;
+    finishGesture(active);
     clearDrag();
-  }, [clearDrag]);
+  }, [clearDrag, finishGesture]);
   // A lock landing mid-gesture ends that gesture.
   useLayoutEffect(() => {
     if (locked) cancel();
@@ -297,10 +307,14 @@ export function useBoardGestures(
       }
       if (active.contact.id !== e.pointerId) return;
       if (active.kind === 'board' && active.pan) {
+        const wasActive = active.pan.active;
         active.pan = panTo(active.pan, e);
         active.contact.clientX = e.clientX;
         active.contact.clientY = e.clientY;
-        if (active.pan.active) consumedClick.current = true;
+        if (!wasActive && active.pan.active) {
+          consumedClick.current = true;
+          if (active.contact.type === 'mouse') svgRef.current?.setPointerCapture?.(e.pointerId);
+        }
         return;
       }
       if (Math.hypot(e.clientX - active.contact.clientX, e.clientY - active.contact.clientY) >= PAN_THRESHOLD) {
@@ -328,7 +342,7 @@ export function useBoardGestures(
         return;
       }
       if (active.contact.id !== e.pointerId) return;
-      gesture.current = null;
+      finishGesture(active);
       if (active.kind !== 'piece' || !active.drag) return;
       clearDrag();
       const from = mouseToSvgPoint(e, svgRef.current);
@@ -375,19 +389,27 @@ export function useBoardGestures(
       cancel();
       setSelectedObject(null);
     };
+    const svg = svgRef.current;
+    const lostCapture = (e: PointerEvent) => {
+      const active = gesture.current;
+      if (e.target === svg && active?.kind === 'board' && active.pan?.active &&
+          active.contact.type === 'mouse' && active.contact.id === e.pointerId) cancel();
+    };
+    svg?.addEventListener('lostpointercapture', lostCapture);
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', release);
     window.addEventListener('pointercancel', cancelContact);
     window.addEventListener('blur', cancel);
     window.addEventListener('keydown', escape);
     return () => {
+      svg?.removeEventListener('lostpointercapture', lostCapture);
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', release);
       window.removeEventListener('pointercancel', cancelContact);
       window.removeEventListener('blur', cancel);
       window.removeEventListener('keydown', escape);
     };
-  }, [board, cancel, clearDrag, currentPlayer, disembarkSoldier, drag, moveSoldier, panTo, pinchTo, placeGhost, prepareDrop, preparedDrop, selectRobberTarget, setSelectedObject, showToast, startPan, svgRef, updateActiveDrop]);
+  }, [board, cancel, clearDrag, currentPlayer, disembarkSoldier, drag, finishGesture, moveSoldier, panTo, pinchTo, placeGhost, prepareDrop, preparedDrop, selectRobberTarget, setSelectedObject, showToast, startPan, svgRef, updateActiveDrop]);
 
   return {
     viewport,

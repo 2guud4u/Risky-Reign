@@ -5,6 +5,9 @@
  * (the element marked `data-focus-bar`).
  */
 export interface BoardFocusTarget {
+  /** Stable through rolls, replays and bar resizes, for one-event viewing. */
+  eventId: string;
+  participant: boolean;
   point: { x: number; y: number };
   viewSize: number;
   /** Set while the focus is a fight: the only board soldiers still drawn.

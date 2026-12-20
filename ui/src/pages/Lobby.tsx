@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useSocket } from '../contexts/SocketContext';
+import { useOnlineCount, useSocket } from '../contexts/SocketContext';
 import { readSavedSession, saveSession } from '../utils/session';
 import { generateRoomCode } from 'common';
 import Button from '../components/ui/Button';
@@ -22,7 +22,10 @@ const LobbyPage: React.FC<LobbyProps> = ({ error }) => {
   // The password field is hidden until the server says this room is private —
   // open rooms never see it.
   const [needsPassword, setNeedsPassword] = useState(false);
-  const { isConnected, socket, joinRoom: onJoinRoom, quickPlay: onQuickPlay, onlineCount } = useSocket();
+  const { isConnected, socket, joinRoom: onJoinRoom, quickPlay: onQuickPlay } = useSocket();
+  // The count lives in its own context: a connect/disconnect elsewhere
+  // re-renders only this consumer, never the idle game.
+  const onlineCount = useOnlineCount();
 
   useEffect(() => {
     if (!socket) return;

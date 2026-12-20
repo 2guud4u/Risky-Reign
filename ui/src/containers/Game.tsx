@@ -23,7 +23,7 @@ import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
 import GearMenu from '../components/ui/GearMenu';
 import { fieldClass } from '../components/ui/field';
-import { Lightbulb, Maximize, Minimize, Pause, LogOut, Wrench } from 'lucide-react';
+import { Check, Focus, Lightbulb, Maximize, Minimize, Pause, LogOut, Wrench } from 'lucide-react';
 import DevPanel, { devPayloadFor, SOLDIER_DEFAULTS } from '../components/DevPanel';
 import type { DevArmed, SoldierOpts } from '../components/DevPanel';
 import { DiceTrayProvider, useDiceTray } from '../dice3d/DiceTray';
@@ -33,6 +33,29 @@ import { FocusBarProvider } from './focus/FocusBar';
 import { WallGateHoldProvider } from './WallGatePrompt';
 import RobberFightNotice from './game/RobberFightNotice';
 import VictoryOverlay from './VictoryOverlay';
+
+const FOLLOW_KEY = 'rr.followBattles';
+
+/**
+ * The selected object's build bubbles, mounted in the bubble slot below.
+ * A separate component so `GameScreen` (and everything around it) does not
+ * re-render on every selection change — only this subtree does. The key
+ * stays here: `useBoardActions` owns pre-pick and cleanup effects that must
+ * survive the menu resets.
+ */
+function BoardActionBubbles() {
+  const bubbles = useBoardActions();
+  if (!bubbles) return null;
+  return <ActionBubbles key={bubbles.resetKey} actions={bubbles.actions} sailing={bubbles.sailing} />;
+}
+
+function readFollowBattles(): boolean {
+  try {
+    return localStorage.getItem(FOLLOW_KEY) === 'on';
+  } catch {
+    return false;
+  }
+}
 
 /** Counts rolls: bumps each time the dice reset to unrolled, so each turn's throw gets its own id. */
 function useRollEpoch(empty: boolean): number {
@@ -55,9 +78,17 @@ const GameScreen: React.FC<{ rollId: string; unrevealedRoll: PublicGameRoom['rol
   // While dice are in the air the corner pill would spoil the result.
   const { busy: diceBusy } = useDiceTray();
   const { clearRoomState } = useGameActions();
-  const bubbles = useBoardActions();
   const { leaveGame: emitLeaveGame, pauseGame: emitPauseGame, devSpawn } = useSocket();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [followBattles, setFollowBattles] = useState(readFollowBattles);
+  const toggleFollowBattles = () => {
+    setFollowBattles(!followBattles);
+    try {
+      localStorage.setItem(FOLLOW_KEY, followBattles ? 'off' : 'on');
+    } catch {
+      // The preference still applies for this game without storage.
+    }
+  };
   const [fullscreen, setFullscreen] = useState(false);
   // True after the user asked for full screen but the browser can't grant it
   // (iPhone Safari has no element-level fullscreen — Add to Home Screen is the
@@ -187,7 +218,7 @@ const GameScreen: React.FC<{ rollId: string; unrevealedRoll: PublicGameRoom['rol
       {/* Corner stack: the last roll above the ⚙️ menu button. The dice are
           white discs the same size as the gear, so the corner column reads as
           one consistent control stack. */}
-      <div className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] z-50 flex flex-col items-center gap-2">
+      <div className={`fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] flex flex-col items-center gap-2 ${menuOpen ? 'z-[82]' : 'z-50'}`}>
         {bothRolled && !diceBusy && (
           <div className="flex flex-col items-center gap-1.5">
             {gameRoom.shipsEnabled && wind !== null && (
@@ -205,6 +236,18 @@ const GameScreen: React.FC<{ rollId: string; unrevealedRoll: PublicGameRoom['rol
           </div>
         )}
         <GearMenu label="Menu" open={menuOpen} onOpenChange={setMenuOpen} title={`Room ${gameRoom.id}`}>
+          <Button
+            variant="menu"
+            icon={<Focus size={15} />}
+            role="switch"
+            aria-checked={followBattles}
+            onClick={toggleFollowBattles}
+          >
+            Follow battles
+            <span className={`ml-auto grid h-5 w-5 place-items-center rounded border ${followBattles ? 'border-sky bg-sky text-white' : 'border-ink-faint'}`} aria-hidden="true">
+              {followBattles && <Check size={14} strokeWidth={3} />}
+            </span>
+          </Button>
           <Button variant="menu" icon={<Lightbulb size={15} />} onClick={() => setTutorialHints(!hintsOn)}>
             {hintsOn ? 'Turn tips off' : 'Turn tips on'}
           </Button>
@@ -307,14 +350,10 @@ const GameScreen: React.FC<{ rollId: string; unrevealedRoll: PublicGameRoom['rol
       </Modal>
       <div className="fixed inset-0 flex safe-inset">
         <div className="relative flex-1 min-w-0 bg-canvas-raised">
-          {spectating && (
-            <div className="absolute top-3 left-16 z-30 px-3 py-1.5 rounded-lg bg-ink text-white text-sm font-semibold shadow-pop">
-              <GameIcon name="eye" size={13} className="inline -mt-0.5" /> Spectating
-            </div>
-          )}
           <BoardView
             hexSize={GAME_HEX_SIZE}
             pending={pending.board}
+            followBattles={followBattles}
             devArmed={devOpen ? devArmed : null}
             onDevTarget={handleDevTarget}
           />
@@ -328,7 +367,7 @@ const GameScreen: React.FC<{ rollId: string; unrevealedRoll: PublicGameRoom['rol
           {/* Player info column, toggled by the 👤 button under 💬. */}
           <PlayersButton />
           {/* Actions for the selected vertex/edge/robber, as bubbles on the map. */}
-          {bubbles && <ActionBubbles key={bubbles.resetKey} actions={bubbles.actions} sailing={bubbles.sailing} />}
+          <BoardActionBubbles />
           {/* Setup walkthrough + idle "Need help?" card (left edge of the map). */}
           <TutorialCoach />
           {/* Dev tools drawer (devMode rooms, seated players only). */}

@@ -7,14 +7,31 @@ import type { Board, PublicGameRoom, PublicPlayer, SoldierObj } from 'common';
 import { domainToPresentation } from 'common';
 import BoardView from './BoardView';
 import { GameRoomProvider, useChrome, useGameActions } from '../contexts/GameContext';
+import ActionBubbles from '../components/board/ActionBubbles';
+import { useBoardActions } from '../board/actions';
 import { SocketProvider, useSocket } from '../contexts/SocketContext';
-import { FOCUS_DURATION_MS, PROJ_SIZE } from '../constants';
+import { PROJ_SIZE } from '../constants';
 import type { BoardPendingActions } from './game/pendingPresentation';
 import { C } from '../theme';
 import { hexPointsAt } from '../utils/hex';
 
 const socket = vi.hoisted(() => ({ on: vi.fn(), emit: vi.fn(), close: vi.fn() }));
 vi.mock('socket.io-client', () => ({ io: () => socket }));
+
+// Count sail-plan runs (the board plans once when pick mode opens; the
+// pointer-move work count must stay zero beyond that). A namespace spy
+// cannot redefine the ESM export, so count through a delegating wrapper.
+const planSpy = vi.hoisted(() => vi.fn());
+vi.mock('common', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('common')>();
+  return {
+    ...actual,
+    planShipSail: (...args: Parameters<typeof actual.planShipSail>) => {
+      planSpy(...args);
+      return actual.planShipSail(...args);
+    },
+  };
+});
 
 function soldier(id: string, owner: string, vertexId: string): SoldierObj {
   return { id, owner, vertexId, injured: false, type: 'infantry', stationed: false, aboardShipId: null };
@@ -38,7 +55,7 @@ const board: Board = {
   soldiers: { mine: soldier('mine', 'me', 'a'), theirs: soldier('theirs', 'opponent', 'b') },
   metadata: { id: 'board', version: 1, generator: 'test', lastUpdated: 0 },
 };
-const me = { name: 'me', color: '#227766' } as PublicPlayer;
+const me = { name: 'me', color: '#227766', resources: {} } as PublicPlayer;
 const opponent = { name: 'opponent', color: '#aa4455' } as PublicPlayer;
 const room = {
   id: 'room', board, players: [me, opponent], gameStatus: 'playing',
@@ -74,6 +91,19 @@ const crewBoard: Board = {
   soldiers: { ...board.soldiers, crew: { ...soldier('crew', me.name, 'a'), aboardShipId: 'ship' } },
 };
 const crewRoom: PublicGameRoom = { ...room, shipsEnabled: true, board: crewBoard };
+/** The same room with the ship granted two wind steps this phase. */
+const sailRoom: PublicGameRoom = {
+  ...crewRoom,
+  turnState: { ...crewRoom.turnState, shipSteps: { ship: 2 } },
+};
+
+/** The selection's action bubbles, exactly as the game screen mounts them —
+ *  the sail tests drive the Sail pill through them. */
+function BoardBubbles() {
+  const bubbles = useBoardActions();
+  if (!bubbles) return null;
+  return <ActionBubbles key={bubbles.resetKey} actions={bubbles.actions} sailing={bubbles.sailing} />;
+}
 
 function BoardInRoom({ snapshot = room, robberMove = null }: {
   snapshot?: PublicGameRoom;
@@ -89,7 +119,7 @@ function BoardInRoom({ snapshot = room, robberMove = null }: {
     setGameRoom(snapshot);
     setCurrentPlayer(me);
   }, [snapshot, setGameRoom, setCurrentPlayer]);
-  return <><BoardView hexSize={60} pending={{ knightSpawn: false, robberMove }} /><output>{toast}</output></>;
+  return <><BoardView hexSize={60} pending={{ knightSpawn: false, robberMove }} /><output>{toast}</output><BoardBubbles /></>;
 }
 
 function pointer(target: EventTarget, type: string, x: number, y: number, id = 1, pointerType = 'mouse') {
@@ -116,6 +146,7 @@ describe('board gestures', () => {
     originalManualTiming = MotionGlobalConfig.useManualTiming;
     MotionGlobalConfig.useManualTiming = true;
     socket.emit.mockClear();
+    planSpy.mockClear();
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -159,15 +190,240 @@ describe('board gestures', () => {
     const target = type === 'pointerdown' ? svg.querySelector('[aria-label="Robber actions"]')! : svg;
     pointer(target, type, x, y);
   };
+  const nextFrame = () => act(() => vi.advanceTimersToNextFrame());
   // One frame, then the rest that commits a moved view to the viewBox.
   const frame = () => act(() => vi.advanceTimersByTime(200));
   const selectCrew = () => {
     const title = [...svg.querySelectorAll('title')].find((node) => node.textContent === 'Ship — click for ship actions')!;
     const hull = title.parentElement!;
     act(() => hull.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })));
-    act(() => vi.advanceTimersByTime(FOCUS_DURATION_MS + 32));
     return hull.querySelector('g[style*="cursor: grab"]')!;
   };
+
+  const view = () => svg.getAttribute('viewBox')!;
+  const selectVertex = (id: string) => act(() => {
+    svg.querySelector(`[data-vertex-id="${id}"]`)!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  });
+  const shipMoves = () => socket.emit.mock.calls.filter(([event]) => event === 'moveShip').map(([, data]) => data);
+  const sailTarget = () => svg.querySelector('circle[aria-label="Sail here"]');
+  /** Click the ship, then open the Sail bubble twice (expand, then confirm). */
+  const enterSailPickMode = () => {
+    show(sailRoom);
+    frame();
+    act(() => vi.advanceTimersByTime(400));
+    selectCrew();
+    frame();
+    act(() => vi.advanceTimersByTime(400));
+    const buttons = () => [...container.querySelectorAll('button')];
+    const labels = () => buttons().map((b) => b.getAttribute('aria-label')).join('|');
+    // The bubbles collapse into movement/other families on a short viewport,
+    // then the ships subgroup; each pill click opens one level.
+    for (const group of ['Movement', 'Ships']) {
+      const pill = buttons().find((b) => b.getAttribute('aria-label') === group);
+      if (!pill) throw new Error(`no ${group} pill: ` + labels());
+      act(() => pill.click());
+      frame();
+      act(() => vi.advanceTimersByTime(400));
+    }
+    const sail = buttons().find((b) => b.getAttribute('aria-label')?.includes('Sail'));
+    if (!sail) throw new Error('no Sail pill: ' + labels());
+    act(() => sail.click());
+    frame();
+    act(() => vi.advanceTimersByTime(400));
+    const sailOpen = buttons().find((b) => b.getAttribute('aria-label')?.includes('Confirm: Sail'));
+    if (!sailOpen) throw new Error('no open Sail: ' + labels());
+    act(() => sailOpen.click());
+    act(() => vi.advanceTimersByTime(400));
+    frame();
+  };
+
+  it('leaves ordinary selections still, reveals troops once and cuts back without a trailing pan', () => {
+    const original = view();
+    selectVertex('c');
+    frame();
+    expect(view()).toBe(original);
+    expect(svg.style.transform).toBe('');
+    selectVertex('a');
+    const closeUp = view();
+    expect(Number(closeUp.split(' ')[2])).toBeLessThan(Number(original.split(' ')[2]));
+    selectVertex('a');
+    expect(view()).toBe(closeUp);
+    act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+    expect(view()).toBe(original);
+    frame();
+    expect(svg.style.transform).toBe('');
+    expect(view()).toBe(original);
+  });
+
+  it.each(['wheel', 'pan', 'pinch'])('preserves manual %s framing when the selection closes', (gesture) => {
+    selectVertex('a');
+    const closeUp = view();
+    if (gesture === 'wheel') {
+      act(() => svg.dispatchEvent(new WheelEvent('wheel', { deltaY: 1 })));
+    } else if (gesture === 'pan') {
+      pointer(svg, 'pointerdown', 200, 140);
+      pointer(svg, 'pointermove', 220, 140);
+      pointer(svg, 'pointermove', 260, 140);
+      pointer(svg, 'pointerup', 260, 140);
+    } else {
+      pointer(svg, 'pointerdown', 350, 300, 1, 'touch');
+      pointer(svg, 'pointerdown', 450, 300, 2, 'touch');
+      pointer(svg, 'pointermove', 430, 300, 2, 'touch');
+      pointer(svg, 'pointerup', 430, 300, 2, 'touch');
+      pointer(svg, 'pointerup', 350, 300, 1, 'touch');
+    }
+    frame();
+    const manual = view();
+    expect(manual).not.toBe(closeUp);
+    act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+    frame();
+    expect(view()).toBe(manual);
+    expect(svg.style.transform).toBe('');
+  });
+
+  it('restores the original view in one cut when a gate takes over a troop selection', () => {
+    const original = view();
+    selectVertex('a');
+    const closeUp = view();
+    show({ ...room, wallGate });
+    expect(view()).not.toBe(closeUp);
+    expect(view()).not.toBe(original);
+    show(room);
+    expect(view()).toBe(original);
+    frame();
+    expect(svg.style.transform).toBe('');
+    expect(view()).toBe(original);
+  });
+
+  it('lets an uninvolved seat watch just one gate without changing the next one', () => {
+    const original = view();
+    const watching = { ...room, wallGate: { ...wallGate, crosserName: 'third' } };
+    const button = (text: string) => [...container.querySelectorAll('button')].find((b) => b.textContent === text)!;
+    show(watching);
+    expect(view()).toBe(original);
+    act(() => button('View wall gate').click());
+    expect(view()).not.toBe(original);
+    act(() => button('Return to map').click());
+    expect(view()).toBe(original);
+    act(() => button('View wall gate').click());
+    show(room);
+    expect(view()).toBe(original);
+    show(watching);
+    expect(view()).toBe(original);
+  });
+
+  const viewLeft = () => Number(view().split(' ')[0]);
+  const viewWidth = () => Number(view().split(' ')[2]);
+  const translation = () => Number(svg.style.transform.match(/^translate\(([^,]+)px,/)?.[1]);
+
+  it('paints the latest held mouse move, even when release precedes its frame', () => {
+    const original = view();
+    const left = viewLeft();
+    const width = viewWidth();
+    pointer(svg, 'pointerdown', 200, 140);
+    pointer(svg, 'pointermove', 220, 140);
+    pointer(svg, 'pointermove', 260, 140);
+    pointer(svg, 'pointerup', 260, 140, 2);
+    pointer(svg, 'lostpointercapture', 260, 140, 2);
+    pointer(badge(opponent.color), 'lostpointercapture', 260, 140);
+    nextFrame();
+    expect(translation()).toBeCloseTo(60);
+    expect(view()).toBe(original);
+    act(() => vi.advanceTimersByTime(250));
+    expect(translation()).toBeCloseTo(60);
+    expect(view()).toBe(original);
+
+    pointer(svg, 'pointermove', 180, 140);
+    nextFrame();
+    expect(translation()).toBeCloseTo(-20);
+    pointer(svg, 'pointermove', 230, 140);
+    pointer(svg, 'pointerup', 230, 140);
+    nextFrame();
+    expect(translation()).toBeCloseTo(30);
+    frame();
+    expect(viewLeft()).toBeCloseTo(left - 30 * width / 800);
+    expect(viewWidth()).toBeCloseTo(width);
+    expect([svg.style.transform, svg.style.willChange, svg.style.overflow]).toEqual(['', '', '']);
+
+    const vertex = svg.querySelector('[data-vertex-id="a"]')!;
+    const click = () => act(() => vertex.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })));
+    click();
+    expect(viewWidth()).toBeCloseTo(width);
+    pointer(vertex, 'pointerdown', 120, 120);
+    pointer(vertex, 'pointermove', 122, 122);
+    pointer(vertex, 'pointerup', 122, 122);
+    click();
+    expect(viewWidth()).toBeLessThan(width);
+  });
+
+  it('does not settle a preceding wheel zoom over a newly held pan', () => {
+    const original = view();
+    act(() => svg.dispatchEvent(new WheelEvent('wheel', { deltaY: -1 })));
+    nextFrame();
+    expect(svg.style.transform).not.toBe('');
+    act(() => vi.advanceTimersByTime(100));
+    pointer(svg, 'pointerdown', 200, 140);
+    pointer(svg, 'pointermove', 224, 140);
+    act(() => vi.advanceTimersByTime(250));
+    expect(view()).toBe(original);
+    pointer(svg, 'pointerup', 224, 140);
+    frame();
+    expect(view()).not.toBe(original);
+    expect(svg.style.transform).toBe('');
+  });
+
+  it.each(['Escape', 'blur', 'pointercancel', 'lostpointercapture'] as const)(
+    'settles the last mouse move and ignores stray moves after %s',
+    (event) => {
+      const left = viewLeft();
+      const width = viewWidth();
+      pointer(svg, 'pointerdown', 200, 140);
+      pointer(svg, 'pointermove', 240, 140);
+      if (event === 'Escape') act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: event })));
+      else if (event === 'blur') act(() => window.dispatchEvent(new Event(event)));
+      else pointer(svg, event, 240, 140);
+      pointer(svg, 'pointermove', 300, 140);
+      pointer(svg, 'pointerup', 300, 140);
+      frame();
+      expect(viewLeft()).toBeCloseTo(left - 40 * width / 800);
+      expect(svg.style.transform).toBe('');
+      expect(moves()).toEqual([]);
+    },
+  );
+
+  it('keeps Reset authoritative even if the mouse is still held', () => {
+    const fit = view();
+    pointer(svg, 'pointerdown', 200, 140);
+    pointer(svg, 'pointermove', 224, 140);
+    nextFrame();
+    pointer(svg, 'pointermove', 260, 140);
+    act(() => container.querySelector<HTMLButtonElement>('[title="Reset zoom and position"]')!.click());
+    pointer(svg, 'pointermove', 320, 140);
+    pointer(svg, 'pointerup', 320, 140);
+    frame();
+    expect(view()).toBe(fit);
+    expect(svg.style.transform).toBe('');
+  });
+
+  it('cuts to a wall gate during a pan without replaying its pending frame', () => {
+    pointer(svg, 'pointerdown', 200, 140);
+    pointer(svg, 'pointermove', 224, 140);
+    nextFrame();
+    pointer(svg, 'pointermove', 260, 140);
+    show({ ...room, wallGate });
+    const locked = view();
+    expect(svg.style.transform).toBe('');
+    pointer(svg, 'pointermove', 320, 140);
+    pointer(svg, 'pointerup', 320, 140);
+    frame();
+    expect(view()).toBe(locked);
+    expect(svg.style.transform).toBe('');
+    show(room);
+    const restored = view();
+    pointer(svg, 'pointermove', 340, 140);
+    frame();
+    expect(view()).toBe(restored);
+  });
 
   it('pans instead of moving an opponent’s soldier when pressed on its count badge', () => {
     const start = svg.getAttribute('viewBox');
@@ -394,6 +650,39 @@ describe('board gestures', () => {
     expect(marker()).toBeNull();
     expect(crewActions()).toEqual([]);
     expect(container.querySelector('output')!.textContent).toBe(reason);
+  });
+
+
+  it('snaps the sail to the closest legal vertex and commits it with one click', () => {
+    enterSailPickMode();
+    // Planning ran while the bubbles were open (Sail's cost text + entry);
+    // from here on the pointer alone must never plan again.
+    const afterPrep = planSpy.mock.calls.length;
+    expect(afterPrep).toBeGreaterThan(0);
+    pointer(svg, 'pointermove', 215, 115);
+    pointer(svg, 'pointermove', 210, 125);
+    expect(sailTarget()).not.toBeNull();
+    pointer(svg, 'pointermove', 500, 500);
+    expect(sailTarget()).toBeNull();
+    pointer(svg, 'pointermove', 220, 120);
+    expect(sailTarget()).not.toBeNull();
+    expect(shipMoves()).toEqual([]);
+    act(() => sailTarget()!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(shipMoves()).toEqual([{ roomId: 'room', shipId: 'ship', vertexId: 'b' }]);
+    expect(sailTarget()).toBeNull();
+    expect(planSpy.mock.calls.length).toBe(afterPrep);
+  });
+
+  it('drops the sail target and commits nothing when the wind runs out mid-pick', () => {
+    enterSailPickMode();
+    pointer(svg, 'pointermove', 220, 120);
+    expect(sailTarget()).not.toBeNull();
+    const target = sailTarget()!;
+    show({ ...sailRoom, turnState: { ...sailRoom.turnState, shipSteps: { ship: 0 } } });
+    expect(sailTarget()).toBeNull();
+    // The vanished target cannot commit even if a stale click still lands.
+    act(() => target.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(shipMoves()).toEqual([]);
   });
 
   it('zooms with two empty-board touches, then pans with the remaining finger', () => {

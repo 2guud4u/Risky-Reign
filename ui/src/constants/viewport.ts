@@ -1,6 +1,6 @@
 /**
  * Viewport gesture constants (useBoardViewport): zoom limits and steps, pan /
- * pinch thresholds, hit-test padding, and the click-to-focus animation.
+ * pinch thresholds, hit-test padding, and troop close-ups.
  */
 
 /** Zoom limits relative to the board's natural (zoom-1) size. */
@@ -29,13 +29,9 @@ export const BADGE_HIT_PAD = 8;
  */
 export const DETAIL_ZOOM_IN = 4;
 /**
- * Zoom the board animates to when a vertex or edge is clicked (never zooms
- * out). Kept above DETAIL_ZOOM_IN so selecting always shows the individual
- * soldiers, not their count badges.
+ * Zoom for revealing individual soldiers or crew behind a count badge.
  */
 export const SELECT_FOCUS_ZOOM = DETAIL_ZOOM_IN * 1.15;
-/** Duration of the click-to-focus animation, in ms. */
-export const FOCUS_DURATION_MS = 350;
 /** Margin (board units) around the sail pick-mode zoom-to-fit box. */
 export const SAIL_FIT_PADDING = 40;
 

@@ -32,7 +32,7 @@ Injured soldiers can still move and heal (they just can’t attack). Injured sta
 You can not create and move soldier on the same turn
 Healed soldiers can not move on the same turn
 You can attack injured soldiers, it initiates another combat you must roll number higher than theirs if their number is higher, they survive and stay injured. If not, they die.
-Injured soldiers can be healed by paying 2 of each card used to create the soldier. No duplicates.
+Injured soldiers can be healed by paying 1 card of your choice — Wheat or Sheep (the resources that create a soldier). Healing restores the soldier to healthy.
 Injured state can not attack
 Soldiers go into injured state if they lose in a battle where the opponent roll number is <2 than your roll. If greater, they just die. 
 One action per action phase

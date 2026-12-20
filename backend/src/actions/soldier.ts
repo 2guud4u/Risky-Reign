@@ -80,7 +80,8 @@ export const SOLDIER_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
         });
       }
 
-      // Each soldier gets one action per Action phase (Rules.md line 30).
+      // Each soldier gets one action per Action phase (Rules.md "One action per
+      // action phase").
       turnState.soldiersActedThisTurn.push(soldierId);
     },
   },
@@ -131,7 +132,7 @@ export const SOLDIER_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
       if (!check.allowed) return fail(check.reason ?? 'Cannot heal this soldier');
 
       // Deduct the chosen heal resource (default to Wheat if unspecified) and
-      // restore the soldier (Rules.md line 27).
+      // restore the soldier (Rules.md "Soldier" — heal: 1 card of Wheat or Sheep).
       const cost = healPriceFor(payWith ?? (currentPlayer.resources.Wheat > 0 ? 'Wheat' : 'Sheep'));
       currentPlayer.resources = subtractPrice(currentPlayer.resources, cost);
       const soldier = board.soldiers[soldierId];
@@ -139,7 +140,8 @@ export const SOLDIER_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
         soldier.injured = false;
       }
 
-      // Track this soldier so it cannot move this turn (Rules.md line 25).
+      // Track this soldier so it cannot move this turn (Rules.md "Healed
+      // soldiers can not move on the same turn").
       turnState.soldiersHealedThisTurn.push(soldierId);
 
       // Healing consumes the soldier's action for this phase.

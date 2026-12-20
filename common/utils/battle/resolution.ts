@@ -67,12 +67,16 @@ export function resolveBattleRoundIfComplete(battle: BattleState): BattleState {
   return resolved;
 }
 
-/** Legacy snapshots kept each roller and die, even after committing casualties. */
+/**
+ * Legacy snapshots kept each roller and die, even after committing casualties.
+ * A committed casualty leaves the troop `dead` but still carrying its die, so
+ * pairing on `rollNum` alone would resurrect a dead troop into the round.
+ */
 export function restoreResolvedRound(battle: BattleState): void {
   if (battle.phase === 'rolling' || battle.resolvedRound) return;
   battle.resolvedRound = pairRolls(
     battle,
-    sideOf(battle.states, battle.attacker).filter((s) => s.rollNum !== null),
-    sideOf(battle.states, battle.defender).filter((s) => s.rollNum !== null),
+    sideOf(battle.states, battle.attacker).filter((s) => s.rollNum !== null && !s.dead),
+    sideOf(battle.states, battle.defender).filter((s) => s.rollNum !== null && !s.dead),
   );
 }

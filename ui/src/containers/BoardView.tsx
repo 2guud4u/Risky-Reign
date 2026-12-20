@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
-import { BOARD_RADIUS, domainToPresentation, BoardUIState, planShipSail } from 'common';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react';
+import { BOARD_RADIUS, domainToPresentation, BoardUIState, planShipSail, troopsAboard } from 'common';
+import { Focus, Map as MapIcon } from 'lucide-react';
 import { useGameActions, useGameState, usePlayers, useSelection } from '../contexts/GameContext';
 import { useSocket } from '../contexts/SocketContext';
 import Button from '../components/ui/Button';
@@ -7,10 +8,9 @@ import { useOnEffect } from '../effects';
 import { SoldierBadges } from '../components/SoldierBadges';
 import { BoardSoldiers } from '../components/board/BoardSoldiers';
 import { playerColorMap } from '../utils/soldierPlacement';
-import { actableSoldierIds, knightSpawnTargets, sailSnapTarget, type SailSnap } from '../board/selectors';
+import { actableSoldierIds, knightSpawnTargets, sailSnapTarget } from '../board/selectors';
 import { HexLayer } from '../components/board/HexLayer';
-import { EdgeLayer, VertexLayer } from '../components/board/PieceLayers';
-import { StructureLayer } from '../components/board/StructureLayer';
+import { EdgeLayer, VertexAndStructureLayer } from '../components/board/PieceLayers';
 import { PieceOutlineProvider } from '../components/board/PieceOutline';
 import BuildAnimationLayer from '../components/board/BuildAnimationLayer';
 import { ShipLayer } from '../components/board/ShipLayer';
@@ -66,17 +66,16 @@ import { C } from '../theme';
 const BoardView: React.FC<{
   hexSize: number;
   pending?: BoardPendingActions;
+  followBattles?: boolean;
   /** Dev panel's armed action — when set, vertex/edge clicks fire it. */
   devArmed?: DevArmed;
   onDevTarget?: (target: { vertexId?: string; edgeId?: string }) => void;
-}> = ({ hexSize, pending, devArmed, onDevTarget }) => {
+}> = ({ hexSize, pending, followBattles = false, devArmed, onDevTarget }) => {
   const { gameRoom, currentPlayer } = useGameState();
   const { selectedObject, selectedSoldierIds, sailingShipId } = useSelection();
   const { setSelectedObject, setSelectedSoldierIds } = useGameActions();
   const { moveShip } = useSocket();
 
-  const [hoveredVertexId, setHoveredVertexId] = useState<string | null>(null);
-  const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
   // The hex whose robber is hovered (drives the robber-bag popup).
   const [hoveredRobberHexId, setHoveredRobberHexId] = useState<string | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -117,14 +116,19 @@ const BoardView: React.FC<{
   // Trade ports grouped into docks of 1-2 adjacent coastal vertices.
   const portGroups = useMemo(() => groupPortVertices(base), [base]);
 
-  // Battle focus: a battle, cannon shot or wall gate takes the camera. A
-  // fight (battle, cannon shot) leaves only its own soldiers on the board —
-  // its layer draws them — so everyone else steps off until it ends.
+  // Watching one encounter does not change the preference for later ones.
   const battleFocus = useBattleFocus();
   const cannonFocus = useCannonFocus();
   const wallGateFocus = useWallGateFocus();
   const focusOnBoard = gameRoom?.gameStatus === 'playing' || gameRoom?.gameStatus === 'finished';
-  const focus = focusOnBoard ? battleFocus ?? cannonFocus ?? wallGateFocus : null;
+  const encounter = focusOnBoard ? battleFocus ?? cannonFocus ?? wallGateFocus : null;
+  const optional = encounter && !encounter.participant;
+  const [override, setOverride] = useState<{ eventId: string; following: boolean } | null>(null);
+  if (override && (override.eventId !== encounter?.eventId || override.following === followBattles)) {
+    setOverride(null);
+  }
+  const following = override?.following ?? followBattles;
+  const focus = optional && !following ? null : encounter;
   const shownSoldierIds = focus?.shownSoldierIds ?? null;
 
   // Soldiers grouped by vertex, then by owner (for count badges).
@@ -157,7 +161,7 @@ const BoardView: React.FC<{
     dragFeedback,
   } = useBoardGestures(svgRef, baseSize, liveBoard ? containerSize : null, base, sailingShipId ? null : pending?.robberMove ?? null);
 
-  const { focusOn, restoreView, fitView, zoomToFit, forgetView, lockOn, unlock, locked } = viewport;
+  const { focusOn, restoreView, reset, zoomToFit, forgetView, lockOn, unlock, locked } = viewport;
 
   // The focus bar covers the bottom of the board: frame the focus in the area
   // above it. Only changes past a few pixels re-frame the camera (or the bar
@@ -168,8 +172,8 @@ const BoardView: React.FC<{
     setBarInset(measuredInset);
   }
 
-  // A focus pins every player's camera on its point, framing it above the
-  // bar, until it ends; then the prior view returns.
+  // Frame the encounter above the bar before paint; a viewer who stays
+  // on the map retains their own camera and all the normal board pieces.
   const battleX = focus?.point.x;
   const battleY = focus?.point.y;
   // At zoom 1 the container's shorter side spans `baseSize`; zoom so the
@@ -184,7 +188,7 @@ const BoardView: React.FC<{
     DETAIL_ZOOM_IN,
     (baseSize / (focus?.viewSize ?? baseSize)) * (screenMin > 0 ? fitPx / screenMin : 1)
   );
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (battleX === undefined || battleY === undefined) {
       unlock();
       return;
@@ -205,19 +209,23 @@ const BoardView: React.FC<{
       : null,
     [gameRoom, currentPlayer, sailingShipId, liveBoard],
   );
-  const [snapped, setSnapped] = useState<SailSnap | null>(null);
+  // The pointer is not stored: only the snapped destination is, so a move
+  // across empty water re-renders nothing. The planner runs once per pick
+  // mode (above); the move handler just searches the prepared paths.
+  const [snappedId, setSnappedId] = useState<string | null>(null);
   // A room update can outdate the snap before the pointer moves again.
-  const sailSnap = snapped && sailTargetPaths?.has(snapped.vertexId) ? snapped : null;
+  const snappedVertexId =
+    snappedId && sailTargetPaths?.has(snappedId) && board?.vertices[snappedId] ? snappedId : null;
   /** While a ship is in pick mode, the pointer's board coordinates drive the
    *  snap: the closest legal destination within SAIL_SNAP_RADIUS. State only
    *  changes when the snapped vertex does, not on every pointer move. */
   const handleSailPointerMove = useCallback(
     (e: React.PointerEvent<SVGSVGElement>) => {
-      if (!sailingShipId) return;
-      const next = sailSnapTarget(gameRoom, currentPlayer?.name, sailingShipId, mouseToSvgPoint(e, svgRef.current), SAIL_SNAP_RADIUS);
-      setSnapped((cur) => (cur?.vertexId === next?.vertexId ? cur : next));
+      if (!sailingShipId || !board || !sailTargetPaths?.size) return;
+      const next = sailSnapTarget(board, sailTargetPaths, mouseToSvgPoint(e, svgRef.current), SAIL_SNAP_RADIUS);
+      setSnappedId((cur) => (cur === next ? cur : next));
     },
-    [sailingShipId, gameRoom, currentPlayer?.name]
+    [sailingShipId, board, sailTargetPaths]
   );
   // Entering pick mode zooms out to frame the ship with every reachable
   // vertex (once per ship — later room updates don't re-frame).
@@ -225,7 +233,7 @@ const BoardView: React.FC<{
   useEffect(() => {
     if (!sailingShipId || !board) {
       sailFittedRef.current = null;
-      setSnapped(null);
+      setSnappedId(null);
       return;
     }
     if (!sailTargetPaths?.size) {
@@ -246,14 +254,14 @@ const BoardView: React.FC<{
   /** Only the snapped destination commits the sail — one move, whole wind. */
   const commitSail = useCallback(
     (targetId: string) => {
-      if (!sailSnap || sailSnap.vertexId !== targetId || !sailingShipId) return;
+      if (snappedVertexId !== targetId || !sailingShipId) return;
       // The server validates the whole path in one move; the client only
       // names the destination.
       moveShip(sailingShipId, targetId);
       forgetView(); // Keep the destination framed after a sail, not after a cancel.
       setSelectedObject(null);
     },
-    [sailingShipId, sailSnap, moveShip, forgetView, setSelectedObject]
+    [sailingShipId, snappedVertexId, moveShip, forgetView, setSelectedObject]
   );
   const handleBoardContextMenu = useCallback(
     (e: React.MouseEvent) => {
@@ -265,12 +273,10 @@ const BoardView: React.FC<{
   );
 
   // Dismissing a selection or canceling a route restores the pre-focus view.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!selectedObject) restoreView();
   }, [selectedObject, restoreView]);
-  // An action asking for the whole board (the robber's Move bubble) glides
-  // out to the fit view so every highlighted target hex is on screen.
-  useOnEffect('boardFit', fitView);
+  useOnEffect('boardFit', reset);
 
   // Inspect the spot unless the board is asking for a sail destination. While
   // a battle locks the camera the board selects nothing (its troops still
@@ -285,9 +291,11 @@ const BoardView: React.FC<{
       if (locked) return;
       setSelectedObject({ type: 'vertex', id: vertexId });
       const v = base?.vertices[vertexId];
-      if (v && liveBoard) focusOn(v.position, SELECT_FOCUS_ZOOM);
+      if (v && liveBoard && soldierGroups.has(vertexId)) {
+        focusOn(v.position, SELECT_FOCUS_ZOOM, PROJ_SIZE / 2);
+      }
     },
-    [setSelectedObject, base, liveBoard, focusOn, sailingShipId, devArmed, onDevTarget, locked]
+    [setSelectedObject, base, liveBoard, soldierGroups, focusOn, sailingShipId, devArmed, onDevTarget, locked]
   );
 
   // Clicking a ship selects it (its bubbles offer Sail / Settle / Disembark).
@@ -297,13 +305,14 @@ const BoardView: React.FC<{
       setSelectedObject({ type: 'ship', id: shipId });
       const ship = board?.ships[shipId];
       const v = ship ? base?.vertices[ship.vertexId] : null;
-      if (v && liveBoard) focusOn(v.position, SELECT_FOCUS_ZOOM);
+      if (v && liveBoard && board && troopsAboard(board, shipId).length) {
+        focusOn(v.position, SELECT_FOCUS_ZOOM, PROJ_SIZE);
+      }
     },
     [setSelectedObject, board, base, liveBoard, focusOn, sailingShipId, locked]
   );
 
-  // Clicking a soldier badge or sprite behaves like clicking its vertex
-  // (select + glide in), so the zoomed-in soldiers come into view.
+  // A soldier badge opens the same troop view as its vertex.
   const handleSoldierSelect = useCallback(
     (obj: { type: 'vertex'; id: string }) => handleVertexClick(obj.id),
     [handleVertexClick]
@@ -355,17 +364,18 @@ const BoardView: React.FC<{
     [setSelectedSoldierIds]
   );
 
-  // Layer ephemeral interaction state (hover/select) and owner colors onto
-  // the presentation. Memoized, and unchanged nodes keep their identity
-  // across runs, so a hover doesn't hand every memoized layer fresh arrays.
+  // Layer the selection and owner colors onto the presentation. Memoized,
+  // and unchanged nodes keep their identity across runs. Hover lives in the
+  // smallest component that shows it (BoardEdge, VertexAndStructureLayer),
+  // so a hover never re-runs this projection.
   const layeredRef = useRef<BoardRenderState | null>(null);
   const layered = useMemo(() => {
     layeredRef.current =
       base && board
-        ? layerBoardInteraction(base, board, selectedObject, hoveredVertexId, hoveredEdgeId, colorOf, layeredRef.current ?? undefined)
+        ? layerBoardInteraction(base, board, selectedObject, colorOf, layeredRef.current ?? undefined)
         : null;
     return layeredRef.current;
-  }, [base, board, selectedObject, hoveredVertexId, hoveredEdgeId, colorOf]);
+  }, [base, board, selectedObject, colorOf]);
 
   const handleEdgeClick = useCallback(
     (edgeId: string) => {
@@ -376,12 +386,8 @@ const BoardView: React.FC<{
       }
       if (locked) return;
       setSelectedObject({ type: 'edge', id: edgeId });
-      const e = base?.edges[edgeId];
-      if (e && liveBoard) {
-        focusOn({ x: (e.start.x + e.end.x) / 2, y: (e.start.y + e.end.y) / 2 }, SELECT_FOCUS_ZOOM);
-      }
     },
-    [setSelectedObject, base, liveBoard, focusOn, sailingShipId, devArmed, onDevTarget, locked]
+    [setSelectedObject, sailingShipId, devArmed, onDevTarget, locked]
   );
 
   const onRobberHover = useCallback(
@@ -407,8 +413,7 @@ const BoardView: React.FC<{
 
   // Setup coach: a suggested spot for my next settlement/road (null when off).
   const coach = useSetupCoach(board);
-  // A new coach step (the previous placement landed): drop the old selection
-  // so the view glides back out and the next suggested spot is on screen.
+  // Drop the previous placement's selection when the coach advances.
   const coachTarget = coach?.targetId;
   useEffect(() => {
     if (coachTarget) setSelectedObject(null);
@@ -440,6 +445,17 @@ const BoardView: React.FC<{
         ref={setContainerEl}
         className="relative flex-1 min-h-0 flex items-center justify-center overflow-hidden bg-starry-night starry-night-clipped"
       >
+        {encounter && optional && (
+          <Button
+            size="sm"
+            className="absolute right-3 z-30 min-h-11 min-w-[8.5rem]"
+            style={{ bottom: barInset + 8 }}
+            icon={following ? <MapIcon size={16} /> : <Focus size={16} />}
+            onClick={() => setOverride({ eventId: encounter.eventId, following: !following })}
+          >
+            {following ? 'Return to map' : battleFocus ? 'View battle' : cannonFocus ? 'View shot' : 'View wall gate'}
+          </Button>
+        )}
         {viewport.isDirty && (
           <Button
             size="sm"
@@ -459,7 +475,7 @@ const BoardView: React.FC<{
           style={{ touchAction: 'none', cursor: sailingShipId ? 'crosshair' : undefined }}
           onDragStart={(e) => e.preventDefault()}
           onPointerDown={onPointerDown}
-          onPointerMove={handleSailPointerMove}
+          onPointerMove={sailingShipId ? handleSailPointerMove : undefined}
           onPointerLeave={onPointerLeave}
           onClickCapture={onClickCapture}
           onContextMenu={handleBoardContextMenu}
@@ -479,22 +495,17 @@ const BoardView: React.FC<{
             />
 
             {/* Edges layer */}
-            <EdgeLayer edges={edges} onClick={handleEdgeClick} onHover={setHoveredEdgeId} />
+            <EdgeLayer edges={edges} onClick={handleEdgeClick} />
             {/* Trade ports (harbors): one icon per dock, with a little road
                 to each of the 1-2 vertices it serves. */}
             <PortLayer portGroups={portGroups} />
 
-            {/* Vertices layer: hit areas and dots. */}
-            <VertexLayer vertices={vertices} onClick={handleVertexClick} onHover={setHoveredVertexId} />
-
-            {/* Walls, settlements and cities, depth-sorted together so the
-                piece standing nearer the viewer draws on top. */}
-            <StructureLayer
-              vertices={vertices}
-              edges={edges}
-              onVertexClick={handleVertexClick}
-              onVertexHover={setHoveredVertexId}
-            />
+            {/* Vertices (hit areas, dots) and the structures standing on
+                them — walls, settlements and cities, depth-sorted together
+                so the piece standing nearer the viewer draws on top. One
+                component owns the vertex hover so a town highlights its
+                dot across the two SVG passes. */}
+            <VertexAndStructureLayer vertices={vertices} edges={edges} onClick={handleVertexClick} />
 
             {/* Build animations: piece pops/grow/smoke replayed from board
                 diffs; cosmetic only, claims the real piece while playing. */}
@@ -553,10 +564,12 @@ const BoardView: React.FC<{
               colorOf={colorOf}
             />
 
-            {/* A battle on the board: its troops, clash line and round replay
-                at the battle vertex (the camera is locked on it). */}
-            <BattleBoardLayer />
-            <CannonBoardLayer />
+            {/* Keep replay completion callbacks mounted even for viewers
+                who stay on the map: the verdict waits for them. */}
+            <g visibility={focus ? 'visible' : 'hidden'}>
+              <BattleBoardLayer />
+              <CannonBoardLayer />
+            </g>
 
             {/* Knight spawn targets (pulsing rings), above the soldiers. */}
             {!sailingShipId && spawnTargets.length > 0 && <SpawnTargetLayer targets={spawnTargets} onSelect={handleVertexClick} />}
@@ -564,11 +577,11 @@ const BoardView: React.FC<{
             {/* Sail pick-mode: a green tint on the vertex the pointer snaps
                 to (the closest legal destination); clicking it commits the
                 sail. No rings, no route preview — illegal spots never snap. */}
-            {sailingShipId && sailSnap && (
+            {sailingShipId && snappedVertexId && (
               <>
                 <circle
-                  cx={board.vertices[sailSnap.vertexId].position.x}
-                  cy={board.vertices[sailSnap.vertexId].position.y}
+                  cx={board.vertices[snappedVertexId].position.x}
+                  cy={board.vertices[snappedVertexId].position.y}
                   r={BOARD_VERTEX_SIZE * 3}
                   fill={C['board.checkSoft']}
                   fillOpacity={0.35}
@@ -579,8 +592,8 @@ const BoardView: React.FC<{
                 {/* Invisible click target over the snapped vertex — the ship's
                     own sprite does not cover it, so the click lands here. */}
                 <circle
-                  cx={board.vertices[sailSnap.vertexId].position.x}
-                  cy={board.vertices[sailSnap.vertexId].position.y}
+                  cx={board.vertices[snappedVertexId].position.x}
+                  cy={board.vertices[snappedVertexId].position.y}
                   r={BOARD_VERTEX_SIZE * 3}
                   fill="transparent"
                   role="button"
@@ -588,7 +601,7 @@ const BoardView: React.FC<{
                   style={{ cursor: 'pointer' }}
                   onClick={(e) => {
                     e.stopPropagation();
-                    commitSail(sailSnap.vertexId);
+                    commitSail(snappedVertexId);
                   }}
                 />
               </>

@@ -7,10 +7,13 @@ import RoomPage from '../pages/Room';
 import LobbyPage from '../pages/Lobby';
 import RejoinPicker from '../pages/RejoinPicker';
 import PausedScreen from '../pages/PausedScreen';
-import CustomizeGamePage from '../editor/CustomizeGame';
 import { clearSavedSession, readSavedSession, saveSession, joinCodeFromUrl } from '../utils/session';
 import { TOAST_DURATION_MS } from '../constants';
 import { shareStructure } from '../utils/shareStructure';
+
+// The board editor is heavy; load it on demand so the lobby and room shell
+// stay lean. Its board imports stay static — no nested waterfall.
+const CustomizeGamePage = React.lazy(() => import('../editor/CustomizeGame'));
 
 /**
  * Sync the current player from a room update. Returns true if this socket is
@@ -193,7 +196,15 @@ const RoomSession: React.FC = () => {
         </div>
       )}
       {view === 'customizeGame' ? (
-        <CustomizeGamePage onBack={() => setView(gameRoom ? 'game' : 'lobby')} />
+        <React.Suspense
+          fallback={
+            <div role="status" className="min-h-dvh w-full grid place-items-center bg-starry-night text-white">
+              Loading Customize Game...
+            </div>
+          }
+        >
+          <CustomizeGamePage onBack={() => setView(gameRoom ? 'game' : 'lobby')} />
+        </React.Suspense>
       ) : paused ? (
         <PausedScreen info={paused} onBack={() => setPaused(null)} />
       ) : gameRoom ? (

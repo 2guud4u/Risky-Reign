@@ -12,8 +12,8 @@ import {
   canMoveSoldierTo,
   canPlaceRobberOn,
   moveCrossesWall,
-  planShipSail,
 } from 'common';
+import { nearestWithin } from '../utils/boardInteraction';
 
 /**
  * The board's "who can do what right now" answers, derived once here so the
@@ -176,33 +176,22 @@ export function knightSpawnTargets(board: Board, playerName: string): VertexId[]
   );
 }
 
-/** A sail destination and the hops that reach it. */
-export interface SailSnap {
-  vertexId: VertexId;
-  path: VertexId[];
-}
-
 /**
  * The sail destination the cursor snaps to while a ship is in pick mode: the
  * closest *legal* destination (within the ship's wind) to the pointer, or
  * null when the pointer is nowhere near one. Illegal spots never snap — the
  * board shows no red, a click outside the snap simply does nothing.
+ *
+ * `paths` is the caller's already-planned map of legal destinations (the
+ * memoized `planShipSail` result); planning itself never runs per pointer
+ * move. Ties keep the first destination in iteration order.
  */
 export function sailSnapTarget(
-  room: PublicGameRoom | null,
-  playerName: string | undefined,
-  shipId: string | null,
+  board: Board,
+  paths: ReadonlyMap<VertexId, readonly VertexId[]>,
   pointer: PixelCoord | null,
   maxDist: number
-): SailSnap | null {
-  if (!room || !playerName || !shipId || !pointer) return null;
-  const { paths } = planShipSail(room, playerName, shipId);
-  let best: { vertexId: VertexId; path: VertexId[]; d: number } | null = null;
-  for (const [vertexId, path] of paths) {
-    const p = room.board?.vertices[vertexId]?.position;
-    if (!p) continue;
-    const d = Math.hypot(p.x - pointer.x, p.y - pointer.y);
-    if (d <= maxDist && (!best || d < best.d)) best = { vertexId, path, d };
-  }
-  return best ? { vertexId: best.vertexId, path: best.path } : null;
+): VertexId | null {
+  if (!pointer) return null;
+  return nearestWithin(paths.keys(), pointer, maxDist, (id) => board.vertices[id]?.position ?? null);
 }

@@ -1,9 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { LOBBY_HEX_SIZE, MIN_PLAYERS } from 'common';
 import { useGameActions, useGameState } from '../contexts/GameContext';
 import { useSocket } from '../contexts/SocketContext';
 import ColorPicker from '../components/ColorPicker';
-import BoardView from './BoardView';
 import GameIcon from '../components/ui/GameIcon';
 import { readSavedSession, saveSession, clearSavedSession } from '../utils/session';
 import Button from '../components/ui/Button';
@@ -11,6 +10,12 @@ import GearMenu from '../components/ui/GearMenu';
 import ParchmentScroll from '../components/ui/ParchmentScroll';
 import { fieldClass, labelClass } from '../components/ui/field';
 import { Link2, Check, LogOut, ArrowLeft } from 'lucide-react';
+
+// The preview board is heavy (the whole board renderer + art); load it on
+// demand so the lobby's name form and the room shell stay lean. The module
+// promise is kept so the warm-up below can reuse the same chunk.
+const boardPreviewModule = import('./BoardView');
+const BoardView = React.lazy(() => boardPreviewModule);
 
 const inputClass = `w-full ${fieldClass({ surface: 'paper' })}`;
 
@@ -71,6 +76,16 @@ const WaitingRoom: React.FC<{ error: string | null; onCustomizeGame?: () => void
   const [menuOpen, setMenuOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [roomPassword, setRoomPassword] = useState('');
+
+  // Warm the board chunk while the name form is showing, so Confirm → board
+  // does not wait on a download. Only a named seat warms: the name form
+  // itself must never stall on the network. A failed warm-up is logged and
+  // the normal lazy render takes over (App's error boundary covers a real
+  // render failure).
+  useEffect(() => {
+    if (!currentPlayer?.name.trim() || !gameRoom) return;
+    boardPreviewModule.catch((err) => console.error('board preview warm-up failed', err));
+  }, [gameRoom, currentPlayer]);
 
   if (!gameRoom || !currentPlayer) return null;
 
@@ -193,7 +208,15 @@ const WaitingRoom: React.FC<{ error: string | null; onCustomizeGame?: () => void
             </Button>
           )}
           <div className="scroll-board mx-auto aspect-square w-full max-w-[360px] overflow-hidden rounded-md">
-            <BoardView hexSize={LOBBY_HEX_SIZE} />
+            <React.Suspense
+              fallback={
+                <div role="status" className="h-full grid place-items-center text-paper-soft">
+                  Loading board...
+                </div>
+              }
+            >
+              <BoardView hexSize={LOBBY_HEX_SIZE} />
+            </React.Suspense>
           </div>
         </ParchmentScroll>
         <div className="parchment-card p-5 pt-6 w-full max-w-[320px] justify-self-center lg:justify-self-end">

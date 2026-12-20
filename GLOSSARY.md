@@ -9,7 +9,7 @@
 | Turn timeline | The dropdown under the phase button: current + next 25 turns as colored nodes; ~5 visible, rest scroll horizontally. |
 | Action bubbles | The contextual buttons docked as a vertical column on the right edge when a vertex/edge/robber is selected on the board. |
 | Combat replay | A replay of the actual matchups and outcomes from a resolved battle round or ranged Cannon shot, shown from the troops’ pre-impact poses. With reduced motion, the dice and results remain visible without the replay. |
-| Battle focus | The camera lock during a battle (ADR 0003): every player's board view zooms to the battle vertex and can't pan or zoom until the battle ends, then returns to its prior view. Snaps instead of animating with reduced motion. |
+| Battle focus | A temporary camera lock on a battle, cannon shot or wall gate (ADR 0003). Participants focus automatically. Others can watch one encounter or enable Follow battles. The board cuts directly to the encounter and back to the saved view. |
 | Battle bar | The bottom strip shows whose roll it is and lets the attacker fight on or stop between rounds. When the fight ends, it names the winner briefly, then closes automatically. |
 | Players panel | The scrollable column of player chips opened by the 👤 button on the map's left edge. |
 | Player chip | One compact row per player: color dot, name, bonus glyphs (🛤️⚔️👑⛵), ⭐VP, 🃏cards. |
@@ -47,6 +47,7 @@
 
 | Term | Meaning |
 |------|---------|
+| Injured soldier | A soldier that lost a fight by less than 2 and survived. It can still move and heal but cannot attack, and attacking it starts a separate combat the attacker must out-roll. Healing costs **1 card of the player's choice — Wheat or Sheep** (the resources that create a soldier), not the full creation price. A soldier that heals or is recruited cannot move that same turn. |
 | Cannon | A healthy soldier upgraded on your settlement (1 wood + 1 ore); injured soldiers must heal first. In melee it pairs by its roll like any other troop; it cannot be injured — a lost roll kills it — and it wins its ties (no home-field advantage). |
 | Stationed | A cannon emplaced to fire: it can attack (range: one intersection away, or splash) but cannot move until unstationed. Distinct from a freshly-spawned infantry soldier's garrisoned state. |
 | Splash attack | A stationed cannon's area attack (costs 1 ore) at the vertex one intersection away or its own vertex: the cannon's die and every soldier's die are rolled by their owners like a battle — including the firer's own troops — the cannon itself is immune and each roll resolves independently. |

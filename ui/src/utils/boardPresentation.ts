@@ -132,17 +132,17 @@ function reuseItems<T extends { id: string }>(next: T[], prev: T[] | undefined):
 }
 
 /**
- * Layer ephemeral interaction state (hover/select) and owner colors onto the
- * projected presentation state, producing the lists the layer components map
- * over. Given the previous result, unchanged items and lists keep their
- * identity, so a hover re-renders the two nodes it touched, not every layer.
+ * Layer the selection and owner colors onto the projected presentation
+ * state, producing the lists the layer components map over. Hover is NOT
+ * layered here: each hover lives on the smallest component that shows it
+ * (a BoardEdge's own state; VertexAndStructureLayer's hovered id), so a
+ * pointer move never re-runs this projection. Given the previous result,
+ * unchanged items and lists keep their identity across room updates.
  */
 export function layerBoardInteraction(
   base: BoardUIState,
   board: Board,
   selectedObject: SelectableObject | null,
-  hoveredVertexId: string | null,
-  hoveredEdgeId: string | null,
   colorOf: (ownerId: string | null) => string | undefined,
   prev?: BoardRenderState
 ): BoardRenderState {
@@ -150,21 +150,21 @@ export function layerBoardInteraction(
   const vertices = Object.values(base.vertices).map((v) => ({
     ...v,
     isSelected: v.id === (selectedObject?.type === 'vertex' ? selectedObject.id : null),
-    isHovered: v.id === hoveredVertexId,
+    isHovered: false,
     ownerColor: colorOf(v.settlementOwnerId),
     isHexTopTip: isHexTopTip(v, hexes),
   }));
   const edges = Object.values(base.edges).map((e) => ({
     ...e,
     isSelected: e.id === (selectedObject?.type === 'edge' ? selectedObject.id : null),
-    isHovered: e.id === hoveredEdgeId,
+    isHovered: false,
     ownerColor: colorOf(e.roadOwnerId),
     isWall: !!(board.edges[e.id]?.roadId && board.roads[board.edges[e.id].roadId!]?.isWall),
   }));
   return {
     vertices: reuseItems(vertices, prev?.vertices),
     edges: reuseItems(edges, prev?.edges),
-    hexes: reuseItems(Object.values(base.hexes), prev?.hexes),
+    hexes: reuseItems(hexes, prev?.hexes),
   };
 }
 

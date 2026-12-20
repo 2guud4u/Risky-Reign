@@ -60,7 +60,8 @@ The project should now be able to run properly with these changes.
 ## In-game controls
 
 - Scroll over the board or double-click to zoom in, up to 6× the fitted view. Scroll down to zoom out to 0.5×. Drag empty board space to pan; **Reset view** or Shift+double-click restores the fitted view.
-- Click a vertex or edge to focus it at 4× zoom (or keep your current zoom if already closer). Tune `SELECT_FOCUS_ZOOM` in `ui/src/constants.ts`; `MAX_ZOOM` controls the manual zoom limit.
+- Select an edge or empty vertex without moving the map. Selecting a troop or crew badge reveals the individual pieces. Closing the selection restores the previous view unless you panned or zoomed yourself.
+- Battles, cannon shots and wall gates focus automatically for participants. Others can choose **View battle**, **View shot** or **View wall gate** for just that encounter, then **Return to map**. Turn on **Menu → Follow battles** to follow future encounters on this device. Camera changes are instant, including the return to your previous view.
 - Clicking an action bubble expands it to show what it does and what it costs — then a second click on it confirms. Choice bubbles (heal, attack, move, ship settle) expand into option chips instead; picking a chip commits that option. Grey actions expand to explain why they're blocked. A second click on an expanded menu or greyed bubble just collapses it. **Close** or Escape clears the selection.
 - Individual soldier SVGs render only at 4× zoom or higher; below that the board shows soldier count badges. Tune `DETAIL_ZOOM_IN` in `ui/src/constants.ts`.
 - Drag your own movable soldiers from either the count badge or the individual sprite. Dragging a soldier that can’t move pans the board instead. Two fingers pinch to zoom unless a piece drag is already in progress.

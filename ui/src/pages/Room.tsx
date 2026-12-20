@@ -3,13 +3,17 @@ import { Smartphone } from 'lucide-react';
 import { useGameActions, useGameState } from '../contexts/GameContext';
 import { useSocket } from '../contexts/SocketContext';
 import WaitingRoom from '../containers/WaitingRoom';
-import Game from '../containers/Game';
 import GameIcon from '../components/ui/GameIcon';
 import { readSavedSession, saveSession, clearSavedSession } from '../utils/session';
 import Button from '../components/ui/Button';
 
 // Limit the prompt to phone-sized touch viewports, not narrow desktop windows or tablets.
 const PORTRAIT_PHONE = '(orientation: portrait) and (pointer: coarse) and (width < 600px)';
+
+// The game screen (board, dice engine wiring, overlays) is heavy; load it on
+// demand so the waiting room and its name form stay lean. Its own board
+// imports stay static — nesting them lazily would add a request waterfall.
+const Game = React.lazy(() => import('../containers/Game'));
 
 function RotatePhonePrompt() {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -66,7 +70,15 @@ const RoomPage: React.FC<{ error: string | null; onCustomizeGame?: () => void }>
   if (gameRoom.gameStatus !== 'waiting') {
     return (
       <>
-        <Game />
+        <React.Suspense
+          fallback={
+            <div role="status" className="min-h-dvh w-full grid place-items-center bg-starry-night text-white">
+              Loading game...
+            </div>
+          }
+        >
+          <Game />
+        </React.Suspense>
         <RotatePhonePrompt />
       </>
     );

@@ -73,10 +73,16 @@ export function useBattleFocus(): BoardFocusTarget | null {
   const scene = useContext(BattleSceneContext);
   const viewSize = useBattleViewSize();
   const center = scene?.hasVertex ? scene.center : null;
-  return useMemo(
-    () => (center && viewSize !== null ? { point: center, viewSize, shownSoldierIds: NO_SOLDIERS } : null),
-    [center, viewSize]
-  );
+  if (!scene || !center || viewSize === null) return null;
+  const { battle, currentPlayer } = scene;
+  const me = currentPlayer?.name;
+  return {
+    eventId: `battle:${battle.vertexId}`,
+    participant: me === battle.attacker || me === battle.defender,
+    point: center,
+    viewSize,
+    shownSoldierIds: NO_SOLDIERS,
+  };
 }
 
 /** One resolved round's fights, captured once for the in-board replay. */

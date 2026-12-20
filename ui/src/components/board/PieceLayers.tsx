@@ -4,6 +4,7 @@ import { BoardVertex } from '../BoardVertex';
 import { BOARD_VERTEX_SIZE } from '../../constants';
 import { BoardEdgeRender, BoardVertexRender } from '../../types/board';
 import { PIECE_OUTLINE_R } from './PieceOutline';
+import { StructureLayer } from './StructureLayer';
 import { usePieceHidden } from './buildFx';
 import { TintedSprite } from '../TintedSprite';
 import { ROAD_ART, ROAD_SPRITE_W, ROAD_SPRITE_H } from '../../utils/tintedArt';
@@ -45,11 +46,9 @@ const RoadSprite: React.FC<{ edge: BoardEdgeRender; outlineOnly?: boolean }> = (
 export const EdgeLayer = React.memo(function EdgeLayer({
   edges,
   onClick,
-  onHover,
 }: {
   edges: BoardEdgeRender[];
   onClick: (edgeId: string) => void;
-  onHover: (edgeId: string | null) => void;
 }) {
   return (
     <>
@@ -64,33 +63,48 @@ export const EdgeLayer = React.memo(function EdgeLayer({
       {/* Pass 2: interactive elements (hit-lines, fallback strokes, selection)
           without the outline filter. */}
       {edges.map((edge) => (
-        <BoardEdge key={edge.id} {...edge} onClick={onClick} onHover={onHover} />
+        <BoardEdge key={edge.id} {...edge} onClick={onClick} />
       ))}
     </>
   );
 });
 
-/** Vertices layer: hit areas, dots and selection rings (town art is in StructureLayer). */
-export const VertexLayer = React.memo(function VertexLayer({
+/**
+ * Vertices layer and the structures standing on it (walls, settlements,
+ * cities) in one component. They are separate SVG passes — the dots draw
+ * under the town art — but a hover on one must highlight the other's dot: a
+ * town in a different pass still lights up its vertex. The hover id lives
+ * here; the vertex pass re-renders with the new `isHovered`, and the
+ * structures' arrays are unchanged, so StructureLayer skips it.
+ */
+export function VertexAndStructureLayer({
   vertices,
+  edges,
   onClick,
-  onHover,
 }: {
   vertices: BoardVertexRender[];
+  edges: BoardEdgeRender[];
   onClick: (vertexId: string) => void;
-  onHover: (vertexId: string | null) => void;
 }) {
+  const [hoveredVertexId, setHoveredVertexId] = React.useState<string | null>(null);
   return (
     <>
       {vertices.map((vertex) => (
         <BoardVertex
           key={vertex.id}
           {...vertex}
-          size={BOARD_VERTEX_SIZE}
+          isHovered={vertex.id === hoveredVertexId}
           onClick={onClick}
-          onHover={onHover}
+          onHover={setHoveredVertexId}
+          size={BOARD_VERTEX_SIZE}
         />
       ))}
+      <StructureLayer
+        vertices={vertices}
+        edges={edges}
+        onVertexClick={onClick}
+        onVertexHover={setHoveredVertexId}
+      />
     </>
   );
-});
+}

@@ -150,8 +150,6 @@ type AddressedActions = { [K in keyof typeof addressedActionSpec]: (typeof addre
 interface SocketContextType extends RoomActions, AddressedActions {
   socket: GameSocket | null;
   isConnected: boolean;
-  /** Connected clients server-wide; null until the first push arrives. */
-  onlineCount: number | null;
   /** `asCity`: during setup, place a city directly (room's setup-cities setting). */
   joinRoom: (
     playerName: string,
@@ -179,7 +177,6 @@ const noopActions = Object.fromEntries(
 const SocketContext = createContext<SocketContextType>({
   socket: null,
   isConnected: false,
-  onlineCount: null,
   joinRoom: () => {},
   quickPlay: () => {},
   spectateRoom: () => {},
@@ -188,6 +185,14 @@ const SocketContext = createContext<SocketContextType>({
   pauseGame: () => {},
   ...noopActions,
 });
+
+/**
+ * Connected clients server-wide, split out of the socket context (the same
+ * split GameContext makes for room state): the count changes on every
+ * connect/disconnect, and only the lobby shows it — a separate provider
+ * keeps an idle game from re-rendering when someone joins or leaves.
+ */
+const OnlineCountContext = createContext<number | null>(null);
 
 const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [socket, setSocket] = useState<GameSocket | null>(null);
@@ -361,26 +366,37 @@ const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ children }) =
     };
   }, [emitJoin]);
 
+  // The six manual commands close over the current socket, so they are
+  // rebuilt per render; everything else is stable. The value is memoized on
+  // them — a fresh object every render would invalidate every consumer even
+  // when nothing changed.
+  const value = useMemo<SocketContextType>(
+    () => ({
+      socket,
+      isConnected,
+      joinRoom,
+      quickPlay,
+      spectateRoom,
+      claimSeat,
+      leaveGame,
+      pauseGame,
+      ...actions,
+      ...addressedActions,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [socket, isConnected, emitJoin, actions, addressedActions]
+  );
+
   return (
-    <SocketContext.Provider
-      value={{
-        socket,
-        onlineCount,
-        isConnected,
-        joinRoom,
-        quickPlay,
-        spectateRoom,
-        claimSeat,
-        leaveGame,
-        pauseGame,
-        ...actions,
-        ...addressedActions,
-      }}
-    >
-      {children}
+    <SocketContext.Provider value={value}>
+      <OnlineCountContext.Provider value={onlineCount}>
+        {children}
+      </OnlineCountContext.Provider>
     </SocketContext.Provider>
   );
 };
 
 const useSocket = () => useContext(SocketContext);
-export { SocketProvider, useSocket };
+/** Connected clients server-wide; null until the first push arrives. */
+const useOnlineCount = () => useContext(OnlineCountContext);
+export { SocketProvider, useSocket, useOnlineCount };

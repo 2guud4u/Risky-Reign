@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 /**
  * Registry of the Battle focus bottom bar (battle, cannon shot, wall gate).
@@ -72,7 +72,7 @@ function restingTop(el: HTMLElement): number {
 export function useFocusBarInset(container: HTMLElement | null): number {
   const bar = useContext(FocusBarElementContext);
   const [inset, setInset] = useState(0);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!bar || !container) {
       setInset(0);
       return;

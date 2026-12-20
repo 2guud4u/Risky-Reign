@@ -51,9 +51,10 @@ export function canKnightSpawnAt(board: Board, playerName: string, vertexId: Ver
 }
 
 /**
- * Authoritative soldier heal check (Rules.md line 27): only during Action phase,
- * on your turn, for one of your own injured soldiers standing on a settlement you
- * own, and you must afford the heal cost — 1 card of either Wheat or Sheep.
+ * Authoritative soldier heal check (Rules.md "Soldier" — heal): only during
+ * Action phase, on your turn, for one of your own injured soldiers standing on a
+ * settlement you own, and you must afford the heal cost — 1 card of either
+ * Wheat or Sheep.
  */
 export function canHealSoldierAt(
   board: Board,
@@ -67,7 +68,8 @@ export function canHealSoldierAt(
   if (turn.phase !== 'Action')
     return { allowed: false, reason: 'Soldiers can only be healed in the Action phase' };
 
-  // Each soldier gets one action per Action phase (Rules.md line 30).
+  // Each soldier gets one action per Action phase (Rules.md "One action per
+  // action phase").
   if (turn.soldiersActedThisTurn.includes(soldierId))
     return { allowed: false, reason: 'This soldier already used its action this phase' };
 
@@ -121,7 +123,8 @@ export function canCaptureSettlementAt(
   if (turn.phase !== 'Action')
     return { allowed: false, reason: 'Soldiers can only capture in the Action phase' };
 
-  // Each soldier gets one action per Action phase (Rules.md line 30).
+  // Each soldier gets one action per Action phase (Rules.md "One action per
+  // action phase").
   if (turn.soldiersActedThisTurn.includes(soldierId))
     return { allowed: false, reason: 'This soldier already used its action this phase' };
 

@@ -6,7 +6,6 @@ import { C } from '../theme';
 
 interface BoardEdgeProps extends BoardEdgeType {
   onClick: (edgeId: string) => void;
-  onHover: (edgeId: string | null) => void;
   ownerColor?: string;
   /** The road is a wall (gates enemy crossings). */
   isWall?: boolean;
@@ -17,13 +16,14 @@ const BoardEdgeInner: React.FC<BoardEdgeProps> = ({
   start,
   end,
   hasRoad,
-  isHovered,
   isSelected,
   isSelectable,
   onClick,
-  onHover,
   isWall,
 }) => {
+  // Hover is local: the edge is the smallest owner that can show it, so
+  // hovering one road re-renders just this component.
+  const [isHovered, setIsHovered] = React.useState(false);
   const handleClick = () => {
     if (isSelectable) {
       onClick(id);
@@ -32,12 +32,12 @@ const BoardEdgeInner: React.FC<BoardEdgeProps> = ({
 
   const handleMouseEnter = () => {
     if (isSelectable) {
-      onHover(id);
+      setIsHovered(true);
     }
   };
 
   const handleMouseLeave = () => {
-    onHover(null);
+    setIsHovered(false);
   };
 
   // Hidden while a build animation stands in for the road (buildFx).

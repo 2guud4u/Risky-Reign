@@ -99,10 +99,15 @@ export function useWallGateFocus(): BoardFocusTarget | null {
       Math.round((Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) + 2 * GARRISON_STACK_H) * 1.2)
     )
     : WALL_GATE_MIN_VIEW_SIZE;
-  return useMemo(
-    () => (x === null || y === null ? null : { point: { x, y }, viewSize }),
-    [x, y, viewSize]
-  );
+  if (!shown || x === null || y === null) return null;
+  const { gate } = shown;
+  const me = currentPlayer?.name;
+  return {
+    eventId: `gate:${gate.soldierId}:${gate.edgeId}`,
+    participant: me === gate.crosserName || me === gate.wallOwnerName,
+    point: { x, y },
+    viewSize,
+  };
 }
 
 function NameChip({ name, color, mine }: { name: string; color: string | undefined; mine: boolean }) {

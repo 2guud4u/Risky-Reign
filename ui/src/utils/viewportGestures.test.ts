@@ -11,17 +11,27 @@ const RECT = { left: 0, top: 0, width: 800, height: 600 };
 const HALF_W = 400; // board half-width in board units at zoom 1
 
 describe('panStep', () => {
-  it('returns null inside the dead zone', () => {
+  it.each(['activation', 'press'] as const)('returns null inside the dead zone with a %s anchor', (anchor) => {
     const pan = beginPan({ clientX: 100, clientY: 100 }, 0, 0);
-    const out = panStep(pan, { clientX: 102, clientY: 102 }, 4, CENTER, () => 2);
+    const out = panStep(pan, { clientX: 102, clientY: 102 }, 4, CENTER, () => 2, anchor);
     expect(out).toBeNull();
+  });
+
+  it('tracks the full mouse delta on activation and back to the press', () => {
+    const press = { clientX: 100, clientY: 100 };
+    const live = { x: 50, y: -20 };
+    const first = panStep(beginPan(press, 0, 0), { ...press, clientX: 110 }, 4, live, () => 2, 'press')!;
+    expect(first.center).toEqual({ x: 45, y: -20 });
+    const second = panStep(first.pan, { ...press, clientX: 130 }, 4, first.center, () => 3, 'press')!;
+    expect(second.center).toEqual({ x: 35, y: -20 });
+    expect(panStep(second.pan, press, 4, second.center, () => 3, 'press')!.center).toEqual(live);
   });
 
   it('activates past the dead zone and re-bases on the live center', () => {
     const pan = beginPan({ clientX: 100, clientY: 100 }, 0, 0);
-    // Live center moved (a focus animation was mid-flight).
+    // A pinch may have moved the live center before the remaining finger pans.
     const live = { x: 50, y: -20 };
-    const out = panStep(pan, { clientX: 110, clientY: 100 }, 4, live, () => 2);
+    const out = panStep(pan, { clientX: 110, clientY: 100 }, 4, live, () => 2, 'activation');
     expect(out).not.toBeNull();
     expect(out!.pan.active).toBe(true);
     // Activation anchors the board under the finger at the live center —
@@ -32,9 +42,9 @@ describe('panStep', () => {
 
   it('moves the center opposite the finger in board units', () => {
     let pan = beginPan({ clientX: 0, clientY: 0 }, 0, 0);
-    const first = panStep(pan, { clientX: 10, clientY: 0 }, 4, CENTER, () => 2)!;
+    const first = panStep(pan, { clientX: 10, clientY: 0 }, 4, CENTER, () => 2, 'activation')!;
     pan = first.pan;
-    const out = panStep(pan, { clientX: 30, clientY: 0 }, 4, CENTER, () => 2)!;
+    const out = panStep(pan, { clientX: 30, clientY: 0 }, 4, CENTER, () => 2, 'activation')!;
     // Moved 20px right at 2px/unit → center shifts 10 units left.
     expect(out.center.x).toBeCloseTo(-10);
     expect(out.center.y).toBeCloseTo(0);

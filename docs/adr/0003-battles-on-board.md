@@ -15,12 +15,11 @@ board, once in the arena.
 
 1. **No battle modal.** `BattleModal` is removed; a battle is drawn on
    the main board.
-2. **Battle focus.** While `gameRoom.battleState` exists, every
-   player's board camera (fighters and watchers alike) animates to the
-   battle vertex and locks there: no pan, zoom, wheel, pinch,
-   double-click or reset. When the battle ends each camera returns to
-   the view it had before. With reduced motion the camera snaps instead
-   of animating.
+2. **Battle focus.** Participants' cameras cut to the encounter and lock
+   there until it ends. Other seats and spectators keep their own view by
+   default. They can watch just this encounter or enable **Follow battles**
+   for automatic focus. Leaving focus restores the saved view in one cut.
+   This also applies to cannon shots and wall gates.
 3. **Board-space rendering.** Troops, the clash line and the round
    replay draw inside the board `<svg>` in world coordinates, scaled
    about the battle vertex (`BATTLE_BOARD_SCALE`) so the arena layout
@@ -35,6 +34,8 @@ board, once in the arena.
 ## Consequences
 
 - No duplicate arena rendering: the battle is the board.
-- Watchers can't pan or zoom while a battle runs; the whole table sees
-  the same fight.
-- Cannon shots and the Wall gate still use modals for now.
+- Watchers can return to their map before the encounter ends. The bottom
+  bar still shows the outcome even if they never focus on the fight.
+- Automatic trips across the board caused discomfort. Instant transitions
+  and optional following limit that motion without hiding required actions
+  (see [camera research](../../plans/camera_return_research.md)).

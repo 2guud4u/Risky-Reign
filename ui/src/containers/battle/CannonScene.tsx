@@ -33,7 +33,7 @@ import { BATTLE_BOARD_SCALE } from './BattleScene';
 
 /**
  * Cannon shot on the main board: while `room.cannonShot` is set, a shot is on
- * the table for EVERYONE and the board camera locks on it.
+ * the table for everyone. Participants focus on it; others can opt in.
  *  - Duel (Single or Chain shot): firing opens it pending — the board
  *    freezes like a battle and shows only the shot: the cannon and its
  *    targets. The targets stand in rows at their vertex; the cannon faces
@@ -148,7 +148,7 @@ function toArena(about: PixelCoord, p: PixelCoord): PixelCoord {
  * troop radii past a slot), drawn at BATTLE_BOARD_SCALE. Wall: the board's
  * own cannon and wall, so the span covers both in world units.
  */
-function focusFor(shot: CannonShotState | null, board: Board | null): BoardFocusTarget | null {
+function focusFor(shot: CannonShotState | null, board: Board | null, me: string | undefined): BoardFocusTarget | null {
   if (!shot || !board) return null;
   if (shot.kind === 'wall') {
     const wallPos = edgeMidpoint(board, shot.edgeId);
@@ -159,6 +159,8 @@ function focusFor(shot: CannonShotState | null, board: Board | null): BoardFocus
       Math.max(Math.abs(cannonPos.x - wallPos.x), Math.abs(cannonPos.y - wallPos.y)) / 2 +
       2 * TROOP_R * BATTLE_BOARD_SCALE;
     return {
+      eventId: `breach:${shot.cannonId}:${shot.edgeId}`,
+      participant: me === shot.shooterName || me === shot.wallOwnerName,
       point,
       viewSize: Math.max(CANNON_MIN_VIEW_SIZE, Math.round(2 * half * 1.2)),
       shownSoldierIds: NO_SOLDIERS,
@@ -170,6 +172,8 @@ function focusFor(shot: CannonShotState | null, board: Board | null): BoardFocus
   const half = Math.max(FIGHT_GAP, ((shot.victims.length - 1) / 2) * ROW_H);
   const span = 2 * (half + 2 * TROOP_R) * BATTLE_BOARD_SCALE * 1.2;
   return {
+    eventId: `duel:${shot.cannonId}:${shot.targetVertexId}`,
+    participant: me === shot.shooterName || shot.victims.some((v) => v.ownerName === me),
     point: { x: (origin.x + center.x) / 2, y: (origin.y + center.y) / 2 },
     viewSize: Math.max(CANNON_MIN_VIEW_SIZE, Math.ceil(span + 1.2 * Math.max(Math.abs(origin.x - center.x), Math.abs(origin.y - center.y)))),
     shownSoldierIds: NO_SOLDIERS,
@@ -192,7 +196,7 @@ export const CannonSceneProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const board = gameRoom?.board ?? null;
   const me = currentPlayer?.name;
   const colorFor = (name: string) => colors[name] ?? C['board.fallback'];
-  const focus = useMemo(() => focusFor(shot, board), [shot, board]);
+  const focus = useMemo(() => focusFor(shot, board, me), [shot, board, me]);
 
   const duel = shot && shot.kind !== 'wall' ? shot : null;
   const center = duel && board ? board.vertices[targetOf(duel)]?.position ?? null : null;
