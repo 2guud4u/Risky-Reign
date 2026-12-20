@@ -57,11 +57,11 @@ const TurnTimeline: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   return (
     <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 max-w-[calc(100vw-2rem)] rounded-xl bg-canvas-raised shadow-pop border border-ink-faint/40 px-4 pt-2 pb-3 text-ink">
       <div className="flex items-center mb-1">
-        <span className="text-xs font-semibold text-ink-faint">Turn order</span>
+        <span className="text-xs font-semibold text-ink-muted">Turn order</span>
         <Button
           variant="unstyled"
           onClick={onClose}
-          className="ml-auto w-8 h-8 md:w-6 md:h-6 rounded-sm text-ink-faint hover:text-ink-soft"
+          className="ml-auto w-8 h-8 md:w-6 md:h-6 rounded-sm text-ink-muted hover:text-ink-soft"
           aria-label="Close turn timeline"
         >
           <X size={14} />

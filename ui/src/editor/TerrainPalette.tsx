@@ -38,7 +38,7 @@ const TerrainPalette: React.FC<TerrainPaletteProps> = ({
         variant="unstyled"
         onClick={onTogglePaintMode}
         title={paintMode ? 'Paint mode ON: click a hex to paint it' : 'Paint mode OFF: click a hex to select it'}
-        className={`p-1 rounded-md border text-md ${paintMode ? 'bg-sky border-sky text-white' : CHIP_IDLE_CLASS
+        className={`p-1 rounded-md border text-md ${paintMode ? 'bg-sky-on border-sky-on text-white' : CHIP_IDLE_CLASS
           }`}
       >
         <GameIcon name="palette" size={14} />

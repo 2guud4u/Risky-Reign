@@ -13,8 +13,10 @@ interface MapIconButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
  *  over the board (left column, the ⚙️ menu). Placement is the caller's. */
 export const mapDiscClass = ({ active = false, live = false }: { active?: boolean; live?: boolean } = {}) =>
   `flex items-center justify-center w-12 h-12 rounded-full border-2 shadow-pop leading-none cursor-pointer hover:scale-110 active:scale-95 motion-reduce:hover:scale-100 motion-reduce:active:scale-100 transition-transform ${
+    // `phase.buildOn`/`buildHoverOn` are the darker faces that carry white
+    // text ≥4.5:1 (a /90 wash drops to 3.85:1, so hover is solid).
     live
-      ? 'bg-phase-build border-phase-build text-white hover:bg-phase-build/80'
+      ? 'bg-phase-buildOn border-phase-buildOn text-white hover:bg-phase-buildHoverOn'
       : active
         ? 'bg-sky-pale border-sky text-ink ring-2 ring-sky-soft'
         : 'bg-canvas-raised border-ink-faint/50 text-ink-soft hover:border-sky'

@@ -187,7 +187,7 @@ const ResourceDisplay: React.FC = () => {
                 onAnimationEnd={() => setNoShake((s) => (s?.index === i ? null : s))}
               >
                 {selected && playable && (
-                  <span className="absolute -top-5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-gold-deep text-white text-2xs font-extrabold whitespace-nowrap pointer-events-none">
+                  <span className="absolute -top-5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-gold-deep text-ink text-2xs font-extrabold whitespace-nowrap pointer-events-none">
                     Play
                   </span>
                 )}
@@ -227,7 +227,7 @@ const ResourceDisplay: React.FC = () => {
               } ${
                 buyOpen
                   ? buyCheck.allowed
-                    ? 'bg-gold border-gold-deep text-white border-solid shadow-card'
+                    ? 'bg-gold border-gold-deep text-ink border-solid shadow-card'
                     : 'bg-white border-ink-faint/60 border-dashed text-ink-soft shadow-card'
                   : // Card back: gold-pale face, inner frame + corner pips,
                     // the printed back of a playing card.

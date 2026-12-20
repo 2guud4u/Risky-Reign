@@ -68,7 +68,7 @@ const GearMenu: React.FC<GearMenuProps> = ({ label, open, onOpenChange, title, c
             exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.96, x: -4 }}
             transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
           >
-            {title && <div className="px-2.5 pt-1 pb-1.5 text-xs font-semibold text-ink-faint">{title}</div>}
+            {title && <div className="px-2.5 pt-1 pb-1.5 text-xs font-semibold text-ink-muted">{title}</div>}
             {children}
           </motion.div>
         )}

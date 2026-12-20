@@ -51,7 +51,7 @@ const StealPrompt: React.FC<{ victims: string[] | null }> = ({ victims }) => {
       {/* Face-down cards for the selected victim. */}
       {selectedPlayer ? (
         <div>
-          <p className="text-xs text-ink-faint mb-2">
+          <p className="text-xs text-ink-muted mb-2">
             Take one of {selectedPlayer.name}&apos;s {cardCount} card
             {cardCount === 1 ? '' : 's'}:
           </p>
@@ -72,7 +72,7 @@ const StealPrompt: React.FC<{ victims: string[] | null }> = ({ victims }) => {
           </div>
         </div>
       ) : (
-        <p className="text-md text-ink-faint">Select a player to see their cards.</p>
+        <p className="text-md text-ink-muted">Select a player to see their cards.</p>
       )}
     </Modal>
   );

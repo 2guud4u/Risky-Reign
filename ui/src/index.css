@@ -20,9 +20,14 @@ body {
  * control (fields swap it for their own border via focus:outline-none),
  * gold text selection, gold caret and native checkbox/radio/range fills. */
 @layer base {
+    /* One keyboard focus ring for every control. A dark outer ring plus a
+     * light inner edge keeps it visible on every face: a single sky ring is
+     * 1.83:1 on the gold primary and 2.28:1 on cream. The dark/light pair
+     * clears the 3:1 non-text bar on gold, cream, sky, clay and night alike. */
     :focus-visible {
-        outline: 2px solid theme("colors.sky.DEFAULT");
+        outline: 2px solid theme("colors.ink.darker");
         outline-offset: 2px;
+        box-shadow: 0 0 0 2px theme("colors.white" / 90%);
     }
 
     ::selection {

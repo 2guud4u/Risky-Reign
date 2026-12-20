@@ -192,7 +192,7 @@ const DevPanel: React.FC<DevPanelProps> = ({ open, onClose, armed, setArmed, sol
         <span className="flex items-center gap-1.5 text-md font-bold text-ink">
           <Wrench size={15} className="text-clay" /> Dev panel
         </span>
-        <Button variant="unstyled" onClick={onClose} className="text-ink-faint hover:text-ink text-lg leading-none px-1" aria-label="Close dev panel">
+        <Button variant="unstyled" onClick={onClose} className="text-ink-muted hover:text-ink text-lg leading-none px-1" aria-label="Close dev panel">
           ×
         </Button>
       </div>
@@ -207,14 +207,14 @@ const DevPanel: React.FC<DevPanelProps> = ({ open, onClose, armed, setArmed, sol
             </Button>
           </div>
         ) : (
-          <p className="m-0 text-xs text-ink-faint">
+          <p className="m-0 text-xs text-ink-muted">
             Pick an action, then click the board. Spawns ignore rules — no cost, no distance, no turn checks.
           </p>
         )}
 
         {/* Place */}
         <section>
-          <h3 className="m-0 mb-1.5 text-xs font-bold uppercase tracking-wide text-ink-faint">Place</h3>
+          <h3 className="m-0 mb-1.5 text-xs font-bold uppercase tracking-wide text-ink-muted">Place</h3>
           <div className="flex flex-wrap gap-1.5">
             {placeActions.map((a) => (
               <Button
@@ -278,7 +278,7 @@ const DevPanel: React.FC<DevPanelProps> = ({ open, onClose, armed, setArmed, sol
 
         {/* Remove */}
         <section>
-          <h3 className="m-0 mb-1.5 text-xs font-bold uppercase tracking-wide text-ink-faint">Remove</h3>
+          <h3 className="m-0 mb-1.5 text-xs font-bold uppercase tracking-wide text-ink-muted">Remove</h3>
           <div className="flex flex-wrap gap-1.5">
             {removeActions.map((a) => (
               <Button
@@ -294,7 +294,7 @@ const DevPanel: React.FC<DevPanelProps> = ({ open, onClose, armed, setArmed, sol
           {/* Soldier picker: armed remove-soldier remembered its vertex. */}
           {armed?.kind === 'remove' && armed.what === 'soldier' && armed.vertexId && (
             <div className="mt-2 flex flex-col gap-1">
-              <p className="m-0 text-xs text-ink-faint">
+              <p className="m-0 text-xs text-ink-muted">
                 Your soldiers on that vertex — pick one, or remove all:
               </p>
               {vertexSoldiers.length === 0 && (
@@ -312,7 +312,7 @@ const DevPanel: React.FC<DevPanelProps> = ({ open, onClose, armed, setArmed, sol
                     {s.injured ? ' (injured)' : ''}
                     {s.aboardShipId ? ' (embarked)' : ''}
                   </span>
-                  <span className="text-xs text-ink-faint">{s.id}</span>
+                  <span className="text-xs text-ink-muted">{s.id}</span>
                 </Button>
               ))}
               {vertexSoldiers.length > 1 && (
@@ -332,7 +332,7 @@ const DevPanel: React.FC<DevPanelProps> = ({ open, onClose, armed, setArmed, sol
 
         {/* Player state grants */}
         <section>
-          <h3 className="m-0 mb-1.5 text-xs font-bold uppercase tracking-wide text-ink-faint">
+          <h3 className="m-0 mb-1.5 text-xs font-bold uppercase tracking-wide text-ink-muted">
             Player state
           </h3>
           <select

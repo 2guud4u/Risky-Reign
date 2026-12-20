@@ -26,7 +26,7 @@ const Dot: React.FC<{ color?: string; size?: number }> = ({ color, size = 10 }) 
 /** A price as icon chips (e.g. [2 🌾] [1 ⛏️]); clay for what you give, green for what you get. */
 const PriceChips: React.FC<{ price: Price; tone: 'give' | 'get' }> = ({ price, tone }) => {
   const parts = RESOURCES.filter((k) => price[k] > 0);
-  if (parts.length === 0) return <span className="text-xs text-ink-faint italic">nothing</span>;
+  if (parts.length === 0) return <span className="text-xs text-ink-muted italic">nothing</span>;
   return (
     <span className="flex flex-wrap gap-1">
       {parts.map((k) => (
@@ -450,7 +450,7 @@ const TradeTab: React.FC<{
                 <span className="text-clay">
                   {bankCount} <GameIcon name={RESOURCE_ICONS[bankGive]} size={16} className="inline -mt-0.5" />
                 </span>
-                <GameIcon name="arrowRight" size={14} className="text-ink-faint" />
+                <GameIcon name="arrowRight" size={14} className="text-ink-muted" />
                 <span className="text-phase-build">
                   {bankGet} <GameIcon name={RESOURCE_ICONS[bankWant]} size={16} className="inline -mt-0.5" />
                 </span>
@@ -485,9 +485,9 @@ const TradeTab: React.FC<{
             {RESOURCES.map((k) => (
               <Counter key={k} tone="get" value={want[k]} onChange={(v) => setWantAmount(k, v)} />
             ))}
-            <span className="text-xs text-ink-faint pr-1">You have</span>
+            <span className="text-xs text-ink-muted pr-1">You have</span>
             {RESOURCES.map((k) => (
-              <span key={k} className="text-center text-xs text-ink-faint">
+              <span key={k} className="text-center text-xs text-ink-muted">
                 {currentPlayer.resources[k]}
               </span>
             ))}
@@ -532,7 +532,7 @@ const TradeTab: React.FC<{
           ))}
         </section>
       )}
-      {!hasOffers && <p className="text-xs text-ink-faint text-center m-0">No trade offers right now.</p>}
+      {!hasOffers && <p className="text-xs text-ink-muted text-center m-0">No trade offers right now.</p>}
     </div>
   );
 };

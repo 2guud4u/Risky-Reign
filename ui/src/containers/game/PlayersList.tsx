@@ -91,7 +91,7 @@ const PlayersList: React.FC<PlayersListProps> = ({ players, board, bonuses, curr
             <span className={player.eliminated ? 'line-through' : undefined} title={player.name}>
               {player.name}
             </span>
-            {player.id === currentPlayerId && <span className="text-xs text-ink-faint"> (you)</span>}
+            {player.id === currentPlayerId && <span className="text-xs text-ink-muted"> (you)</span>}
             {!player.connected && (
               <span
                 className="ml-1 text-2xs font-semibold text-white bg-ink-faint rounded-full px-1.5"

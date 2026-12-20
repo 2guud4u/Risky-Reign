@@ -10,7 +10,9 @@ export const colors = {
   canvas: { DEFAULT: '#faf6ef', raised: '#fdfaf4', sunken: '#f2ead8' },
   // Warm ink — replaces gray for text. Softer than pure black, warmer
   // than slate. `deep`/`darker` also serve as dark badge/edge fills in SVG.
-  ink: { DEFAULT: '#2d2520', soft: '#5c5248', faint: '#9b9183', deep: '#222', darker: '#111' },
+  // `muted` is the readable text role (≥4.5:1 on canvas/paper); `faint` is
+  // borders/ghost strokes only (≥3:1), never body text.
+  ink: { DEFAULT: '#2d2520', soft: '#5c5248', muted: '#716658', faint: '#9b9183', deep: '#222', darker: '#111' },
   white: '#ffffff',
   black: '#000000',
   // Dark panels floating over art (verdict banner, roll badges, mini-map
@@ -19,24 +21,32 @@ export const colors = {
   // The animated "your turn" ring's rainbow stops.
   glow: { yellow: '#fde047', pink: '#f472b6', violet: '#a78bfa', blue: '#38bdf8', green: '#4ade80' },
   // Gold — the primary accent. Buttons, highlights, "this is yours".
-  gold: { DEFAULT: '#d4a017', deep: '#b8860b', soft: '#e8c547', pale: '#fdf2d0' },
+  // `text` is the readable gold-on-pale text role (≥4.5:1 on gold-pale);
+  // `deep` is the press/border fill.
+  gold: { DEFAULT: '#d4a017', deep: '#b8860b', text: '#8a6606', soft: '#e8c547', pale: '#fdf2d0' },
   // Terracotta — warm secondary, used for warnings/warm states. `deep` is
-  // the readable-on-paper error text.
-  clay: { DEFAULT: '#c06b4a', soft: '#d98f72', pale: '#fbe8de', deep: '#a04a2a' },
+  // the readable-on-paper error text; `on`/`hoverOn` are the darker faces
+  // that carry white button text at ≥4.5:1.
+  clay: { DEFAULT: '#c06b4a', soft: '#d98f72', pale: '#fbe8de', deep: '#a04a2a', on: '#ad6043', hoverOn: '#9c563c' },
   // Moss — bright green for success/go states. `deep` is the readable-on-
   // paper success text.
   moss: { DEFAULT: '#7bec3e', soft: '#72f62b', pale: '#eef7e3', deep: '#4a7a2a' },
-  // Sky — warm blue for info/neutral accents.
-  sky: { DEFAULT: '#4a7ea8', soft: '#6f9fc4', pale: '#e3f0f8' },
+  // Sky — warm blue for info/neutral accents. `on`/`hoverOn` are the darker
+  // faces that carry white button text at ≥4.5:1; `text` is the readable
+  // sky-on-pale text role.
+  sky: { DEFAULT: '#4a7ea8', soft: '#6f9fc4', pale: '#e3f0f8', on: '#4779a2', hoverOn: '#406d92', text: '#355a79' },
   // Parchment — the pre-game paper (Lobby, WaitingRoom, Rejoin, Paused):
   // brown ink on paper, `rule` for dividers, `edge` for the printed frame,
   // `line` for field borders (use with opacity), `cord` the hanging cord.
   paper: { ink: '#3a2c1a', soft: '#6b5638', rule: '#b89c63', edge: '#9e772d', line: '#1e1005', cord: '#d4b984' },
   // Phase accents for the turn status bar: muted so white text reads
-  // on them; same hue families — action pulls red (combat).
-  phase: { setup: '#4a7ea8', dice: '#c2921a', build: '#3f9924', action: '#c06b4a' },
+  // on them; same hue families — action pulls red (combat). `buildOn` is
+  // the darker build face that carries white button text at ≥4.5:1;
+  // `buildHoverOn` is its hover (a /90 wash of buildOn drops to 3.85:1).
+  phase: { setup: '#4a7ea8', dice: '#c2921a', build: '#3f9924', buildOn: '#37861f', buildHoverOn: '#31781c', action: '#c06b4a' },
   // Alert — notification badges (chat, trade counts). Bright, urgent red.
-  alert: { DEFAULT: '#e5342a', soft: '#f56b60' },
+  // `on` is the darker face that carries white badge text at ≥4.5:1.
+  alert: { DEFAULT: '#e5342a', soft: '#f56b60', on: '#de3229' },
 
   // Board chrome — selection, hover, ghost states on the main SVG.
   board: {

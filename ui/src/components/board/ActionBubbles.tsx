@@ -114,7 +114,7 @@ export const ActionBubble: React.FC<ActionBubbleProps> = ({ action: a, open, hid
         } ${
           ok
             ? open
-              ? 'bg-sky border-sky text-white active:scale-[0.97] motion-reduce:active:scale-100'
+              ? 'bg-sky-on border-sky-on text-white active:scale-[0.97] motion-reduce:active:scale-100'
               : 'bg-canvas-raised border-ink-faint/50 [@media(hover:hover)]:hover:scale-110 active:scale-95 motion-reduce:hover:scale-100 motion-reduce:active:scale-100 hover:border-sky'
             : open
               ? 'bg-canvas-raised border-ink-faint/50 text-ink'
@@ -539,14 +539,14 @@ const ActionBubbles: React.FC<ActionBubblesProps> = ({ actions, sailing }) => {
         aria-expanded="true"
         aria-label={ariaLabel}
         title={a.label}
-        className={`flex items-center justify-center w-14 h-14 rounded-full border-2 border-sky bg-sky text-white ring-4 ring-sky-soft/60 shadow-lg cursor-pointer transition-[background-color,border-color,transform] duration-200`}
+        className={`flex items-center justify-center w-14 h-14 rounded-full border-2 border-sky-on bg-sky-on text-white ring-4 ring-sky-soft/60 shadow-lg cursor-pointer transition-[background-color,border-color,transform] duration-200`}
       >
         <GameIcon name={a.icon} size={24} />
       </Button>
       {caption && (
         <span
           aria-hidden="true"
-          className="absolute top-full mt-1 right-0 px-1.5 py-px rounded bg-sky text-[10px] font-semibold text-white whitespace-nowrap"
+          className="absolute top-full mt-1 right-0 px-1.5 py-px rounded bg-sky-on text-[10px] font-semibold text-white whitespace-nowrap"
         >
           {a.label}
         </span>

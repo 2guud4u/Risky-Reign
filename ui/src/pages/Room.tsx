@@ -64,7 +64,9 @@ const RoomPage: React.FC<{ error: string | null; onCustomizeGame?: () => void }>
   const { leaveGame: emitLeaveGame, joinRoom: onJoinRoom } = useSocket();
 
   if (!gameRoom) {
-    return <p className="text-center text-ink-faint">Loading game...</p>;
+    // Readable on the starry-night backdrop (ink-faint is a cream-surface
+    // token; on night it reads as washed-out grey).
+    return <p className="text-center text-white/80">Loading game...</p>;
   }
 
   if (gameRoom.gameStatus !== 'waiting') {

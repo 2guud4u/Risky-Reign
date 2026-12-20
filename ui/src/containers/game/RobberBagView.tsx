@@ -19,7 +19,7 @@ const RobberBagView: React.FC = () => {
   return (
     <div className="p-2.5 bg-canvas-raised flex flex-col gap-1.5 rounded-lg">
       <div className="text-md font-semibold">Robber's Bag</div>
-      <div className="text-xs text-ink-faint">
+      <div className="text-xs text-ink-muted">
         {total} card{total === 1 ? '' : 's'}
       </div>
       <div className="grid grid-cols-2 gap-1.5">

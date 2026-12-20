@@ -7,21 +7,23 @@ import Stepper from './Stepper';
 /** Accent for the "this tile is picked" state — matches the action's tone. */
 export type TileAccent = 'gold' | 'sky' | 'clay';
 
+// `text` is the readable accent-on-pale role (≥4.5:1 on the pale face); the
+// plain DEFAULT tokens fail on pale (gold-deep 2.91:1, sky 4.34:1, clay 3.25:1).
 const ACCENT: Record<TileAccent, { active: string; hover: string; text: string }> = {
   gold: {
     active: 'border-gold bg-gold-pale',
     hover: 'hover:border-gold hover:bg-gold-pale',
-    text: 'text-gold-deep',
+    text: 'text-gold-text',
   },
   sky: {
     active: 'border-sky bg-sky-pale',
     hover: 'hover:border-sky hover:bg-sky-pale',
-    text: 'text-sky',
+    text: 'text-sky-text',
   },
   clay: {
     active: 'border-clay bg-clay-pale',
     hover: 'hover:border-clay hover:bg-clay-pale',
-    text: 'text-clay',
+    text: 'text-clay-deep',
   },
 };
 
@@ -77,7 +79,7 @@ const ResourceTiles: React.FC<ResourceTilesProps> = ({
           <>
             <GameIcon name={RESOURCE_ICONS[r]} size={iconSize} />
             <span className="text-xs font-semibold text-ink-soft">{r}</span>
-            {sub && <span className="text-xs text-ink-faint">{sub(r)}</span>}
+            {sub && <span className="text-xs text-ink-muted">{sub(r)}</span>}
             {badge && badge(r)}
           </>
         );
@@ -121,7 +123,7 @@ const ResourceTiles: React.FC<ResourceTilesProps> = ({
                   type="button"
                   onClick={() => onStep?.(r, delta)}
                   disabled={!(canAdd ? canAdd(r) : true)}
-                  className={`text-xs font-semibold ${a.text} hover:opacity-80 disabled:text-ink-faint disabled:cursor-not-allowed cursor-pointer`}
+                  className={`text-xs font-semibold ${a.text} hover:opacity-80 disabled:text-ink-muted disabled:cursor-not-allowed cursor-pointer`}
                 >
                   Max
                 </button>

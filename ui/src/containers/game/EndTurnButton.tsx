@@ -46,7 +46,7 @@ const EndTurnButton: React.FC<{ variant?: 'panel' | 'snackbar' }> = ({ variant =
   const buttonClass =
     snack
       ? 'px-3 py-3 md:py-1.5 text-sm font-bold rounded-md bg-canvas-raised text-ink cursor-pointer hover:bg-canvas-sunken'
-      : 'w-full px-4 py-2 text-md text-center rounded-md border border-ink-faint/50 bg-sky text-white cursor-pointer';
+      : 'w-full px-4 py-2 text-md text-center rounded-md border border-ink-faint/50 bg-sky-on text-white cursor-pointer';
 
   return (
     <Button variant="unstyled" onClick={handleClick} className={buttonClass}>

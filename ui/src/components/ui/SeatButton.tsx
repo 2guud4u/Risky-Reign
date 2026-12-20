@@ -17,7 +17,7 @@ const SeatButton: React.FC<SeatButtonProps> = ({ color, status, children, classN
   >
     <span className="w-5 h-5 rounded-full border-2 border-white shadow-card shrink-0" style={{ background: color }} />
     <span className="text-base font-semibold text-ink">{children}</span>
-    {status && <span className="ml-auto text-xs text-ink-faint">{status}</span>}
+    {status && <span className="ml-auto text-xs text-ink-muted">{status}</span>}
   </Button>
 );
 

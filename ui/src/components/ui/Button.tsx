@@ -17,16 +17,22 @@ type Size = 'sm' | 'md' | 'lg';
 
 const variantClass: Record<Variant, string> = {
   // Gold — the one main action on a screen (Create, Start, Confirm).
+  // Ink text carries through the press (ink on gold-deep = 4.62:1); white on
+  // gold-deep would be 3.25:1.
   primary:
-    'bg-gold text-ink font-bold hover:bg-gold-soft active:bg-gold-deep active:text-white shadow-card',
+    'bg-gold text-ink font-bold hover:bg-gold-soft active:bg-gold-deep shadow-card',
   // Sky — commit inside an in-game dialog or panel (Send, Fire, Take offer).
-  confirm: 'bg-sky text-white font-semibold hover:bg-sky-soft shadow-card',
+  // `sky.on`/`sky.hoverOn` are the darker faces that carry white text ≥4.5:1.
+  confirm: 'bg-sky-on text-white font-semibold hover:bg-sky-hoverOn shadow-card',
   // Build green — accept / go (Accept trade, Trade with Bank, Resume).
-  success: 'bg-phase-build text-white font-bold hover:bg-phase-build/80 shadow-card',
+  // `phase.buildOn`/`buildHoverOn` are the darker faces that carry white text
+  // ≥4.5:1 (a /90 wash of buildOn drops to 3.85:1, so hover is solid).
+  success: 'bg-phase-buildOn text-white font-bold hover:bg-phase-buildHoverOn shadow-card',
   secondary:
     'bg-canvas-raised text-ink border border-ink-faint/40 hover:bg-canvas-sunken font-semibold shadow-card',
+  // `clay.on`/`clay.hoverOn` are the darker faces that carry white text ≥4.5:1.
   danger:
-    'bg-clay text-white font-bold hover:bg-clay-soft shadow-card',
+    'bg-clay-on text-white font-bold hover:bg-clay-hoverOn shadow-card',
   // Clay outline — the quiet "no" beside an accept (Decline).
   decline:
     'bg-canvas-raised text-clay border border-clay-soft font-semibold hover:bg-clay-pale',
@@ -40,8 +46,10 @@ const variantClass: Record<Variant, string> = {
   icon:
     'bg-canvas-raised text-ink-soft border border-ink-faint/40 hover:bg-canvas-sunken shadow-card',
   // Sky-outline action — the "Assign …" / confirm-less action in palettes.
+  // `sky.text` is the readable sky-on-pale role (≥4.5:1 on the pale face and
+  // on the hover wash); plain `sky` fails on both.
   outline:
-    'bg-sky-pale text-sky border border-sky font-semibold hover:bg-sky-soft/40',
+    'bg-sky-pale text-sky-text border border-sky font-semibold hover:bg-sky-soft/40',
   // No chrome at all — for wrappers around rich content (dice, card faces,
   // drag chips) that style themselves.
   unstyled: '',

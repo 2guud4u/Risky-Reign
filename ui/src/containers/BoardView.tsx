@@ -422,7 +422,7 @@ const BoardView: React.FC<{
   // `board` is non-null whenever `base` is (the memo derives from it). This
   // early return must stay below every hook call above.
   if (!base || !gameRoom || !board || !layered) {
-    return <div className="text-center text-ink-faint">Loading board...</div>;
+    return <div className="text-center text-ink-muted">Loading board...</div>;
   }
   const { vertices, edges, hexes } = layered;
   const robberHex = hexes.find((h) => h.hasRobber);

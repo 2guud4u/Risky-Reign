@@ -86,7 +86,7 @@ const ChatButton: React.FC = () => {
         {unread > 0 && (
           <span
             aria-label={`${unread} unread messages`}
-            className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-alert ring-2 ring-white text-white text-xs font-bold flex items-center justify-center"
+            className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-alert-on ring-2 ring-white text-white text-xs font-bold flex items-center justify-center"
           >
             {unread > 9 ? '9+' : unread}
           </span>
@@ -119,7 +119,7 @@ const ChatButton: React.FC = () => {
           >
             <div className="min-h-[120px] px-2.5 py-2 space-y-1.5">
               {log.length === 0 ? (
-                <p className="text-xs text-ink-faint italic text-center py-4">
+                <p className="text-xs text-ink-muted italic text-center py-4">
                   No messages yet. Say hi!
                 </p>
               ) : (
@@ -158,7 +158,7 @@ const ChatButton: React.FC = () => {
           </div>
           {/* Recipient picker: everyone or a private whisper to one seat. */}
           {whisperTargets.length > 0 && (
-            <div className="shrink-0 flex items-center gap-1.5 px-2 pt-2 text-xs text-ink-faint">
+            <div className="shrink-0 flex items-center gap-1.5 px-2 pt-2 text-xs text-ink-muted">
               <label htmlFor="chat-to" className="shrink-0">To:</label>
               <select
                 id="chat-to"

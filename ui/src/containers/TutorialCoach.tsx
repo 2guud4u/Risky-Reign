@@ -99,7 +99,7 @@ const TutorialCoach: React.FC = () => {
             const lines = affordableSummary(gameRoom.board, currentPlayer, phase);
             return lines.length > 0 ? (
               <div className="flex flex-col gap-1 border-t border-ink-faint/40 pt-2">
-                <div className="text-xs font-semibold text-ink-faint">With your cards</div>
+                <div className="text-xs font-semibold text-ink-muted">With your cards</div>
                 <ul className="m-0 p-0 list-none flex flex-col gap-0.5">
                   {lines.map((l) => (
                     <li key={l.key} className="text-sm text-ink">
@@ -145,7 +145,7 @@ const TutorialCoach: React.FC = () => {
       <Button
         variant="unstyled"
         onClick={() => setTutorialHints(false)}
-        className="self-end text-xs text-ink-faint hover:text-ink-soft"
+        className="self-end text-xs text-ink-muted hover:text-ink-soft"
       >
         Hide tips
       </Button>

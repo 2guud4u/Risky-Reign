@@ -330,7 +330,7 @@ const SideName: React.FC<{ name: string; color?: string; you: boolean; align?: '
     <span className="w-3.5 h-3.5 rounded-full shrink-0 border border-black/10" style={{ background: color ?? FALLBACK_OWNER_COLOR }} />
     <span className="truncate">
       {name}
-      {you && <span className="text-ink-faint font-normal"> (you)</span>}
+      {you && <span className="text-ink-muted font-normal"> (you)</span>}
     </span>
   </span>
 );
@@ -366,9 +366,9 @@ const BattleBarInner: React.FC<{ scene: BattleScene }> = ({ scene }) => {
       >
         <h2 className="m-0 flex items-center gap-2 text-sm font-semibold text-ink-soft min-w-0">
           <SideName name={battle.attacker} color={colors[battle.attacker]} you={battle.attacker === me} />
-          <GameIcon name="attack" size={12} className="text-ink-faint shrink-0" />
+          <GameIcon name="attack" size={12} className="text-ink-muted shrink-0" />
           <SideName name={battle.defender || 'Defender'} color={colors[battle.defender]} you={battle.defender === me} />
-          {!battle.robberFight && <span className="ml-auto shrink-0 font-normal text-ink-faint">Round {battle.round}</span>}
+          {!battle.robberFight && <span className="ml-auto shrink-0 font-normal text-ink-muted">Round {battle.round}</span>}
         </h2>
         <BattleStatus
           battle={battle}
