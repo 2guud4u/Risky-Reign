@@ -7,6 +7,7 @@ import Dice from '../components/ui/Dice';
 import GameIcon from '../components/ui/GameIcon';
 import { DICE_RESULT_LINGER_MS } from '../constants';
 import { DiceRoll, TURN_DICE_LOOKS, useDiceTray } from '../dice3d/DiceTray';
+import { useResultHeld } from './game/dicePresentation';
 import type { PendingPresentation } from './game/pendingPresentation';
 
 /** The side length (px) of the giant flat dice (reduced motion / no WebGL). */
@@ -29,6 +30,9 @@ const DiceDisplay: React.FC<{ dice: PendingPresentation['dice']; rollId: string 
   const { gameRoom } = useGameState();
   const { die1, die2 } = roll;
   const bothRolled = die1 !== null && die2 !== null;
+  // A held pair (the coordinator waits for the dice to land): the pair is
+  // not interactive and reads as rolling until it settles.
+  const held = useResultHeld(rollId);
   // Hold the result while the throw is in the air.
   const revealed = bothRolled && !tray.inFlight.has(rollId);
   // Wind: how many vertices any ship can sail this turn — ceil(dice/2), the
@@ -52,12 +56,12 @@ const DiceDisplay: React.FC<{ dice: PendingPresentation['dice']; rollId: string 
     return () => window.clearTimeout(timer);
   }, [revealed]);
 
-  const canRoll = mode === 'roll';
+  const canRoll = mode === 'roll' && !held;
   const flat = !tray.enabled;
-  const show = canRoll || mode === 'watch' || (mode === 'result' && (linger || !revealed));
+  const show = canRoll || mode === 'watch' || held || (mode === 'result' && (linger || !revealed));
   const status = revealed
     ? `${roller} rolled ${die1 + die2}`
-    : bothRolled ? `${roller} is rolling…`
+    : held || bothRolled ? `${roller} is rolling…`
     : canRoll ? (flat ? 'Click each die to roll it' : 'Grab the dice and throw them')
     : `Waiting for ${roller} to roll`;
   // Setup rounds leave the dice unrolled for many turns; only a Dice phase

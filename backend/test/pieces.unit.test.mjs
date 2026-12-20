@@ -561,6 +561,41 @@ test("single wall shot: a roll below the threshold leaves the wall up", () => {
   assert.equal(room.board.roads[edge.roadId].isWall, true);
 });
 
+test("wall shot cannot target the shooter's own wall", () => {
+  const room = freshRoom();
+  const [v, w] = inlandPath(room, 2);
+  const cannon = soldier(room, "A", v, { type: "cannon", stationed: true });
+  const edge = edgeBetween(room, v, w);
+  // Seed an undoable action so the log is non-empty and observable.
+  const built = road(room, "A", v, w, false);
+  room.turnState.undoLog.push({ kind: "buildRoad", roadId: built.id, edgeId: edge.id, usedFreeRoad: false, paid: true });
+  const logBefore = JSON.stringify(room.turnState.undoLog);
+  const actedBefore = [...room.turnState.soldiersActedThisTurn];
+  const oreBefore = P(room, "A").resources.Ore;
+  // Turn the road into a wall in place — the record is A's own.
+  built.isWall = true;
+  for (const explosive of [undefined, false, true]) {
+    const res = run(room, "cannonAttackWall", "A", {
+      soldierId: cannon.id,
+      edgeId: edge.id,
+      explosive,
+    });
+    assert.equal(res.error, "You cannot fire on your own walls", `explosive=${explosive}`);
+  }
+  // No shot opened, the wall is intact, and nothing was spent or recorded.
+  assert.equal(room.cannonShot, null);
+  assert.equal(room.board.roads[built.id].isWall, true);
+  assert.equal(P(room, "A").resources.Ore, oreBefore);
+  assert.equal(JSON.stringify(room.turnState.undoLog), logBefore);
+  assert.deepEqual(room.turnState.soldiersActedThisTurn, actedBefore);
+  // Once the wall belongs to B, the same stationed cannon may fire on it.
+  built.ownerId = "B";
+  assert.equal(
+    run(room, "cannonAttackWall", "A", { soldierId: cannon.id, edgeId: edge.id }).error,
+    undefined,
+  );
+  assert.equal(room.cannonShot.kind, "wall");
+});
 test("explosive shot breaches on fire — no die, 1 ore spent", () => {
   const room = freshRoom();
   const [v, w] = inlandPath(room, 2);

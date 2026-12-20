@@ -198,7 +198,7 @@ export const cannonActions = (
         for (const edgeId of vertex.roadIds) {
           const edge = board.edges[edgeId];
           const road = edge?.roadId ? board.roads[edge.roadId] : undefined;
-          if (!road?.isWall) continue;
+          if (!road?.isWall || road.ownerId === me.name) continue;
           const compass = aim(edge.vertexAId === vertex.id ? edge.vertexBId : edge.vertexAId);
           breaches.push({
             ...compass,

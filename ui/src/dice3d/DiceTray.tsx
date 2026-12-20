@@ -79,6 +79,10 @@ class DiceStore {
   // before DiceRoll's layout effect hands the values to the engine.
   isUnsettled = (id: string): boolean => this.entries.get(id)?.live === true;
 
+  // Whether any surface currently renders this roll (an offered or flying
+  // die — not merely one whose stale entry the watchdog still lingers on).
+  isRegistered = (id: string): boolean => this.entries.has(id);
+
   sync(spec: DiceRollSpec): void {
     const known = allKnown(spec.values);
     let e = this.entries.get(spec.id);
@@ -209,6 +213,14 @@ class DiceStore {
 /** Without a provider (tests, editor) rolls stay flat and instant. */
 const DiceTrayContext = createContext<DiceStore>(new DiceStore(false));
 
+/**
+ * The reveal coordinator's bridge: while a completed result is held back,
+ * the hidden faces ride here so `DiceRoll` can land the dice on the server's
+ * values instead of deadlock-waiting for a result the store never receives.
+ * Null whenever nothing is held.
+ */
+export const DiceResultFaces = createContext<ReadonlyMap<string, readonly number[]> | null>(null);
+
 /** White or near-black pips, whichever reads on the die body (#rgb / #rrggbb). */
 export function dieLook(body: string): DieLook {
   const h = body.replace('#', '');
@@ -276,10 +288,15 @@ export const DiceTrayProvider: React.FC<{ children: React.ReactNode }> = ({ chil
  * `isUnsettled(id)`: also counts offered dice, before a complete result
  *   reaches this store.
  */
-export function useDiceTray(): Snapshot & Pick<DiceStore, 'isUnsettled' | 'throwNow'> {
+export function useDiceTray(): Snapshot & Pick<DiceStore, 'isUnsettled' | 'throwNow' | 'isRegistered'> {
   const store = useContext(DiceTrayContext);
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
-  return { ...snap, isUnsettled: store.isUnsettled, throwNow: store.throwNow };
+  return {
+    ...snap,
+    isUnsettled: store.isUnsettled,
+    isRegistered: store.isRegistered,
+    throwNow: store.throwNow,
+  };
 }
 
 /** Registers one roll with the tray for as long as it is rendered. Synced
@@ -287,8 +304,12 @@ export function useDiceTray(): Snapshot & Pick<DiceStore, 'isUnsettled' | 'throw
  *  the result never shows for a frame before the dice take off. */
 export function DiceRoll(spec: DiceRollSpec): null {
   const store = useContext(DiceTrayContext);
+  const faces = useContext(DiceResultFaces);
+  const values = faces?.get(spec.id);
   useLayoutEffect(() => {
-    store.sync(spec);
+    // A held result lands on the server's faces: the die must still reach
+    // the engine (and settle) even though its consequence is hidden.
+    store.sync(values ? { ...spec, values, canThrow: false } : spec);
   });
   // Same phase as the sync: a roll handed to a new DiceRoll in one commit is
   // unregistered by the old one before the new one syncs it.

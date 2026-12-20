@@ -14,14 +14,13 @@ import type { BoardFocusTarget } from './focus/boardFocus';
 import { useFocusBarRef } from './focus/FocusBar';
 import { presentWallGate } from './game/pendingPresentation';
 import type { PendingPresentation } from './game/pendingPresentation';
+import { sameGate, useResultHeld, wallGateRollId } from './game/dicePresentation';
 
 /** Garrison stack height at board soldier scale: the held soldier and the
  *  wall owner's garrison can stand above or below either vertex. */
 const GARRISON_STACK_H = 46;
 /** Smallest board span the locked wall-gate camera shows. */
 const WALL_GATE_MIN_VIEW_SIZE = 120;
-
-const wallGateRollId = (gate: WallGateState) => `wall-gate:${gate.soldierId}`;
 
 /** The last resolved gate; `expired` once its die has landed and the result
  *  has been readable for DICE_RESULT_LINGER_MS. */
@@ -42,12 +41,20 @@ const WallGateHoldContext = createContext<PendingPresentation['wallGate'] | unde
  */
 export const WallGateHoldProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { gameRoom, currentPlayer } = useGameState();
-  const { inFlight } = useDiceTray();
+  const { inFlight, isRegistered } = useDiceTray();
   const live = gameRoom?.wallGate ?? null;
   const [resolved, setResolved] = useState<ResolvedGate | null>(null);
   // Track the room's gate once rolled; a new (unrolled) gate drops the old one.
+  // A cleared gate whose die the tray never saw (this client joined after
+  // the roll, or the throw never happened) drops it at once — only a
+  // registered or in-flight throw earns the linger.
+  const thrown =
+    resolved !== null &&
+    (inFlight.has(wallGateRollId(resolved.gate)) || isRegistered(wallGateRollId(resolved.gate)));
   if (live && (live.roll === null ? resolved !== null : !resolved || !sameGate(resolved.gate, live))) {
     setResolved(live.roll === null ? null : { gate: live, expired: false });
+  } else if (!live && resolved !== null && !thrown) {
+    setResolved(null);
   }
 
   const resolvedGate = resolved?.gate ?? null;
@@ -140,8 +147,10 @@ const WallGateBarInner: React.FC<WallGateBarProps> = ({ gate, step, mine, gateRo
   const { wallGuess } = useSocket();
   const { colorOf } = usePlayers();
   const tray = useDiceTray();
-  // The gate die stays hidden while it is still in the air.
-  const revealed = gate.roll !== null && !tray.busy;
+  // The gate die stays hidden while it is still in the air — or while the
+  // coordinator holds its result (the bar keeps the registration mounted).
+  const held = useResultHeld(gateRollId) || tray.inFlight.has(gateRollId);
+  const revealed = gate.roll !== null && !held;
   const me = currentPlayer?.name;
   const soldier = gameRoom?.board?.soldiers[gate.soldierId];
   const crossed = gate.guess === gate.roll;
@@ -220,7 +229,7 @@ const WallGateBarInner: React.FC<WallGateBarProps> = ({ gate, step, mine, gateRo
             </p>
           )
         )}
-        {step === 'roll' && (
+        {step === 'roll' && !held && (
           mine ? (
             <div className="flex flex-col md:flex-row md:items-center gap-2">
               <p className="m-0 text-sm text-ink-soft md:flex-1">

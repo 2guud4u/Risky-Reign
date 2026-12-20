@@ -7,16 +7,18 @@ import GameIcon from '../components/ui/GameIcon';
 import Button from '../components/ui/Button';
 
 import { useWallGateShown } from './WallGatePrompt';
+import { useLingeringWall } from './game/dicePresentation';
 /** Victory results stay available while players choose whether to rematch. */
 const VictoryOverlay: React.FC = () => {
   const { gameRoom, currentPlayer } = useGameState();
   const { setRematchReady, resetGame } = useSocket();
   const [viewingMap, setViewingMap] = useState(false);
   const wallGateShown = useWallGateShown();
+  const wallLingering = useLingeringWall() !== null;
   const shot = gameRoom?.cannonShot;
-  // A resolved cannon duel and a lingering gate result can still be on screen
-  // even when neither is blocking board actions.
-  if (!gameRoom || gameRoom.wallGate || wallGateShown || (shot && shot.kind !== 'wall') || boardBusy(gameRoom)) return null;
+  // A resolved cannon duel, a lingering gate result and a retained wall
+  // record can still be on screen even when neither is blocking board actions.
+  if (!gameRoom || gameRoom.wallGate || wallGateShown || wallLingering || (shot && shot.kind !== 'wall') || boardBusy(gameRoom)) return null;
 
   const playerName = currentPlayer?.name;
   const isReady = playerName !== undefined && gameRoom.rematchReady.includes(playerName);

@@ -26,6 +26,7 @@ import {
   type DiceFlight,
 } from '../../utils/battleModal';
 import { useCombatReducedMotion, useCombatReplay } from '../../utils/combatReplay';
+import { rollIdFor, useHeldRollKind, useRollPlayback } from '../game/dicePresentation';
 import type { TroopSlot } from '../../types/battleModal';
 import { BattleArmies } from '../../components/battle/BattleArmies';
 import { BattleStatus } from '../../components/battle/BattleStatus';
@@ -117,15 +118,13 @@ interface BattleScene {
   replay: { input: RoundReplay; onDone: () => void } | null;
   /** Some die is still in the air: results, verdicts and controls wait. */
   trayBusy: boolean;
+  dismissed: boolean;
   /** Troops whose die is in the air: their number stays hidden until it lands. */
   flyingIds: ReadonlySet<string>;
   reduce: boolean;
 }
 
 const BattleSceneContext = createContext<BattleScene | null>(null);
-
-const rollIdFor = (battle: BattleState, soldierId: string) =>
-  `battle:${battle.vertexId}:${battle.round}:${soldierId}`;
 
 const NO_IDS: ReadonlySet<string> = new Set();
 
@@ -161,8 +160,13 @@ export const BattleSceneProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
     return ids.size > 0 ? ids : NO_IDS;
   })();
-  const trayBusy = tray.busy || flyingIds.size > 0;
-  const dice: DiceFlight = { flyingIds, trayBusy };
+  const trayBusy = flyingIds.size > 0;
+  // A held battle (the coordinator waits for the round's dice to land) keeps
+  // the scene busy even on a remote pre-sync render.
+  const heldKind = useHeldRollKind();
+  const heldBattle = heldKind === 'battle';
+  const busy = trayBusy || heldBattle;
+  const dice: DiceFlight = { flyingIds, trayBusy: busy };
 
   // Clear the pending-roll marker once the result arrives (the troop has a
   // rollNum) or the phase is no longer 'rolling' — the '…' must not linger.
@@ -208,10 +212,13 @@ export const BattleSceneProvider: React.FC<{ children: React.ReactNode }> = ({ c
   // The round number is scoped to the battle. Freeze the scene once, and
   // release it immediately on retreat, exit, or reduced motion. While dice are
   // still in the air the round hasn't been seen yet.
-  const roundKey = !active || active.battle.phase === 'rolling' || trayBusy ? null : active.battle.round;
+  const roundKey = !active || active.battle.phase === 'rolling' || busy ? null : active.battle.round;
   const replay = useCombatReplay(roundKey, !reduce && !!vertex, () =>
     active ? computeRoundReplay(presentBattleRound(active.battle), attackerSlots, defenderSlots, center, colors) : null
   );
+  // The replay's end releases the coordinator's hold for a matching battle
+  // transaction (including disabled or unavailable replay).
+  const { dismissed } = useRollPlayback('battle', !!replay);
 
   let scene: BattleScene | null = null;
   let rolls: React.ReactNode = null;
@@ -231,7 +238,7 @@ export const BattleSceneProvider: React.FC<{ children: React.ReactNode }> = ({ c
       defenderSlots,
       troopSpread: clashLineSpread(active.layoutBattle, live.phase),
       rollingSoldierId,
-      canRoll,
+      canRoll: (s) => canRoll(s) && !heldBattle,
       onRoll: (soldierId) => {
         if (!currentPlayer || live.phase !== 'rolling') return;
         const committed = Object.values(live.states).some((side) =>
@@ -251,7 +258,8 @@ export const BattleSceneProvider: React.FC<{ children: React.ReactNode }> = ({ c
       },
       roundKey,
       replay,
-      trayBusy,
+      trayBusy: busy,
+      dismissed,
       flyingIds,
       reduce,
     };
@@ -346,7 +354,7 @@ const BattleBarInner: React.FC<{ scene: BattleScene }> = ({ scene }) => {
   const { battle, currentPlayer, colors, canRoll, reduce, trayBusy } = scene;
   const me = currentPlayer?.name;
   const phase = battle.phase;
-  const verdictReady = isPresent && phase === 'finished' && !trayBusy && !scene.replay;
+  const verdictReady = isPresent && phase === 'finished' && !trayBusy && !scene.replay && !scene.dismissed;
 
   return (
     <motion.div
@@ -372,7 +380,7 @@ const BattleBarInner: React.FC<{ scene: BattleScene }> = ({ scene }) => {
         </h2>
         <BattleStatus
           battle={battle}
-          currentPlayer={currentPlayer}
+          currentPlayer={scene.dismissed ? null : currentPlayer}
           trayBusy={trayBusy}
           waitingLines={phase === 'rolling' ? computeWaitingLines(battle, phase) : []}
           myRollPending={Object.values(battle.states).some((side) => side.soldiers.some(canRoll))}

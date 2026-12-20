@@ -379,6 +379,7 @@ export function canCannonAttackWall(
   if (!edge) return fail('Edge not found');
   const road = edge.roadId ? room.board.roads[edge.roadId] : undefined;
   if (!road?.isWall) return fail('There is no wall on that edge');
+  if (road.ownerId === player.name) return fail('You cannot fire on your own walls');
   const from = cannonVertexId(room.board, gate.soldier);
   if (edge.vertexAId !== from && edge.vertexBId !== from)
     return fail('The cannon must be adjacent to the wall');

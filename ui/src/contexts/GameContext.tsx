@@ -12,7 +12,7 @@ import { SelectableObject } from '../types';
  * window, fly spent resources) go through `effects.ts` instead of context.
  */
 
-interface RoomStateValue {
+export interface RoomStateValue {
   gameRoom: PublicGameRoom | null;
   currentPlayer: PublicPlayer | null;
 }

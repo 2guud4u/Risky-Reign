@@ -464,6 +464,55 @@ it('can breach a wall without ore while the paid shot explains why it is blocked
   expect(fired).toEqual([['gun', 'SC', false]]);
 });
 
+it('hides own walls from the attack menu and offers only the enemy edge', () => {
+  // The wall fixture grows a third vertex W so S gains a second adjacent
+  // edge: SW carries my own wall, SC carries the rival's. The cannon sits
+  // between them at S, so every adjacency check passes for both.
+  const mixed: Board = {
+    ...board,
+    vertices: {
+      ...board.vertices,
+      S: { ...board.vertices.S, roadIds: ['SC', 'SW'] },
+      W: { id: 'W', position: { x: 0, y: 60 }, roadIds: ['SW'], hexIds: ['H'], settlementId: null, port: null },
+    },
+    edges: {
+      ...board.edges,
+      SC: { ...board.edges.SC, roadId: 'wall' },
+      SW: { ...board.edges.SC, id: 'SW', vertexBId: 'W', roadId: 'ownWall' },
+    },
+    roads: {
+      wall: { id: 'wall', edgeId: 'SC', ownerId: 'rival', isWall: true, builtAt: 0 },
+      ownWall: { id: 'ownWall', edgeId: 'SW', ownerId: me.name, isWall: true, builtAt: 0 },
+    },
+    soldiers: { gun: troop('gun', { aboardShipId: null, type: 'cannon', stationed: true }) },
+  };
+  const fired: [string, string, boolean | undefined][] = [];
+  const actions = boardActions({
+    board: mixed, room: { ...room, board: mixed, wallsEnabled: true }, me,
+    selection: { type: 'vertex', id: 'S' }, selectedSoldierIds: ['gun'], coachKey: null,
+    emit: { ...emit, cannonAttackWall: (id, edge, paid) => fired.push([id, edge, paid]) },
+  });
+  const wall = actions.find((a) => a.key === 'attack-wall');
+  expect(wall?.check.allowed).toBe(true);
+  // The single-shot submenu lists only the enemy edge; the ore-gated
+  // explosive submenu likewise carries only the enemy edge.
+  const single = wall?.choices?.find((a) => a.label === 'Single shot')?.choices;
+  expect(single?.map((c) => c.key)).toEqual(['wall-single-SC']);
+  const explosive = wall?.choices?.find((a) => a.label === 'Explosive shot')?.choices;
+  expect(explosive?.map((c) => c.key)).toEqual(['wall-explosive-SC']);
+  single?.[0]?.run?.();
+  explosive?.[0]?.run?.();
+  expect(fired).toEqual([['gun', 'SC', false], ['gun', 'SC', true]]);
+  // With the only wall being my own, the whole Attack Wall menu disappears.
+  const mineOnly: Board = { ...mixed, roads: { ownWall: mixed.roads.ownWall } };
+  const lonely = boardActions({
+    board: mineOnly, room: { ...room, board: mineOnly, wallsEnabled: true }, me,
+    selection: { type: 'vertex', id: 'S' }, selectedSoldierIds: ['gun'], coachKey: null,
+    emit,
+  });
+  expect(lonely.find((a) => a.key === 'attack-wall')).toBeUndefined();
+});
+
 it('combines a picked cannon and picked infantry into one attack bubble', () => {
   const rival = { ...me, name: 'rival' };
   const battlefield: Board = {

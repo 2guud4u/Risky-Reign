@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useMemo } from 'react';
+import React, { createContext, useCallback, useContext, useMemo } from 'react';
 import { AnimatePresence, motion, useIsPresent } from 'motion/react';
 import type {
   Board,
@@ -30,6 +30,14 @@ import { C } from '../../theme';
 import { NO_SOLDIERS, type BoardFocusTarget } from '../focus/boardFocus';
 import { useFocusBarRef } from '../focus/FocusBar';
 import { BATTLE_BOARD_SCALE } from './BattleScene';
+import {
+  duelRollId,
+  targetOf,
+  useHeldRollKind,
+  useLingeringWall,
+  useRollPlayback,
+  wallRollId,
+} from '../game/dicePresentation';
 
 /**
  * Cannon shot on the main board: while `room.cannonShot` is set, a shot is on
@@ -80,6 +88,8 @@ interface DuelScene {
   shotKey: string | null;
   replay: { input: ShotReplay; onDone: () => void } | null;
   trayBusy: boolean;
+  held: boolean;
+  dismissed: boolean;
   reduce: boolean;
   /** Throw a die in the tray: the cannon's (null) or a victim's. */
   throwDie: (soldierId: string | null) => void;
@@ -106,21 +116,16 @@ interface WallScene {
   trayBusy: boolean;
   reduce: boolean;
   throwDie: () => void;
+  /** The retained record is no longer live: hide its decision controls. */
+  dismissed: boolean;
+  /** Reports the cannonball's impact so the wall may fall. */
+  onImpact?: () => void;
   focus: BoardFocusTarget | null;
 }
 
 type CannonScene = DuelScene | WallScene;
 
 const CannonSceneContext = createContext<CannonScene | null>(null);
-
-/** A shot from an older snapshot may lack targetVertexId; its vertexId was
- *  the victims' vertex then. */
-const targetOf = (shot: CannonDuelShot) => shot.targetVertexId ?? shot.vertexId;
-
-const duelRollId = (shot: CannonDuelShot, soldierId: string | null) =>
-  `cannon-shot:${shot.cannonId}:${targetOf(shot)}:${soldierId ?? 'cannon'}`;
-
-const wallRollId = (shot: CannonWallShot) => `wall-shot:${shot.cannonId}:${shot.edgeId}`;
 
 function cannonPosition(board: Board, cannonId: string): PixelCoord | null {
   const cannon = board.soldiers[cannonId];
@@ -192,11 +197,19 @@ export const CannonSceneProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const tray = useDiceTray();
   const reduce = useCombatReducedMotion();
   const colors = useMemo(() => playerColorMap(gameRoom), [gameRoom]);
+  const heldKind = useHeldRollKind();
+  const heldDuel = heldKind === 'duel';
+  // The room's live shot, or the coordinator's retained record while its
+  // reading time runs after the server cleared it (scene/bar/focus only).
+  const lingeringWall = useLingeringWall();
   const shot = gameRoom?.cannonShot ?? null;
   const board = gameRoom?.board ?? null;
   const me = currentPlayer?.name;
-  const colorFor = (name: string) => colors[name] ?? C['board.fallback'];
-  const focus = useMemo(() => focusFor(shot, board, me), [shot, board, me]);
+  const colorFor = useCallback((name: string) => colors[name] ?? C['board.fallback'], [colors]);
+  const focus = useMemo(
+    () => focusFor(shot ?? (lingeringWall ? { ...lingeringWall, kind: 'wall' as const } : null), board, me),
+    [shot, lingeringWall, board, me]
+  );
 
   const duel = shot && shot.kind !== 'wall' ? shot : null;
   const center = duel && board ? board.vertices[targetOf(duel)]?.position ?? null : null;
@@ -208,8 +221,15 @@ export const CannonSceneProvider: React.FC<{ children: React.ReactNode }> = ({ c
       ? toArena(center, origin)
       : null;
   const pending = !!duel && (duel.cannonRoll === null || duel.victims.some((v) => v.roll === null));
-  // Until the thrown dice settle the shot still reads as rolling.
-  const rolling = pending || tray.busy;
+  // Until the thrown dice settle (or the coordinator holds the result) the
+  // shot still reads as rolling.
+  const dieFlying = (shot: CannonDuelShot, victim: string | null, roll: number | null) => {
+    const id = duelRollId(shot, victim);
+    return tray.inFlight.has(id) || (roll !== null && tray.isUnsettled(id));
+  };
+  const duelBusy = !!duel && (dieFlying(duel, null, duel.cannonRoll) ||
+    duel.victims.some((v) => dieFlying(duel, v.soldierId, v.roll)));
+  const rolling = pending || duelBusy || heldDuel;
   const slots = duel && center ? layoutShot(duel, center, targetOf(duel), rolling, cannonAt) : null;
 
   // The resolved shot replays once, then hands the arena back to the lineup.
@@ -227,24 +247,38 @@ export const CannonSceneProvider: React.FC<{ children: React.ReactNode }> = ({ c
       hiddenIds: new Set([duel.cannonId, ...duel.victims.map((v) => v.soldierId)]),
     };
   });
+  const { dismissed: duelDismissed } = useRollPlayback('duel', !!replay);
 
-  const wall = shot?.kind === 'wall' ? shot : null;
+  const wall = (shot?.kind === 'wall' ? shot : null) ?? lingeringWall;
   const wallCannon = wall && board ? board.soldiers[wall.cannonId] ?? null : null;
   const wallCannonPos = wall && board ? cannonPosition(board, wall.cannonId) : null;
   const wallPos = wall && board ? edgeMidpoint(board, wall.edgeId) : null;
   // The cannon is drawn at board size, scaled about its own vertex like an arena.
   const aimAt = wallCannonPos && wallPos ? toArena(wallCannonPos, wallPos) : null;
-  const wallLanded = !!wall && (wall.explosive || (wall.roll !== null && !tray.busy));
-  const wallReplay = useCombatReplay(wall && wallLanded ? wallRollId(wall) : null, !reduce, (): ShotScene | null =>
-    wall && wallCannonPos && aimAt
-      ? {
-          cannon: { kind: 'cannonStationed', color: colorFor(wall.shooterName), roll: wall.roll },
-          cannonAt: wallCannonPos,
-          targets: [{ at: aimAt, outcome: wall.explosive || wall.breached ? 'kill' : 'miss' }],
-          splash: false,
-        }
-      : null
+  // The die's settlement gates the replay: while this shot's die is still
+  // in the air (or offered) the tray keeps it unsettled; once it lands, the
+  // ball flies and the impact releases the hold. A tray busy with some
+  // other surface's die must not delay this replay.
+  const wallRoll = wall ? wallRollId(wall) : null;
+  const wallDieInFlight = wallRoll !== null
+    ? tray.inFlight.has(wallRoll) || tray.isUnsettled(wallRoll)
+    : false;
+  const wallLanded =
+    !!wall && (wall.explosive || (wall.roll !== null && !wallDieInFlight));
+  const wallScene: ShotScene | null = useMemo(
+    () =>
+      wall && wallCannonPos && aimAt
+        ? {
+            cannon: { kind: 'cannonStationed', color: colorFor(wall.shooterName), roll: wall.roll },
+            cannonAt: wallCannonPos,
+            targets: [{ at: aimAt, outcome: wall.explosive || wall.breached ? 'kill' : 'miss' }],
+            splash: false,
+          }
+        : null,
+    [wall, wallCannonPos, aimAt, colorFor]
   );
+  const wallReplay = useCombatReplay(wallLanded ? wallRoll : null, !reduce, () => wallScene);
+  const { onImpact: wallImpact, dismissed: wallDismissed } = useRollPlayback('wall', !!wallReplay);
 
   let scene: CannonScene | null = null;
   let rolls: React.ReactNode = null;
@@ -261,7 +295,9 @@ export const CannonSceneProvider: React.FC<{ children: React.ReactNode }> = ({ c
       slots,
       shotKey,
       replay,
-      trayBusy: tray.busy,
+      trayBusy: duelBusy,
+      held: heldDuel,
+      dismissed: duelDismissed,
       reduce,
       throwDie: (soldierId) => tray.throwNow(duelRollId(duel, soldierId)),
       focus,
@@ -305,9 +341,11 @@ export const CannonSceneProvider: React.FC<{ children: React.ReactNode }> = ({ c
       aimAt,
       landed: wallLanded,
       replay: wallReplay,
-      trayBusy: tray.busy,
+      trayBusy: heldKind === 'wall' || (wallRoll !== null && tray.inFlight.has(wallRoll)),
       reduce,
       throwDie: () => tray.throwNow(wallRollId(wall)),
+      dismissed: wallDismissed,
+      onImpact: wallImpact,
       focus,
     };
     if (!wall.explosive) {
@@ -380,7 +418,7 @@ const DuelBoardLayer: React.FC<{ scene: DuelScene }> = ({ scene }) => {
         attackerSlots={[slots.cannon]}
         defenderSlots={slots.victims}
         troopSpread={ranged ? 0 : Math.max(2, shot.victims.length) * ROW_H}
-        canRoll={(s) => rolling && s.rollNum === null && s.soldier.owner === me}
+        canRoll={(s) => !scene.held && rolling && s.rollNum === null && s.soldier.owner === me}
         rollingSoldierId={null}
         colors={scene.colors}
         onRoll={(id) => scene.throwDie(id === shot.cannonId ? null : id)}
@@ -435,7 +473,11 @@ const WallBoardLayer: React.FC<{ scene: WallScene }> = ({ scene }) => {
           transform={`translate(${cannonPos.x} ${cannonPos.y}) scale(${BATTLE_BOARD_SCALE}) translate(${-cannonPos.x} ${-cannonPos.y})`}
         >
           {replay ? (
-            <MapShotLayer key={wallRollId(shot)} shot={replay.input} onDone={replay.onDone} />
+            <MapShotLayer
+              shot={replay.input}
+              onDone={replay.onDone}
+              onImpact={scene.onImpact}
+            />
           ) : (
             <BattleTroop
               slot={cannonSlot}
@@ -503,7 +545,7 @@ const BarFrame: React.FC<{ label: string; reduce: boolean; children: React.React
 
 /** What to do now in the duel: who shoots whom, the dice, the verdict. */
 const DuelBar: React.FC<{ scene: DuelScene }> = ({ scene }) => {
-  const { continueCannonShot, rollCannonShot } = useSocket();
+  const { continueCannonShot } = useSocket();
   const { shot, me, rolling, colorFor } = scene;
   // The verdict waits for the replay: the ball lands first.
   const revealed = !rolling && !scene.replay;
@@ -531,12 +573,14 @@ const DuelBar: React.FC<{ scene: DuelScene }> = ({ scene }) => {
           {rolling ? (
             <RollingPrompt
               waitingLines={[...owedRollers(shot)]}
-              rolling={false}
-              myRollPending={!!me && owedDice(shot, me).length > 0}
+              rolling={scene.held}
+              myRollPending={!scene.held && !!me && owedDice(shot, me).length > 0}
               onRollAll={
                 me && owedDice(shot, me).length > 0
                   ? () => {
-                      for (const owed of owedDice(shot, me)) rollCannonShot(owed);
+                      // Through the tray: tap, retries and duplicate
+                      // prevention are the store's job.
+                      for (const owed of owedDice(shot, me)) scene.throwDie(owed);
                     }
                   : undefined
               }
@@ -546,7 +590,7 @@ const DuelBar: React.FC<{ scene: DuelScene }> = ({ scene }) => {
           ) : (
             <p className="m-0 text-sm text-ink-soft text-center">The cannon fires…</p>
           )}
-          {revealed &&
+          {revealed && !scene.dismissed &&
             (shot.shooterName === me ? (
               <Button variant="confirm" onClick={() => continueCannonShot()} className="w-full">
                 Continue
@@ -559,9 +603,9 @@ const DuelBar: React.FC<{ scene: DuelScene }> = ({ scene }) => {
         <ShotDice
           shot={shot}
           me={me}
-          rolling={rolling}
+          rolling={rolling && !scene.held}
           revealed={revealed}
-          hidden={scene.trayBusy}
+          hidden={scene.held || scene.trayBusy}
           colorFor={colorFor}
           onRoll={scene.throwDie}
         />
@@ -832,7 +876,9 @@ const WallBar: React.FC<{ scene: WallScene }> = ({ scene }) => {
             <div className={`text-center rounded-md py-1.5 font-extrabold text-base ${banner.cls}`}>{banner.text}</div>
           )}
 
-          {pending &&
+          {pending && scene.trayBusy && <p className="m-0 text-sm text-ink-soft text-center">Rolling…</p>}
+          {pending && !scene.trayBusy &&
+            !scene.dismissed &&
             (isShooter ? (
               <>
                 <p className="m-0 text-sm text-ink-soft text-center">
@@ -847,13 +893,6 @@ const WallBar: React.FC<{ scene: WallScene }> = ({ scene }) => {
                 Waiting for {shot.shooterName} to roll the breach die…
               </p>
             ))}
-          {resolved && (
-            <p className="m-0 text-sm text-ink-soft text-center">
-              {isShooter
-                ? "The wall is breached — the board clears itself in a moment."
-                : `Waiting for ${shot.shooterName} to clear the wall.`}
-            </p>
-          )}
         </div>
       </div>
     </BarFrame>

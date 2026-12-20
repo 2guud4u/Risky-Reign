@@ -252,6 +252,7 @@ const SPLASH_STAGGER = 60;
 function createDirector() {
   let maxEnd = 0;
   const anims: Animation[] = [];
+  let detachImpact: (() => void) | undefined;
   // Every node the engine appends (sparks, poofs, dead marks, cannonballs,
   // labels) — removed on cleanup so a StrictMode double-mount or remount
   // doesn't leave ghosts behind (animations revert, nodes don't).
@@ -468,7 +469,7 @@ function createDirector() {
    * by a parabola), longer and higher the farther it flies. Returns the
    * impact time.
    */
-  const fire = (parent: Element, can: TroopHandle, aim: Point, t0: number) => {
+  const fire = (parent: Element, can: TroopHandle, aim: Point, t0: number, onImpact?: () => void) => {
     setPose(can, 'cannonFire', t0 + 200);
     anim(
       can.outer,
@@ -493,7 +494,13 @@ function createDirector() {
     const launch = t0 + 240;
     const ball = spawn('circle', { r: 6, fill: C['fight.ball'], stroke: C['black'] }, parent) as SVGCircleElement;
     ball.style.opacity = '0';
-    anim(ball, frames, launch, flight, { easing: 'linear' });
+    const travel = anim(ball, frames, launch, flight, { easing: 'linear' });
+    // The ball's landing: the wall's fall is tied to this moment, not to a
+    // timer. One attachment per travel; a cancelled animation never fires.
+    if (onImpact) {
+      travel.addEventListener('finish', onImpact, { once: true });
+      detachImpact = () => travel.removeEventListener('finish', onImpact);
+    }
     show(ball, launch);
     hide(ball, launch + flight);
     return launch + flight;
@@ -523,6 +530,7 @@ function createDirector() {
     const timer = window.setTimeout(() => onDone?.(), Math.max(maxEnd + 250, 400));
     return () => {
       window.clearTimeout(timer);
+      detachImpact?.();
       for (const a of anims) a.cancel();
       for (const n of spawned) n.remove();
     };
@@ -653,7 +661,13 @@ export function playFights(svg: SVGElement, fights: Fight[], onDone?: () => void
  * ball that bursts over the targets' center, each then meeting its own roll.
  * Returns the cancel cleanup.
  */
-function playShot(svg: Element, targets: { outcome: ShotOutcome; point: Point }[], splash: boolean, onDone?: () => void): () => void {
+function playShot(
+  svg: Element,
+  targets: { outcome: ShotOutcome; point: Point }[],
+  splash: boolean,
+  onDone?: () => void,
+  onImpact?: () => void
+): () => void {
   const d = createDirector();
   const troops = troopsIn(svg);
   const can = troops.get('cannon');
@@ -686,7 +700,9 @@ function playShot(svg: Element, targets: { outcome: ShotOutcome; point: Point }[
       return;
     }
     // A bare target (a wall): a breach bursts it, anything else glances off.
-    const hit = d.fire(svg, can, point, t0);
+    // The impact callback rides this ball's travel only — duel shots and
+    // melee animations are untouched.
+    const hit = d.fire(svg, can, point, t0, outcome === 'kill' ? onImpact : undefined);
     d.hitSpark(svg, point.x, point.y, hit);
     d.poof(svg, point.x, point.y, hit, outcome === 'kill' ? 1.4 : 0.45);
   });
@@ -868,7 +884,12 @@ export const MapFightLayer: React.FC<{
  * wall) is struck where it stands. Troops are drawn at the armies' size, so
  * the caller hides the same troops in its lineup for the duration.
  */
-export const MapShotLayer: React.FC<{ shot: ShotScene; onDone?: () => void }> = ({ shot, onDone }) => {
+export const MapShotLayer: React.FC<{
+  shot: ShotScene;
+  onDone?: () => void;
+  /** The ball's landing on a bare target (a wall): the wall may fall then. */
+  onImpact?: () => void;
+}> = ({ shot, onDone, onImpact }) => {
   const gRef = useRef<SVGGElement>(null);
   const { cannon, cannonAt, targets } = shot;
   // Stage coords: arena / MAP_K; troops stand on their slot's feet line and
@@ -888,8 +909,14 @@ export const MapShotLayer: React.FC<{ shot: ShotScene; onDone?: () => void }> = 
   useEffect(() => {
     const g = gRef.current;
     if (!g) return;
-    return playShot(g, shot.targets.map((t, i) => ({ outcome: t.outcome, point: stage[i].point })), shot.splash, onDone);
-  }, [shot, stage, onDone]);
+    return playShot(
+      g,
+      shot.targets.map((t, i) => ({ outcome: t.outcome, point: stage[i].point })),
+      shot.splash,
+      onDone,
+      onImpact
+    );
+  }, [shot, stage, onDone, onImpact]);
 
   return (
     <g ref={gRef} transform={`scale(${MAP_K})`} pointerEvents="none">

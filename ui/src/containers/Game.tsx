@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { GameRoomPresentation, useGameActions, useGameState } from '../contexts/GameContext';
+import { useGameActions, useGameState } from '../contexts/GameContext';
 import { useSocket } from '../contexts/SocketContext';
 import BoardView from './BoardView';
 import PendingActionSurfaces from './game/PendingActionSurfaces';
@@ -18,7 +18,7 @@ import PlayersButton from '../components/board/PlayersButton';
 import ChatButton from '../components/board/ChatButton';
 import TutorialCoach from './TutorialCoach';
 import { setTutorialHints, useTutorialHints } from '../utils/tutorial';
-import { GAME_HEX_SIZE, shipStepsForTurn, type PublicGameRoom } from 'common';
+import { GAME_HEX_SIZE, shipStepsForTurn } from 'common';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
 import GearMenu from '../components/ui/GearMenu';
@@ -26,13 +26,14 @@ import { fieldClass } from '../components/ui/field';
 import { Check, Focus, Lightbulb, Maximize, Minimize, Pause, LogOut, Wrench } from 'lucide-react';
 import DevPanel, { devPayloadFor, SOLDIER_DEFAULTS } from '../components/DevPanel';
 import type { DevArmed, SoldierOpts } from '../components/DevPanel';
-import { DiceTrayProvider, useDiceTray } from '../dice3d/DiceTray';
+import { DiceResultFaces, DiceTrayProvider, useDiceTray } from '../dice3d/DiceTray';
 import { BattleSceneProvider } from './battle/BattleScene';
 import { CannonSceneProvider } from './battle/CannonScene';
 import { FocusBarProvider } from './focus/FocusBar';
 import { WallGateHoldProvider } from './WallGatePrompt';
 import RobberFightNotice from './game/RobberFightNotice';
 import VictoryOverlay from './VictoryOverlay';
+import { DicePresentation, useHeldRollKind, useHeldResultFaces } from './game/dicePresentation';
 
 const FOLLOW_KEY = 'rr.followBattles';
 
@@ -73,10 +74,13 @@ function useRollEpoch(empty: boolean): number {
  * players, build bubbles, resources) sit on top of it; modals and overlays
  * (battle, prompts, turn status, dice) float above everything.
  */
-const GameScreen: React.FC<{ rollId: string; unrevealedRoll: PublicGameRoom['roll'] | null }> = ({ rollId, unrevealedRoll }) => {
+const GameScreen: React.FC<{ rollId: string }> = ({ rollId }) => {
   const { gameRoom, currentPlayer } = useGameState();
   // While dice are in the air the corner pill would spoil the result.
   const { busy: diceBusy } = useDiceTray();
+  // A held gate result: the stale "roll the gate die" rail notice would ask
+  // for an input the dice have already answered.
+  const heldKind = useHeldRollKind();
   const { clearRoomState } = useGameActions();
   const { leaveGame: emitLeaveGame, pauseGame: emitPauseGame, devSpawn } = useSocket();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -189,12 +193,11 @@ const GameScreen: React.FC<{ rollId: string; unrevealedRoll: PublicGameRoom['rol
     setDevArmed(null);
   };
 
-  // Spectators (no seat) see the same board read-only: every seat-only panel
-  // (resources, trade, prompts, bubbles) renders nothing without a player.
-  if (!gameRoom) {
-    return <p className="text-center text-ink-faint">Loading game...</p>;
-  }
+  if (!gameRoom) return null;
   const pending = presentPendingActions(gameRoom, currentPlayer);
+  const notices = heldKind === 'gate'
+    ? pending.notices.filter((n) => n.key !== 'wall-gate')
+    : pending.notices;
   const spectating = !currentPlayer;
   const isHost = !!currentPlayer && gameRoom.players[0]?.name === currentPlayer.name;
   const canPause = isHost && gameRoom.gameStatus === 'playing';
@@ -410,11 +413,8 @@ const GameScreen: React.FC<{ rollId: string; unrevealedRoll: PublicGameRoom['rol
       {/* Robber-fight verdict, held until the fight's dice land. */}
       <RobberFightNotice />
 
-      <DiceDisplay
-        rollId={rollId}
-        dice={unrevealedRoll ? { ...pending.dice, roll: unrevealedRoll, mode: 'result' } : pending.dice}
-      />
-      <PendingActionSurfaces presentation={pending} />
+      <DiceDisplay rollId={rollId} dice={pending.dice} />
+      <PendingActionSurfaces presentation={{ ...pending, notices }} />
       {gameRoom.gameStatus === 'finished' && <VictoryOverlay />}
     </div>
   );
@@ -423,40 +423,46 @@ const GameScreen: React.FC<{ rollId: string; unrevealedRoll: PublicGameRoom['rol
 function GamePresentation() {
   const live = useGameState();
   const { gameRoom } = live;
-  const { isUnsettled } = useDiceTray();
   const roll = gameRoom?.roll ?? null;
-  const complete = !!roll && roll.die1 !== null && roll.die2 !== null;
   const epoch = useRollEpoch(!roll || (roll.die1 === null && roll.die2 === null));
   const rollId = `turn-dice:${epoch}`;
-  const [beforeResult, setBeforeResult] = useState<typeof live | null>(null);
-  const playing = gameRoom?.gameStatus === 'playing';
-  const awaitingValues = playing && gameRoom.turnState.phase === 'Dice' && !complete;
-  const held = playing && complete && isUnsettled(rollId) && beforeResult?.gameRoom?.id === gameRoom.id
-    ? beforeResult
-    : null;
 
-  // Keep the board, notices, phase and hand on the same pre-result snapshot.
-  // Only the dice need the live values so they can land on the server's faces.
-  if (awaitingValues && beforeResult !== live) setBeforeResult(live);
-  else if (!awaitingValues && !held && beforeResult) setBeforeResult(null);
-
+  // One reveal boundary for every roll: the room is presented from the
+  // pre-result frame until the dice that produced a result have landed.
+  // The hidden faces bridge only to the tray, so the dice still land on
+  // the server's values while their consequence stays hidden.
   return (
-    <GameRoomPresentation value={held ?? live}>
-      <FocusBarProvider>
-        <WallGateHoldProvider>
-          <BattleSceneProvider>
-            <CannonSceneProvider>
-              <GameScreen rollId={rollId} unrevealedRoll={held ? roll : null} />
-            </CannonSceneProvider>
-          </BattleSceneProvider>
-        </WallGateHoldProvider>
-      </FocusBarProvider>
-    </GameRoomPresentation>
+    <DicePresentation live={live} turnId={rollId}>
+      {(shownTurnId) => (
+        <HeldFacesBridge>
+          <FocusBarProvider>
+            <WallGateHoldProvider>
+              <BattleSceneProvider>
+                <CannonSceneProvider>
+                  <GameScreen rollId={shownTurnId} />
+                </CannonSceneProvider>
+              </BattleSceneProvider>
+            </WallGateHoldProvider>
+          </FocusBarProvider>
+        </HeldFacesBridge>
+      )}
+    </DicePresentation>
   );
 }
 
-const Game: React.FC = () => (
-  <DiceTrayProvider><GamePresentation /></DiceTrayProvider>
+/** Bridges the coordinator's hidden faces to the tray subtree only. */
+const HeldFacesBridge: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <DiceResultFaces.Provider value={useHeldResultFaces()}>{children}</DiceResultFaces.Provider>
 );
+
+const Game: React.FC = () => {
+  const { gameRoom, currentPlayer } = useGameState();
+  if (!gameRoom) return <p className="text-center text-white/80">Loading game...</p>;
+  return (
+    <DiceTrayProvider key={JSON.stringify([gameRoom.id, currentPlayer?.name])}>
+      <GamePresentation />
+    </DiceTrayProvider>
+  );
+};
 
 export default Game;

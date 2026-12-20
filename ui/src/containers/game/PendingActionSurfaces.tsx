@@ -5,6 +5,7 @@ import DiscardPrompt from '../DiscardPrompt';
 import NoticeRail from '../NoticeRail';
 import StealPrompt from '../StealPrompt';
 import WallGatePrompt, { useWallGateShown } from '../WallGatePrompt';
+import { useLingeringWall } from './dicePresentation';
 import type { PendingPresentation } from './pendingPresentation';
 
 // React 19 supports the native attribute; the React 18 JSX definitions don't.
@@ -20,12 +21,14 @@ export default function PendingActionSurfaces({ presentation }: { presentation: 
   const { notices, discard, steal, wallGate, development, foreground } = presentation;
   // A resolved gate's result lingers on screen after the room clears it.
   const gateHeld = useWallGateShown() && foreground === null;
+  // A retained wall record keeps its bar readable after the room clears it.
+  const wallHeld = useLingeringWall() !== null && foreground === null;
   return (
     <>
       <NoticeRail notices={notices} />
       {/* Battles and cannon shots are drawn on the board; these bars only span the bottom. */}
       <div {...layer(foreground === 'battle')}><BattleBar /></div>
-      <div {...layer(foreground === 'cannon')}><CannonBar /></div>
+      <div {...layer(foreground === 'cannon' || wallHeld)}><CannonBar /></div>
       {/* Keep prompt mounts stable for release animations. An exiting prompt
           must not cover the next control, including a Board handoff. */}
       <div {...layer(foreground === 'wall-gate' || gateHeld)}><WallGatePrompt presentation={wallGate} /></div>
