@@ -6,6 +6,8 @@ import type { BoardUIState, BoardVertex, BoardEdge } from 'common';
 import { MotionGlobalConfig } from 'motion/react';
 import BuildAnimationLayer from './BuildAnimationLayer';
 import { usePieceHidden } from './buildFx';
+import { ROAD_SPRITE_W } from '../../utils/tintedArt';
+import { roadTransform } from '../../utils/boardPresentation';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 // happy-dom rejects the WAAPI cancel motion issues when an accelerated
@@ -53,6 +55,51 @@ function ProbeEdge({ id }: { id: string }) {
 }
 
 
+/** Keep the same board mounted while inspecting a road animation's origin. */
+function RoadHarness({ base }: { base: BoardUIState }) {
+  const hidden = usePieceHidden('E');
+  return (
+    <svg>
+      <g data-road-hidden={String(hidden)} />
+      <BuildAnimationLayer base={base} colorOf={colorOf} edges={Object.values(base.edges)} />
+      {!hidden && <ProbeEdge id="E" />}
+    </svg>
+  );
+}
+
+function roadFixture(endSettlement: 'me' | 'rival' | null = 'me') {
+  const before = state({}, { E: edge('E', { start: { x: 100, y: 50 }, end: { x: 0, y: 0 } }) });
+  const old = before.edges.E;
+  before.vertices = {
+    start: vertex('start', { position: old.start, adjacentEdgeIds: ['E'] }),
+    end: vertex('end', {
+      position: old.end,
+      hasSettlement: endSettlement !== null,
+      settlementLevel: endSettlement ? 'settlement' : 'none',
+      settlementOwnerId: endSettlement,
+      adjacentEdgeIds: ['E'],
+    }),
+  };
+  const after = state(before.vertices, {
+    E: edge('E', { start: old.start, end: old.end, hasRoad: true, roadOwnerId: 'me' }),
+  });
+  return { before, after };
+}
+
+function revealRoad(
+  container: HTMLElement,
+  before: BoardUIState,
+  after: BoardUIState
+) {
+  const root = createRoot(container);
+  act(() => root.render(<RoadHarness base={before} />));
+  act(() => root.render(<RoadHarness base={after} />));
+  const reflected = container.querySelector('mask > g')?.hasAttribute('transform');
+  const transform = container.querySelector('g[mask]')?.getAttribute('transform');
+  act(() => root.unmount());
+  return { reflected, transform };
+}
+
 function Harness({ base }: { base: BoardUIState }) {
   return (
     <svg>
@@ -61,6 +108,7 @@ function Harness({ base }: { base: BoardUIState }) {
     </svg>
   );
 }
+
 
 describe('BuildAnimationLayer', () => {
   let container: HTMLElement;
@@ -80,6 +128,33 @@ describe('BuildAnimationLayer', () => {
   });
 
   const render = (base: BoardUIState) => act(() => root.render(<Harness base={base} />));
+
+  it('reveals from the left settlement independently of endpoint storage order', () => {
+    const { before, after } = roadFixture('me');
+    for (const reverse of [false, true]) {
+      if (reverse) {
+        for (const b of [before, after]) {
+          const { start, end } = b.edges.E;
+          b.edges.E.start = end;
+          b.edges.E.end = start;
+        }
+      }
+      const result = revealRoad(container, before, after);
+      expect(result.reflected).toBe(!reverse);
+      expect(result.transform).toBe(
+        roadTransform(after.edges.E.start, after.edges.E.end, ROAD_SPRITE_W)
+      );
+    }
+  });
+
+  it('ignores rival buildings and defaults without an owned connection', () => {
+    const rival = roadFixture('rival');
+    expect(revealRoad(container, rival.before, rival.after).reflected).toBe(false);
+
+    const disconnected = roadFixture(null);
+    for (const v of Object.values(disconnected.before.vertices)) v.adjacentEdgeIds = [];
+    expect(revealRoad(container, disconnected.before, disconnected.after).reflected).toBe(false);
+  });
 
   it('plays the settlement pop on a new settlement and releases the claim', async () => {
     render(state({ A: vertex('A') }));

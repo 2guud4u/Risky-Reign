@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { BoardUIState } from 'common';
+import { BoardEdge, BoardUIState } from 'common';
 import {
   BOARD_VERTEX_SIZE,
   BUILD_CITY_POP_MS,
@@ -47,6 +47,36 @@ interface ActiveAnim {
   token: symbol;
   vertex?: BoardVertexRender;
   edge?: BoardEdgeRender;
+  /** Chosen once from the previous board; the wipe grows away from this end. */
+  roadFromEnd?: boolean;
+}
+
+/** Rank the previous endpoint connections that let the new road's owner build.
+ *  Buildings outrank road-only connections. Equal or absent connections keep
+ *  the existing start-to-end wipe; the new road cannot qualify itself. */
+function roadGrowsFromEnd(prev: BoardUIState, edge: BoardEdge): boolean {
+  if (!edge.roadOwnerId || !edge.hasRoad) return false;
+  const old = prev.edges[edge.id];
+  if (!old) return false;
+  let startRank = 0;
+  let endRank = 0;
+  for (const v of Object.values(prev.vertices)) {
+    if (v.position.x === old.start.x && v.position.y === old.start.y) {
+      if (v.hasSettlement && v.settlementOwnerId === edge.roadOwnerId) startRank = 2;
+      else if (v.adjacentEdgeIds?.some((id) => {
+        const connected = prev.edges[id];
+        return connected?.hasRoad && connected.roadOwnerId === edge.roadOwnerId;
+      })) startRank = Math.max(startRank, 1);
+    } else if (v.position.x === old.end.x && v.position.y === old.end.y) {
+      if (v.hasSettlement && v.settlementOwnerId === edge.roadOwnerId) endRank = 2;
+      else if (v.adjacentEdgeIds?.some((id) => {
+        const connected = prev.edges[id];
+        return connected?.hasRoad && connected.roadOwnerId === edge.roadOwnerId;
+      })) endRank = Math.max(endRank, 1);
+    }
+    if (startRank === 2 && endRank === 2) return false;
+  }
+  return endRank > startRank;
 }
 
 /* Smoke puff choreography for the city upgrade: deterministic scatter around
@@ -109,10 +139,10 @@ const PieceAnim: React.FC<{ anim: ActiveAnim }> = ({ anim }) => {
 
   if (anim.kind === 'road' && anim.edge) {
     const { start, end } = anim.edge;
-    // Reveal the cobblestone sprite with a length-wise wipe from the start
-    // vertex to the end vertex. The mask lives in the sprite's local system
-    // (post-transform), so the sprite's own roadTransform does the laying
-    // along the edge and the rect grows 0 → full sprite width along it.
+    // Grow from the connected vertex, not a screen direction. Reflecting only
+    // the mask reverses the wipe without rotating the sprite: its local start
+    // and end vertices, and its final handoff, stay exactly where they are.
+    // The mask lives in the sprite's local system (post-transform).
     return (
       <g pointerEvents="none">
         <mask
@@ -123,16 +153,18 @@ const PieceAnim: React.FC<{ anim: ActiveAnim }> = ({ anim }) => {
           width={ROAD_SPRITE_W * 3}
           height={ROAD_SPRITE_H * 3}
         >
-          <motion.rect
-            x={-ROAD_SPRITE_W / 2}
-            y={-ROAD_SPRITE_H}
-            width={0}
-            height={ROAD_SPRITE_H * 2}
-            fill="#fff"
-            initial={{ width: 0 }}
-            animate={{ width: ROAD_SPRITE_W }}
-            transition={{ duration: BUILD_ROAD_MS / 1000, ease: 'easeOut' }}
-          />
+          <g transform={anim.roadFromEnd ? 'scale(-1 1)' : undefined}>
+            <motion.rect
+              x={-ROAD_SPRITE_W / 2}
+              y={-ROAD_SPRITE_H}
+              width={0}
+              height={ROAD_SPRITE_H * 2}
+              fill="#fff"
+              initial={{ width: 0 }}
+              animate={{ width: ROAD_SPRITE_W }}
+              transition={{ duration: BUILD_ROAD_MS / 1000, ease: 'easeOut' }}
+            />
+          </g>
         </mask>
         <g transform={roadTransform(start, end, ROAD_SPRITE_W)} mask={`url(#road-wipe-${anim.key})`}>
           <TintedSprite
@@ -295,7 +327,10 @@ const BuildAnimationLayer: React.FC<{
           if (edge) a.edge = { ...edge, ownerColor: colorOf(edge.roadOwnerId) };
         } else {
           const edge = base.edges[c.id];
-          if (edge) a.edge = { ...edge, ownerColor: colorOf(edge.roadOwnerId) };
+          if (edge) {
+            a.edge = { ...edge, ownerColor: colorOf(edge.roadOwnerId) };
+            a.roadFromEnd = roadGrowsFromEnd(prev, edge);
+          }
         }
       } else {
         const vertex = base.vertices[c.id];
