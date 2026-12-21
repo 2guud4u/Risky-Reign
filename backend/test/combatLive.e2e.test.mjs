@@ -190,9 +190,20 @@ async function toActionPhase(room, s, wantPlayer, wantPhase = 'Action', seats) {
       // OWN inbox: a bare predicate matches the seeded pre-roll snapshot
       // (or a pre-action broadcast) instantly and leaves the walk stranded
       // on stale state — the Dice/Build ping-pong this replaces.
-      const dieCount = (r) => (r.roll ? (r.roll.die1 !== null ? 1 : 0) + (r.roll.die2 !== null ? 1 : 0) : 0);
+      const dieCount = (r) => (r && r.roll ? (r.roll.die1 !== null ? 1 : 0) + (r.roll.die2 !== null ? 1 : 0) : 0);
       const seed = latestRoom(seat);
-      let count = dieCount(seed);
+      // An inbox drained by an error (or a reconnect race) can hold no room
+      // broadcast yet: wait for one instead of reading `.roll` off undefined.
+      if (!seed) {
+        try {
+          await waitForUpdate(seat, (r) => !!r.roll, roomMsgsOf(seat).length, 5000);
+        } catch {
+          // The room never broadcast again (e.g. swept after the reject):
+          // report it as a walk failure instead of crashing on undefined.
+          throw new Error(`toActionPhase: seat ${seat.name} received no room update`);
+        }
+      }
+      let count = dieCount(latestRoom(seat));
       if (count === 0) {
         const b1 = roomMsgsOf(seat).length;
         seat.emit('rollDice', { roomId: room.id });
@@ -756,25 +767,104 @@ test('robber fight: one-shot event shape, bag transfer on win, post-win move', a
     else await toActionPhase(room, a, NAMES[0], 'Action', live.seats);
   }
   assert.ok(rv, 'preset stages a soldier on a robber-hex corner');
-  resetInboxes();
-  const robberHex = Object.values(room.board.hexes).find((h) => h.robber);
-  assert.ok(robberHex, 'preset places a robber');
-  const soldierId = fightSoldierId;
-
-  // The turn timer can carry the phase past clara's Action between the walk
-  // and this emit, which the server answers with an error rather than a
-  // battle. Re-walk and retry so the fight itself is what gets asserted.
+  // The pick above is a search: a 7 roll between the walk and this emit moves
+  // the robber to another hex, and the fight validator then refuses the stale
+  // vertex ("The robber is not on a hex next to this vertex"). Re-anchor from
+  // the CURRENT room before every emit so the target is always live state.
+  const pickFightTarget = () => {
+    const current = fresh();
+    if (!current) return null;
+    const hex = Object.values(current.board.hexes).find((h) => h.robber);
+    if (!hex) return null;
+    const acted = new Set(current.turnState.soldiersActedThisTurn ?? []);
+    const onHex = Object.values(current.board.soldiers).filter(
+      (s) =>
+        s.owner === NAMES[0] &&
+        !acted.has(s.id) &&
+        !s.injured &&
+        s.aboardShipId === null &&
+        current.board.vertices[s.vertexId]?.hexIds.includes(hex.id)
+    );
+    if (onHex.length === 0) return null;
+    return { hex, vertex: current.board.vertices[onHex[0].vertexId], soldierId: onHex[0].id };
+  };
+  // Walk to clara's Action phase, then emit immediately — no drain, no reset:
+  // an inbox emptied between walk and emit loses the room broadcast the walk's
+  // own waits are anchored on, and the next walk then starts from a stale
+  // snapshot. A refused emit (a 7 roll moved the robber off the staged corner)
+  // re-anchors from the live room; if no staged soldier still sits on a corner
+  // of the robber's hex, devSpawn places a fresh one there and the emit goes
+  // right away — no second dice walk, so the robber cannot move again.
+  const spawnOnRobberHex = () => {
+    const current = fresh();
+    if (!current) return null;
+    const hex = Object.values(current.board.hexes).find((h) => h.robber);
+    if (!hex) return null;
+    // A corner of the robber's hex with no building (a fresh, unacted soldier).
+    const vertex = Object.values(current.board.vertices).find(
+      (v) => v.hexIds.includes(hex.id) && !v.settlementId
+    );
+    if (!vertex) return null;
+    a.emit('devSpawn', {
+      roomId,
+      kind: 'place',
+      what: 'soldier',
+      vertexId: vertex.id,
+      soldierType: 'infantry',
+      injured: false,
+      stationed: false,
+    });
+    return { hex, vertexId: vertex.id };
+  };
   let started = null;
-  for (let attempt = 0; attempt < 3 && !started; attempt++) {
-    a.inbox = [];
-    a.emit('fightRobber', { roomId, soldierId, vertexId: rv.id });
+  let robberHex = null;
+  let vertexId = null;
+  for (let attempt = 0; attempt < 4 && !started; attempt++) {
+    room = fresh();
+    await toActionPhase(room, a, NAMES[0], 'Action', live.seats);
+    let target = pickFightTarget();
+    if (!target) {
+      // No staged soldier on the robber's hex: place a fresh one there.
+      const spawned = spawnOnRobberHex();
+      if (!spawned) {
+        await toActionPhase(room, a, NAMES[0], 'Action', live.seats);
+        continue;
+      }
+      robberHex = spawned.hex;
+      vertexId = spawned.vertexId;
+      // Wait for the devSpawn broadcast to land, then read the soldier back.
+      const spawnBase = roomMsgsOf(a).length;
+      try {
+        await waitForUpdate(a, (r) => Object.values(r.board.soldiers).some((s) => s.vertexId === vertexId && s.owner === NAMES[0]), spawnBase, 3000);
+      } catch {
+        // No broadcast arrived — fall through to the retry walk below.
+      }
+      const after = fresh();
+      const acted = new Set(after?.turnState?.soldiersActedThisTurn ?? []);
+      const mine = Object.values(after?.board?.soldiers ?? {}).filter(
+        (s) => s.owner === NAMES[0] && s.vertexId === vertexId && !s.injured && !acted.has(s.id)
+      );
+      target = mine.length > 0 ? { hex: spawned.hex, vertex: after.board.vertices[vertexId], soldierId: mine[0].id } : null;
+      if (!target) {
+        await toActionPhase(room, a, NAMES[0], 'Action', live.seats);
+        continue;
+      }
+    } else {
+      robberHex = target.hex;
+      vertexId = target.vertex.id;
+    }
+    a.emit('fightRobber', { roomId, soldierId: target.soldierId, vertexId });
     try {
       started = await waitFor(a, 'gameUpdate', (r) => r.battleState?.robberFight, 5000);
     } catch {
-      await toActionPhase(room, a, NAMES[0], 'Action', live.seats);
+      // Refused (the robber moved between the pick and the emit): the next
+      // iteration re-walks and re-anchors, or dev-spawns onto the new hex.
     }
   }
   assert.ok(started, 'the robber fight opened');
+  resetInboxes();
+  const soldierId = started.battleState.states[NAMES[0]].soldiers[0].soldier.id;
+  assert.ok(robberHex, 'preset places a robber');
   assert.equal(started.battleState.states['Robber'].soldiers[0].rollNum >= 1, true, 'robber die auto-rolled');
   assert.ok(started.battleState.states['Robber'].soldiers[0].rollNum <= 6);
 
@@ -959,7 +1049,10 @@ test('rejoin mid-battle: disconnect in betweenRounds, token re-attach restores t
   let frontB = null;
   let vertexId2 = null;
   let bToken = null;
-  for (let attempt = 0; attempt < 5 && !between; attempt++) {
+  // A one-round rout finishes the battle before it can be reopened: with the
+  // dev preset's 2v2 front line that happens often enough that five fresh
+  // rooms can all rout. Retry until a round leaves the battle open.
+  for (let attempt = 0; attempt < 15 && !between; attempt++) {
     if (attempt > 0) {
       live = await beginTest();
       roomId = live.roomId;
