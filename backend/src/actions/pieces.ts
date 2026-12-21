@@ -53,11 +53,8 @@ import {
   rollDie,
 } from 'common';
 import type { ActionEntry } from '../dispatch';
-import { fail } from './shared';
+import { fail, newId } from './shared';
 import { freezeWhileBusy } from './boardFreeze';
-
-const newId = (prefix: string) =>
-  `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2)}`;
 
 export const PIECE_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
   // --- Cannons (Action phase; the can* carry the phase/turn/seat gates) ---
@@ -190,18 +187,18 @@ export const PIECE_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
   // Pending participant: the crosser submits their 1-6 guess while the gate
   // is open (canWallGate checks the seat, not the acting turn).
   wallGuess: {
-    run: (room: GameRoom, player: Player, { guess }: { roomId: string; guess: number }) => {
-      const check = canWallGuess(room, player, guess);
+    run: (room: GameRoom, player: Player, { gateId, guesses }: { roomId: string; gateId: string; guesses: number[] }) => {
+      const check = canWallGuess(room, player, gateId, guesses);
       if (!check.allowed) return fail(check.reason ?? 'Cannot guess now');
-      applyWallGuess(room, player, guess);
+      applyWallGuess(room, player, guesses);
     },
   },
   // Pending participant: the wall owner triggers the resolving roll (the
   // server supplies the d6). The auto-roll timer (syncWallGateTimer in
   // roomUpdates.ts) calls this same apply path.
   rollWallGate: {
-    run: (room: GameRoom, player: Player, _payload: { roomId: string }) => {
-      const check = canRollWallGate(room, player);
+    run: (room: GameRoom, player: Player, { gateId }: { roomId: string; gateId: string }) => {
+      const check = canRollWallGate(room, player, gateId);
       if (!check.allowed) return fail(check.reason ?? 'Cannot roll the gate now');
       applyRollWallGate(room, player, rollDie());
     },

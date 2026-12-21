@@ -308,7 +308,7 @@ test("capturing a settlement commits the capture and prior movement", () => {
 test("wall owner cannot roll before the crosser has guessed", () => {
   const room = freshRoom();
   openGate(room);
-  const r = run(room, "rollWallGate", "B");
+  const r = run(room, "rollWallGate", "B", { gateId: room.wallGate.id });
   assert.equal(r.error, "Wait for the crosser to guess first");
   assert.equal(room.wallGate.roll, null);
 });
@@ -316,8 +316,8 @@ test("wall owner cannot roll before the crosser has guessed", () => {
 test("undoing a wall crossing restores the stationed flag", () => {
   const room = freshRoom();
   const { s, a, b } = openGate(room);
-  run(room, "wallGuess", "A", { guess: 3 });
-  withRoll(3, () => run(room, "rollWallGate", "B"));
+  run(room, "wallGuess", "A", { gateId: room.wallGate.id, guesses: [3] });
+  withRoll(3, () => run(room, "rollWallGate", "B", { gateId: room.wallGate.id }));
   assert.equal(s.vertexId, b);
   assert.equal(s.stationed, false);
   room.wallGate = null; // the reveal timer clears it in play
@@ -339,19 +339,19 @@ test("an offline Wall gate settles into one room update", async (t) => {
   const io = {
     to: (id) => ({
       emit: (event, state) => updates.get(id)?.push({
-        event, guess: state.wallGate?.guess, roll: state.wallGate?.roll,
+        event, guesses: state.wallGate?.guesses, roll: state.wallGate?.roll,
       }),
     }),
   };
   P(room, "A").connected = false;
   withRoll(3, () => publishRoomUpdate(io, room, "roomUpdate"));
-  assert.deepEqual(updates.get("sock-B"), [{ event: "roomUpdate", guess: 3, roll: null }]);
-  assert.equal(load(room.id)?.wallGate?.guess, 3);
+  assert.deepEqual(updates.get("sock-B"), [{ event: "roomUpdate", guesses: [3], roll: null }]);
+  assert.deepEqual(load(room.id)?.wallGate?.guesses, [3]);
 
   P(room, "B").connected = false;
   updates.get("sock-C").length = 0;
   withRoll(3, () => publishRoomUpdate(io, room, "roomUpdate"));
-  assert.deepEqual(updates.get("sock-C"), [{ event: "roomUpdate", guess: 3, roll: 3 }]);
+  assert.deepEqual(updates.get("sock-C"), [{ event: "roomUpdate", guesses: [3], roll: 3 }]);
   assert.equal(load(room.id)?.wallGate?.roll, 3);
 });
 

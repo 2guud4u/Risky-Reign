@@ -120,15 +120,15 @@ describe('pending action surfaces', () => {
       turnState: { ...beforeSeven.turnState, phase: 'Action' },
       roll: { die1: 3, die2: 2 },
       wallGate: {
-        soldierId: 'scout', edgeId: 'wall', targetVertexId: 'road',
-        crosserName: roller.name, wallOwnerName: observer.name, guess: null, roll: null,
+        id: 'test-gate', soldierIds: ['scout'], edgeId: 'wall', targetVertexId: 'road',
+        crosserName: roller.name, wallOwnerName: observer.name, guesses: null, roll: null,
       },
     };
     show(guessing, roller);
     expect(activeDialog('Wall gate')?.querySelector('button[title="Guess 4"]')).toBeTruthy();
     expect(host.textContent).toContain('guess the die to try to cross');
 
-    const rolling: PublicGameRoom = { ...guessing, wallGate: { ...guessing.wallGate!, guess: 4 } };
+    const rolling: PublicGameRoom = { ...guessing, wallGate: { ...guessing.wallGate!, guesses: [4] } };
     show(rolling, roller);
     expect(activeDialog('Wall gate')?.querySelector('button[title="Guess 4"]')).toBeNull();
     expect(host.textContent).toContain('Waiting for Sol to roll the wall gate');

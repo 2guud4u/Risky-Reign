@@ -57,12 +57,12 @@ export function pendingActions(room: PendingFields): PendingAction[] {
     out.push({ kind: 'discards', player });
   }
   if (room.wallGate && room.wallGate.roll === null) {
-    // Until the guess lands it is the crosser's prompt; afterwards the wall
+    // Until the guesses land it is the crosser's prompt; afterwards the wall
     // owner owes the resolving roll. A resolved gate (roll set) isn't a
     // pending — it just lingers so clients can show the outcome.
     out.push({
       kind: 'wallGate',
-      player: room.wallGate.guess === null ? room.wallGate.crosserName : room.wallGate.wallOwnerName,
+      player: room.wallGate.guesses === null ? room.wallGate.crosserName : room.wallGate.wallOwnerName,
     });
   }
   return out;

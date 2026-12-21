@@ -107,7 +107,7 @@ export function useWallGateFocus(): BoardFocusTarget | null {
   const { gate } = shown;
   const me = currentPlayer?.name;
   return {
-    eventId: `gate:${gate.soldierId}:${gate.edgeId}`,
+      eventId: `gate:${gate.id}`,
     participant: me === gate.crosserName || me === gate.wallOwnerName,
     point: { x, y },
     viewSize,
@@ -180,13 +180,21 @@ const WallGateBarInner: React.FC<WallGateBarProps> = ({ gate, step, mine, gateRo
               <NameChip name={gate.wallOwnerName} color={colorOf(gate.wallOwnerName)} mine={gate.wallOwnerName === me} />
             </span>
             <span className="text-2xs uppercase tracking-wide text-ink-muted font-semibold">
-              Wall gate · {soldier?.type === 'cannon' ? 'Cannon' : 'Soldier'} crossing
+              Wall gate · {n === 1 ? (soldier?.type === 'cannon' ? 'Cannon' : 'Soldier') : `${n} soldiers`} crossing
             </span>
           </h2>
           <div className="flex items-center gap-3">
             <div className="flex flex-col items-center gap-0.5">
-              <span className="text-2xs uppercase tracking-wide text-ink-muted font-semibold">Guess</span>
-              {gate.guess !== null ? <Dice value={gate.guess} size={36} circle /> : <DieSlot />}
+              <span className="text-2xs uppercase tracking-wide text-ink-muted font-semibold">Guess{es}</span>
+              {gate.guesses !== null ? (
+                <div className="flex gap-1">
+                  {gate.guesses.map((g, i) => (
+                    <Dice key={i} value={g} size={36} circle />
+                  ))}
+                </div>
+              ) : (
+                <DieSlot />
+              )}
             </div>
             <span className="text-ink-muted text-md font-bold">vs</span>
             <div className="flex flex-col items-center gap-0.5">
@@ -233,7 +241,10 @@ const WallGateBarInner: React.FC<WallGateBarProps> = ({ gate, step, mine, gateRo
           mine ? (
             <div className="flex flex-col md:flex-row md:items-center gap-2">
               <p className="m-0 text-sm text-ink-soft md:flex-1">
-                {gate.crosserName} guessed — roll the gate die to see if your wall holds.
+                {n === 1
+                  ? `${gate.crosserName} guessed — roll the gate die to see if your wall holds.`
+                  : `${gate.crosserName} picked ${n} numbers. Roll once for everyone.`
+                }
               </p>
               <Button variant="primary" onClick={() => tray.throwNow(gateRollId)} className="md:w-auto w-full">
                 Roll the gate die
@@ -280,14 +291,14 @@ const WallGatePrompt: React.FC<{ presentation: PendingPresentation['wallGate'] }
           values={[gate.roll]}
           looks={[dieLook(colorOf(gate.wallOwnerName) ?? C['board.fallback'])]}
           canThrow={presentation.step === 'roll' && presentation.mine}
-          onThrow={() => rollWallGate()}
+          onThrow={() => rollWallGate(gate.id)}
           label="Throw the gate die"
         />
       )}
       <AnimatePresence>
         {gate && presentation && (
           <WallGateBarInner
-            key={`${gate.soldierId}:${gate.edgeId}`}
+            key={gate.id}
             gate={gate}
             step={presentation.step}
             mine={presentation.mine}

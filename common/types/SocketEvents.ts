@@ -153,10 +153,12 @@ export interface ClientToServerEvents {
    *  played): the record clears and the board unfreezes. */
   continueCannonShot: (data: { roomId: string }) => void;
   upgradeRoadToWall: (data: { roomId: string; edgeId: string }) => void;
-  /** The crosser submits their 1-6 guess for a pending wall gate. */
-  wallGuess: (data: { roomId: string; guess: number }) => void;
+  /** Cross an enemy wall with multiple soldiers: opens a group gate. */
+  crossWall: (data: { roomId: string; soldierIds: string[]; targetVertexId: string }) => void;
+  /** The crosser submits a 1-6 guess per soldier for a pending wall gate. */
+  wallGuess: (data: { roomId: string; gateId: string; guesses: number[] }) => void;
   /** The wall owner resolves the pending gate (server rolls the d6). */
-  rollWallGate: (data: { roomId: string }) => void;
+  rollWallGate: (data: { roomId: string; gateId: string }) => void;
   buildShip: (data: { roomId: string; vertexId: string }) => void;
   moveShip: (data: { roomId: string; shipId: string; vertexId: string }) => void;
   embarkSoldier: (data: { roomId: string; soldierId: string; shipId: string }) => void;

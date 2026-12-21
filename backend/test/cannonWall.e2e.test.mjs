@@ -530,23 +530,23 @@ test("enemy soldier crossing an enemy wall does NOT move; opens wallGate with gu
   const s = soldier(room, "A", a, { stationed: true });
   assert.equal(run(room, "moveSoldier", "A", { soldierId: s.id, targetVertexId: b }).error, undefined);
   assert.ok(room.wallGate, "gate should open");
-  assert.equal(room.wallGate.guess, null);
+  assert.equal(room.wallGate.guesses, null);
   assert.equal(s.vertexId, a, "soldier did NOT move — held at the gate");
 
   // out-of-range / non-integer guesses refused
-  assert.equal(run(room, "wallGuess", "A", { guess: 0 }).error, "Guess must be a whole number from 1 to 6");
-  assert.equal(run(room, "wallGuess", "A", { guess: 7 }).error, "Guess must be a whole number from 1 to 6");
-  assert.equal(run(room, "wallGuess", "A", { guess: 3.5 }).error, "Guess must be a whole number from 1 to 6");
+  assert.equal(run(room, "wallGuess", "A", { gateId: room.wallGate.id, guesses: [0] }).error, "Guess must be a whole number from 1 to 6");
+  assert.equal(run(room, "wallGuess", "A", { gateId: room.wallGate.id, guesses: [7] }).error, "Guess must be a whole number from 1 to 6");
+  assert.equal(run(room, "wallGuess", "A", { gateId: room.wallGate.id, guesses: [3.5] }).error, "Guess must be a whole number from 1 to 6");
   // wall owner cannot guess (crosser only)
-  assert.equal(run(room, "wallGuess", "B", { guess: 3 }).error, "You are not the one crossing");
+  assert.equal(run(room, "wallGuess", "B", { gateId: room.wallGate.id, guesses: [3] }).error, "You are not the one crossing");
   // wall owner cannot roll before the guess
-  assert.equal(run(room, "rollWallGate", "B").error, "Wait for the crosser to guess first");
+  assert.equal(run(room, "rollWallGate", "B", { gateId: room.wallGate.id }).error, "Wait for the crosser to guess first");
   // crosser cannot roll the gate
-  assert.equal(run(room, "rollWallGate", "A").error, "Only the wall owner rolls the gate");
+  assert.equal(run(room, "rollWallGate", "A", { gateId: room.wallGate.id }).error, "Only the wall owner rolls the gate");
 
   // guess in, then a MISS (roll 4 vs guess 3): soldier stays, action spent
-  assert.equal(run(room, "wallGuess", "A", { guess: 3 }).error, undefined);
-  withRoll(4, () => assert.equal(run(room, "rollWallGate", "B").error, undefined));
+  assert.equal(run(room, "wallGuess", "A", { gateId: room.wallGate.id, guesses: [3] }).error, undefined);
+  withRoll(4, () => assert.equal(run(room, "rollWallGate", "B", { gateId: room.wallGate.id }).error, undefined));
   assert.equal(room.wallGate.roll, 4);
   assert.equal(s.vertexId, a, "miss: soldier stays");
   assert.ok(room.turnState.soldiersActedThisTurn.includes(s.id), "miss still spends the action");
@@ -557,8 +557,8 @@ test("enemy soldier crossing an enemy wall does NOT move; opens wallGate with gu
   road(room, "B", c, d, true);
   const s2 = soldier(room, "A", c, { stationed: true });
   assert.equal(run(room, "moveSoldier", "A", { soldierId: s2.id, targetVertexId: d }).error, undefined);
-  assert.equal(run(room, "wallGuess", "A", { guess: 2 }).error, undefined);
-  withRoll(2, () => assert.equal(run(room, "rollWallGate", "B").error, undefined));
+  assert.equal(run(room, "wallGuess", "A", { gateId: room.wallGate.id, guesses: [2] }).error, undefined);
+  withRoll(2, () => assert.equal(run(room, "rollWallGate", "B", { gateId: room.wallGate.id }).error, undefined));
   assert.equal(s2.vertexId, d, "match: soldier crosses");
   assert.equal(s2.stationed, false, "crossing clears the stationed flag");
   assert.ok(room.turnState.soldiersActedThisTurn.includes(s2.id), "cross spends the action");
@@ -723,8 +723,8 @@ test("upgradeRoadToWall and a wall-gate cross have undo entries; a cannon shot a
     road(room, "B", a, b, true);
     const s = soldier(room, "A", a);
     assert.equal(run(room, "moveSoldier", "A", { soldierId: s.id, targetVertexId: b }).error, undefined);
-    assert.equal(run(room, "wallGuess", "A", { guess: 2 }).error, undefined);
-    withRoll(2, () => run(room, "rollWallGate", "B"));
+    assert.equal(run(room, "wallGuess", "A", { gateId: room.wallGate.id, guesses: [2] }).error, undefined);
+    withRoll(2, () => run(room, "rollWallGate", "B", { gateId: room.wallGate.id }));
     assert.ok(room.turnState.undoLog.some((e) => e.kind === "wallGateCross"));
   }
   // a cannon (duel) shot clears the undo log — nothing before it is undoable
@@ -813,10 +813,10 @@ test("PROBE: applyRollWallGate when board.soldiers[gate.soldierId] is missing nu
   road(room, "B", a, b, true);
   const s = soldier(room, "A", a);
   assert.equal(run(room, "moveSoldier", "A", { soldierId: s.id, targetVertexId: b }).error, undefined);
-  assert.equal(run(room, "wallGuess", "A", { guess: 3 }).error, undefined);
+  assert.equal(run(room, "wallGuess", "A", { gateId: room.wallGate.id, guesses: [3] }).error, undefined);
   // The crosser is deleted before the wall owner rolls.
   delete room.board.soldiers[s.id];
-  const r = withRoll(3, () => run(room, "rollWallGate", "B"));
+  const r = withRoll(3, () => run(room, "rollWallGate", "B", { gateId: room.wallGate.id }));
   assert.equal(r.error, undefined);
   assert.equal(room.wallGate, null, "gate cleared when the soldier is gone");
   assert.equal(room.turnState.soldiersActedThisTurn.includes(s.id), false, "no dangling action for a deleted soldier");

@@ -61,7 +61,7 @@ function wallGateOf(room: PublicGameRoom, me: string | undefined, held: WallGate
   const action = gate === room.wallGate ? pendingActions(room).find((a) => a.kind === 'wallGate') : undefined;
   return {
     gate,
-    step: action ? (gate.guess === null ? 'guess' : 'roll') : 'result',
+    step: action ? (gate.guesses === null ? 'guess' : 'roll') : 'result',
     mine: !!action && action.player === me,
   };
 }
@@ -159,10 +159,17 @@ export function presentPendingActions(room: PublicGameRoom, player: PublicPlayer
     }
     if (wallGate && wallGate.step !== 'result') {
       const { gate, step, mine } = wallGate;
+      const n = gate.soldierIds.length;
       const text = step === 'guess' ? (mine
-        ? `Your soldier is held at ${gate.wallOwnerName}'s wall — guess the die to try to cross.`
-        : `${gate.crosserName} is guessing at ${gate.wallOwnerName}'s wall gate`) : (mine
-        ? `${gate.crosserName} guessed ${gate.guess} — roll the gate die.`
+        ? n === 1
+          ? `Your soldier is held at ${gate.wallOwnerName}'s wall — guess the die to try to cross.`
+          : `Your ${n} soldiers are held at ${gate.wallOwnerName}'s wall — pick one number per soldier.`
+        : n === 1
+          ? `${gate.crosserName} is guessing at ${gate.wallOwnerName}'s wall gate`
+          : `${gate.crosserName} is choosing numbers for ${n} soldiers.`) : (mine
+        ? n === 1
+          ? `${gate.crosserName} guessed ${gate.guesses?.[0]} — roll the gate die.`
+          : `${gate.crosserName} picked ${n} numbers. Roll once for everyone.`
         : `Waiting for ${gate.wallOwnerName} to roll the wall gate`);
       notices.push({ key: 'wall-gate', mine, text });
     }

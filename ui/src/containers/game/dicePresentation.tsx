@@ -48,7 +48,7 @@ interface Active {
 // Moved here unchanged from WallGatePrompt / BattleScene / CannonScene so
 // the classifier and every DiceRoll surface agree on one id per die.
 
-const wallGateRollId = (gate: WallGateState) => `wall-gate:${gate.soldierId}`;
+const wallGateRollId = (gate: WallGateState) => `wall-gate:${gate.id}`;
 
 const rollIdFor = (battle: BattleState, soldierId: string) =>
   `battle:${battle.vertexId}:${battle.round}:${soldierId}`;
@@ -68,7 +68,7 @@ export { wallGateRollId, rollIdFor, targetOf, duelRollId, wallRollId };
 
 /** Two gate records describe the same pending/rolled gate (not a replacement). */
 export const sameGate = (a: WallGateState, b: WallGateState) =>
-  a.soldierId === b.soldierId && a.edgeId === b.edgeId && a.guess === b.guess;
+  a.id === b.id && a.edgeId === b.edgeId;
 
 const sameShot = (a: CannonShotState, b: CannonShotState): boolean =>
   (a.kind === 'wall'
@@ -104,11 +104,11 @@ export function resolvedRoll(
   if (before.turnState.phase === 'Dice' && rb && ra && (rb.die1 === null || rb.die2 === null) && ra.die1 !== null && ra.die2 !== null) {
     return { kind: 'turn', faces: new Map([[turnId, [ra.die1, ra.die2]]]) };
   }
-  // Wall gate: same soldier and edge, guess in, roll arrives. The guess
+  // Wall gate: same gate id, guesses in, roll arrives. The guess
   // selection alone is not a throw.
   const gb = before.wallGate;
   const ga = after.wallGate;
-  if (gb && ga && gb.guess !== null && gb.roll === null && ga.roll !== null && sameGate(gb, ga)) {
+  if (gb && ga && gb.guesses !== null && gb.roll === null && ga.roll !== null && sameGate(gb, ga)) {
     return { kind: 'gate', faces: new Map([[wallGateRollId(ga), [ga.roll]]]) };
   }
   // Cannon: the record that was pending becomes resolved.

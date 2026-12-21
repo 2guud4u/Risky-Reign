@@ -402,12 +402,12 @@ const gateBoard = gateRoom.board!;
 const guessingGate: PublicGameRoom = {
   ...gateRoom,
   wallGate: {
-    soldierId: 'scout', edgeId: 'ab', targetVertexId: 'b',
-    crosserName: roller.name, wallOwnerName: observer.name, guess: null, roll: null,
+    id: 'test-gate', soldierIds: ['scout'], edgeId: 'ab', targetVertexId: 'b',
+    crosserName: roller.name, wallOwnerName: observer.name, guesses: null, roll: null,
   },
 };
 
-const guessedGate: PublicGameRoom = { ...guessingGate, wallGate: { ...guessingGate.wallGate!, guess: 4 } };
+const guessedGate: PublicGameRoom = { ...guessingGate, wallGate: { ...guessingGate.wallGate!, guesses: [4] } };
 
 const crossedGate: PublicGameRoom = {
   ...guessedGate,

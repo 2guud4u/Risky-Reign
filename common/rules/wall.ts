@@ -73,40 +73,46 @@ export function applyUpgradeRoadToWall(room: GameRoom, player: Player, edgeId: E
 }
 
 /**
- * Guess check: the crosser owes a 1-6 guess on the pending wall gate.
+ * Guess check: the crosser owes a 1-6 guess per soldier on the pending wall gate.
  */
-export function canWallGuess(room: GameRoom, player: Player, guess: number): BuildCheck {
+export function canWallGuess(room: GameRoom, player: Player, gateId: string, guesses: number[]): BuildCheck {
   if (!room.wallsEnabled) return fail('Walls are disabled in this game');
   const gate = room.wallGate;
   if (!gate) return fail('No wall gate is pending');
+  if (gate.id !== gateId) return fail('This wall crossing is no longer active');
   if (gate.crosserName !== player.name) return fail('You are not the one crossing');
-  if (gate.guess !== null || gate.roll !== null) return fail('A guess is already in — the wall owner must roll');
-  if (!Number.isInteger(guess) || guess < 1 || guess > 6)
-    return fail('Guess must be a whole number from 1 to 6');
+  if (gate.guesses !== null || gate.roll !== null) return fail('A guess is already in — the wall owner must roll');
+  if (!Array.isArray(guesses)) return fail('Choose one number per soldier');
+  if (guesses.length !== gate.soldierIds.length) return fail('Choose one number per soldier');
+  for (const guess of guesses) {
+    if (!Number.isInteger(guess) || guess < 1 || guess > 6)
+      return fail('Guess must be a whole number from 1 to 6');
+  }
   return pass;
 }
 
-export function applyWallGuess(room: GameRoom, _player: Player, guess: number): void {
-  room.wallGate!.guess = guess;
+export function applyWallGuess(room: GameRoom, _player: Player, guesses: number[]): void {
+  room.wallGate!.guesses = guesses;
 }
 
 /**
- * Wall-owner roll check: once the guess is in, the wall owner resolves the
+ * Wall-owner roll check: once the guesses are in, the wall owner resolves the
  * gate (the server supplies the d6 roll to `applyRollWallGate`).
  */
-export function canRollWallGate(room: GameRoom, player: Player): BuildCheck {
+export function canRollWallGate(room: GameRoom, player: Player, gateId: string): BuildCheck {
   if (!room.wallsEnabled) return fail('Walls are disabled in this game');
   const gate = room.wallGate;
   if (!gate) return fail('No wall gate is pending');
+  if (gate.id !== gateId) return fail('This wall crossing is no longer active');
   if (gate.wallOwnerName !== player.name) return fail('Only the wall owner rolls the gate');
   if (gate.roll !== null) return fail('The gate already resolved');
-  if (gate.guess === null) return fail('Wait for the crosser to guess first');
+  if (gate.guesses === null) return fail('Wait for the crosser to guess first');
   return pass;
 }
 
 /**
- * Apply the resolving roll: a match moves the soldier onto the target vertex
- * (undoable crossing); a miss leaves it in place. The soldier's action is
+ * Apply the resolving roll: matches move soldiers onto the target vertex
+ * (undoable crossing); misses leave them in place. Each soldier's action is
  * consumed either way. The gate keeps the roll on record briefly (cleared
  * server-side after WALL_GATE_REVEAL_MS) so every client can show the
  * outcome before it disappears.
@@ -115,28 +121,39 @@ export function applyRollWallGate(
   room: GameRoom,
   _player: Player,
   roll: number
-): { roll: number; crossed: boolean } {
+): void {
   const board = room.board!;
   const gate = room.wallGate!;
-  const soldier = board.soldiers[gate.soldierId];
-  const crossed = gate.guess === roll;
+  
+  // If any participant is missing at resolution, clear the gate without partial effects.
+  for (const soldierId of gate.soldierIds) {
+    if (!board.soldiers[soldierId]) {
+      room.wallGate = null;
+      return;
+    }
+  }
+  
   gate.roll = roll;
-  if (!soldier) {
-    room.wallGate = null;
-    return { roll, crossed: false };
+  
+  // Iterate in gate order, spend each action exactly once.
+  for (let i = 0; i < gate.soldierIds.length; i++) {
+    const soldierId = gate.soldierIds[i];
+    const soldier = board.soldiers[soldierId];
+    const crossed = gate.guesses![i] === roll;
+    
+    if (crossed) {
+      room.turnState.undoLog.push({
+        kind: 'wallGateCross',
+        soldierId: soldier.id,
+        originalVertexId: soldier.vertexId,
+        wasStationed: soldier.stationed,
+      });
+      soldier.vertexId = gate.targetVertexId;
+      soldier.stationed = false; // crossing out of a garrison clears the flag
+    }
+    
+    room.turnState.soldiersActedThisTurn.push(soldierId);
   }
-  if (crossed) {
-    room.turnState.undoLog.push({
-      kind: 'wallGateCross',
-      soldierId: soldier.id,
-      originalVertexId: soldier.vertexId,
-      wasStationed: soldier.stationed,
-    });
-    soldier.vertexId = gate.targetVertexId;
-    soldier.stationed = false; // crossing out of a garrison clears the flag
-  }
-  room.turnState.soldiersActedThisTurn.push(gate.soldierId);
-  return { roll, crossed };
 }
 
 export const WALL_UNDO: Pick<UndoRules, 'upgradeRoadToWall' | 'wallGateCross'> = {

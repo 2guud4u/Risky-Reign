@@ -115,17 +115,23 @@ export const soldierActions = (
       seen.add(direction);
       const blocked = destination.kind === 'blocked';
       const gate = destination.kind === 'wallGate';
+      const soldierIds = destination.kind === 'blocked' ? [] : destination.soldierIds;
+      const n = soldierIds.length;
       choices.push({
         key: `move-${direction.toLowerCase()}`,
         icon: 'move',
-        label: gate ? `Attempt Wall gate to ${direction}`
+        label: gate ? `Wall gate ${direction} · ${n} soldiers`
           : blocked ? `Move ${direction}`
-          : `Move ${destination.soldierIds.length} to ${direction}`,
-        costText: gate ? '1 soldier · pick a number' : '1 action each',
+          : `Move ${n} to ${direction}`,
+        costText: gate ? '1 guess and 1 action each' : '1 action each',
         check: blocked ? { allowed: false, reason: destination.reason } : ALLOWED,
         run: () => {
           if (destination.kind === 'blocked') return;
-          for (const id of destination.soldierIds) emit.moveSoldier(id, destination.vertexId);
+          if (gate) {
+            emit.crossWall(destination.soldierIds, destination.vertexId);
+          } else {
+            for (const id of destination.soldierIds) emit.moveSoldier(id, destination.vertexId);
+          }
         },
         direction,
         angle: directionAngleOf(vertex, target),

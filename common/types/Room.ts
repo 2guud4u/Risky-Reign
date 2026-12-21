@@ -104,26 +104,28 @@ export interface DevCardChoice {
  */
 export type DiscardState = Record<string, number>;
 /**
- * Pending wall-gate crossing. While set, a soldier trying to move across an
- * enemy wall is held: the crosser first submits a 1-6 guess via `wallGuess`,
- * then the wall owner resolves it with `rollWallGate` (server rolls a d6 —
- * guess match = the soldier crosses, miss = it stays; the action is consumed
- * either way).
+ * Pending wall-gate crossing. While set, soldiers trying to move across an
+ * enemy wall are held: the crosser first submits a 1-6 guess per soldier via
+ * `wallGuess`, then the wall owner resolves it with `rollWallGate` (server
+ * rolls a d6 — matching soldiers cross, non-matching stay; each action is
+ * consumed either way).
  */
 export interface WallGateState {
-  /** Soldier attempting the crossing. */
-  soldierId: string;
+  /** Unique identifier for this gate encounter. */
+  id: string;
+  /** Soldiers attempting the crossing (ordered, nonempty, unique). */
+  soldierIds: string[];
   /** The walled edge being crossed. */
   edgeId: string;
-  /** Where the soldier lands if the guess matches. */
+  /** Where soldiers land if their guesses match the roll. */
   targetVertexId: string;
-  /** The crosser's 1-6 guess (null until `wallGuess`). */
-  guess: number | null;
+  /** Per-soldier 1-6 guesses (all or none; null until `wallGuess`). */
+  guesses: number[] | null;
   /** The resolving roll once the owner (or the server) has rolled; a non-null
       roll means the gate is resolved and lingers briefly so everyone sees the
       outcome before it's cleared. */
   roll: number | null;
-  /** Player moving the soldier (submits the guess). */
+  /** Player moving the soldiers (submits the guesses). */
   crosserName: string;
   /** Owner of the wall (triggers the resolving roll). */
   wallOwnerName: string;

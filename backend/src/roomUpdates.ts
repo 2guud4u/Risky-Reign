@@ -192,7 +192,7 @@ function syncCannonShotTimer(io: GameServer, room: GameRoom, blocked: boolean): 
 }
 
 function wallGateStep(gate: WallGateState): WallGateStep {
-  return gate.roll !== null ? 'reveal' : gate.guess === null ? 'guess' : 'roll';
+  return gate.roll !== null ? 'reveal' : gate.guesses === null ? 'guess' : 'roll';
 }
 
 function wallGateSeat(
@@ -206,11 +206,12 @@ function wallGateSeat(
 
 function answerWallGate(room: GameRoom, seat: Player, step: 'guess' | 'roll'): boolean {
   if (step === 'guess') {
-    const guess = rollDie();
-    if (!canWallGuess(room, seat, guess).allowed) return false;
-    applyWallGuess(room, seat, guess);
+    // Generate guesses for all soldiers in the gate.
+    const guesses = room.wallGate!.soldierIds.map(() => rollDie());
+    if (!canWallGuess(room, seat, room.wallGate!.id, guesses).allowed) return false;
+    applyWallGuess(room, seat, guesses);
   } else {
-    if (!canRollWallGate(room, seat).allowed) return false;
+    if (!canRollWallGate(room, seat, room.wallGate!.id).allowed) return false;
     applyRollWallGate(room, seat, rollDie());
   }
   return true;

@@ -142,6 +142,7 @@ export function useBoardActions(): { actions: BubbleAction[]; resetKey: string; 
     upgradeSettlementToCity: socket.upgradeSettlementToCity,
     recruitSoldier: socket.recruitSoldier,
     moveSoldier: socket.moveSoldier,
+    crossWall: socket.crossWall,
     healSoldier: socket.healSoldier,
     startAttack: socket.startAttack,
     captureSettlement: socket.captureSettlement,

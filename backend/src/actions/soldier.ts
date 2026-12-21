@@ -24,7 +24,7 @@ import {
   type UndoRules,
 } from 'common';
 import type { ActionEntry } from '../dispatch';
-import { fail } from './shared';
+import { fail, newId } from './shared';
 import { freezeWhileBusy } from './boardFreeze';
 
 export const SOLDIER_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
@@ -48,15 +48,7 @@ export const SOLDIER_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
       if (soldier && room.wallsEnabled) {
         const gate = moveCrossesWall(board, soldier, targetVertexId);
         if (gate) {
-          room.wallGate = {
-            soldierId,
-            edgeId: gate.edgeId,
-            targetVertexId,
-            guess: null,
-            roll: null,
-            crosserName: currentPlayer.name,
-            wallOwnerName: gate.wallOwnerName,
-          };
+          openWallGate(room, currentPlayer, [soldierId], targetVertexId, gate);
           return;
         }
       }
@@ -78,6 +70,44 @@ export const SOLDIER_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
       // Each soldier gets one action per Action phase (Rules.md "One action per
       // action phase").
       turnState.soldiersActedThisTurn.push(soldierId);
+    },
+  },
+
+  crossWall: {
+    run: (
+      room: GameRoom,
+      currentPlayer: Player,
+      { soldierIds, targetVertexId }: { roomId: string; soldierIds: string[]; targetVertexId: string }
+    ) => {
+      const board = room.board;
+      if (!board) return fail('Game board is not available');
+      if (!Array.isArray(soldierIds) || soldierIds.length < 2) return fail('Pick at least two different soldiers');
+      const uniqueIds = [...new Set(soldierIds)];
+      if (uniqueIds.length !== soldierIds.length) return fail('Pick at least two different soldiers');
+
+      // Validate all soldiers can move to the target and check they share an origin.
+      const originIds = new Set<string>();
+      for (const soldierId of uniqueIds) {
+        const soldier = board.soldiers[soldierId];
+        if (!soldier) return fail('Choose soldiers crossing the same enemy wall');
+        if (soldier.type !== 'infantry') return fail('Choose soldiers crossing the same enemy wall');
+        originIds.add(soldier.vertexId);
+
+        const check = canMoveSoldierTo(board, room.turnState, currentPlayer.name, soldierId, targetVertexId);
+        if (!check.allowed) return fail(check.reason ?? 'Cannot move soldier there');
+      }
+
+      if (originIds.size !== 1) return fail('Choose soldiers crossing the same enemy wall');
+      const originId = [...originIds][0];
+      if (originId === targetVertexId) return fail('Choose soldiers crossing the same enemy wall');
+
+      // Check that the move crosses an enemy wall.
+      const soldier = board.soldiers[uniqueIds[0]];
+      if (!room.wallsEnabled) return fail('Walls are disabled in this game');
+      const gate = moveCrossesWall(board, soldier, targetVertexId);
+      if (!gate) return fail('Choose soldiers crossing the same enemy wall');
+
+      openWallGate(room, currentPlayer, uniqueIds, targetVertexId, gate);
     },
   },
 
@@ -175,7 +205,7 @@ export const SOLDIER_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
       turnState.soldiersActedThisTurn.push(soldierId);
     },
   },
-}, ['moveSoldier', 'captureSettlement', 'healSoldier', 'fightRobber']);
+}, ['moveSoldier', 'crossWall', 'captureSettlement', 'healSoldier', 'fightRobber']);
 
 export const SOLDIER_UNDO: Pick<UndoRules, 'moveSoldier'> = {
   moveSoldier: {
@@ -187,3 +217,27 @@ export const SOLDIER_UNDO: Pick<UndoRules, 'moveSoldier'> = {
     },
   },
 };
+
+/**
+ * Open a wall gate for the specified soldiers crossing the enemy wall.
+ * Initializes both guesses and roll to null. Generates a unique ID for this
+ * encounter. No action is spent or move made on open.
+ */
+export function openWallGate(
+  room: GameRoom,
+  player: Player,
+  soldierIds: string[],
+  targetVertexId: string,
+  gate: NonNullable<ReturnType<typeof moveCrossesWall>>
+): void {
+  room.wallGate = {
+    id: newId('gate'),
+    soldierIds,
+    edgeId: gate.edgeId,
+    targetVertexId,
+    guesses: null,
+    roll: null,
+    crosserName: player.name,
+    wallOwnerName: gate.wallOwnerName,
+  };
+}

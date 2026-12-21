@@ -119,10 +119,9 @@ export function soldierMovesFrom(
         continue;
       }
       movers.push(id);
-      // All eligible movers here share an owner and origin. A gate can take only the first.
-      if (movers.length === 1 && room.wallsEnabled && moveCrossesWall(board, soldier, vertexId)) {
+      // All eligible movers here share an owner and origin. Check if any cross a wall.
+      if (room.wallsEnabled && moveCrossesWall(board, soldier, vertexId)) {
         kind = 'wallGate';
-        break;
       }
     }
     targets.push(movers.length ? { vertexId, kind, soldierIds: movers }

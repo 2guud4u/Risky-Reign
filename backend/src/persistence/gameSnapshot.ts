@@ -1,4 +1,4 @@
-import { GameRoom, Player, restoreResolvedRound } from 'common';
+import { GameRoom, Player, WallGateState, restoreResolvedRound } from 'common';
 import { DEV_PRESET } from '../devPreset';
 
 /**
@@ -13,7 +13,7 @@ import { DEV_PRESET } from '../devPreset';
  * a `migrate` arm when a rules change alters what must be persisted.
  */
 
-export const SNAPSHOT_VERSION = 8;
+export const SNAPSHOT_VERSION = 9;
 
 /** Persistent player: identity + game state + seat token (kept so a live
     socket's saved token still re-attaches after a server restart). Runtime
@@ -185,6 +185,21 @@ export function migrate(snapshot: unknown, fromVersion: number): GameSnapshot {
     // initiation counters start empty and rebuild on the first broadcast.
     if (snap && typeof snap === 'object' && 'battlesWon' in snap) {
       delete (snap as Record<string, unknown>).battlesWon;
+    }
+  }
+  if (fromVersion <= 8 && snap.wallGate) {
+    // v8 → v9: wall gate gains `id` and per-soldier `guesses` array. Migrate
+    // a non-null old gate with its single soldierId/guess into the new shape.
+    type LegacyWallGate = WallGateState & { soldierId?: string; guess?: number | null };
+    const legacyGate = snap.wallGate as LegacyWallGate;
+    if (legacyGate.soldierId) {
+      const { soldierId, guess, ...rest } = legacyGate;
+      snap.wallGate = {
+        ...rest,
+        id: `legacy:${soldierId}:${legacyGate.edgeId}`,
+        soldierIds: [soldierId],
+        guesses: guess == null ? null : [guess],
+      };
     }
   }
   return snap;

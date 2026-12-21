@@ -25,6 +25,7 @@ export interface BoardActionEmit {
   upgradeSettlementToCity: (vertexId: string) => void;
   recruitSoldier: (vertexId: string) => void;
   moveSoldier: (soldierId: string, targetVertexId: string) => void;
+  crossWall: (soldierIds: string[], targetVertexId: string) => void;
   healSoldier: (soldierId: string, payWith?: ResourceKey) => void;
   startAttack: (soldierIds: string[], targetVertexId: string, defenderName?: string) => void;
   captureSettlement: (soldierId: string, vertexId: string) => void;

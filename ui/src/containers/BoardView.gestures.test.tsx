@@ -76,8 +76,8 @@ const robberHexes = domainToPresentation(robberBoard, PROJ_SIZE).hexes;
 const placementRoom: PublicGameRoom = { ...room, board: robberBoard, robberMove: { player: me.name, reason: 'seven' } };
 const wonRobberRoom: PublicGameRoom = { ...room, board: robberBoard, robberDefeatedBy: { playerName: me.name, fromHexId: 'origin' } };
 const wallGate = {
-  soldierId: 'mine', edgeId: 'ab', targetVertexId: 'b', crosserName: me.name, wallOwnerName: opponent.name,
-  guess: null, roll: null,
+  id: 'test-gate', soldierIds: ['mine'], edgeId: 'ab', targetVertexId: 'b', crosserName: me.name, wallOwnerName: opponent.name,
+  guesses: null, roll: null,
 };
 const crewBoard: Board = {
   ...board,

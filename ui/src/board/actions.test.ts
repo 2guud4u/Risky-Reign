@@ -183,14 +183,15 @@ it('offers group movement along a road but only one attempt at an enemy Wall gat
     emit: {
       ...emit,
       moveSoldier: (id, target) => { moves.push(`${id}@${target}`); },
+      crossWall: (ids, target) => { moves.push(`cross@${ids.join(',')}@${target}`); },
       setSelectedSoldierIds: () => {},
     },
   });
   const choices = actions.find((a) => a.key === 'move')?.choices ?? [];
   const usable = choices.filter((c) => c.check.allowed);
-  expect(usable.map((c) => c.label)).toEqual(['Move 2 to E', 'Attempt Wall gate to W']);
+  expect(usable.map((c) => c.label)).toEqual(['Move 2 to E', 'Wall gate W · 2 soldiers']);
   for (const choice of usable) choice.run?.();
-  expect(moves).toEqual(['lead@C', 'wing@C', 'lead@W']);
+  expect(moves).toEqual(['lead@C', 'wing@C', 'cross@lead,wing@W']);
 });
 
 it('plots one sail per destination: shortest path, hops within the wind', () => {
