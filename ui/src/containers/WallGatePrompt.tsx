@@ -152,8 +152,23 @@ const WallGateBarInner: React.FC<WallGateBarProps> = ({ gate, step, mine, gateRo
   const held = useResultHeld(gateRollId) || tray.inFlight.has(gateRollId);
   const revealed = gate.roll !== null && !held;
   const me = currentPlayer?.name;
-  const soldier = gameRoom?.board?.soldiers[gate.soldierId];
-  const crossed = gate.guess === gate.roll;
+  // For multi-soldier gates, show the first soldier for display purposes.
+  const firstSoldierId = gate.soldierIds[0];
+  const soldier = gameRoom?.board?.soldiers[firstSoldierId];
+  const n = gate.soldierIds.length;
+  const es = n === 1 ? '' : 'es';
+  // Per-soldier: a soldier crosses when ITS guess matches the one roll.
+  const crossedCount = gate.guesses !== null && gate.roll !== null
+    ? gate.guesses.filter((g) => g === gate.roll).length
+    : 0;
+  // Draft guesses for the crosser's picker: one face per soldier, chosen
+  // independently; undefined entries stay "?" until picked.
+  const [draft, setDraft] = useState<(number | undefined)[]>(() => Array(n).fill(undefined));
+  const allPicked = draft.every((g) => g !== undefined);
+  const submit = (): void => {
+    if (draft.some((g) => g === undefined)) return;
+    wallGuess(gate.id, draft.filter((g): g is number => g !== undefined));
+  };
 
   return (
     <motion.div
@@ -192,6 +207,12 @@ const WallGateBarInner: React.FC<WallGateBarProps> = ({ gate, step, mine, gateRo
                     <Dice key={i} value={g} size={36} circle />
                   ))}
                 </div>
+              ) : step === 'guess' && mine && n > 1 ? (
+                <div className="flex gap-1">
+                  {draft.map((g, i) =>
+                    g === undefined ? <DieSlot key={i} /> : <Dice key={i} value={g} size={36} circle />
+                  )}
+                </div>
               ) : (
                 <DieSlot />
               )}
@@ -208,29 +229,70 @@ const WallGateBarInner: React.FC<WallGateBarProps> = ({ gate, step, mine, gateRo
         {step === 'result' && revealed && (
           <div
             className={`text-center rounded-md py-1.5 font-extrabold text-base ${
-              crossed ? 'bg-moss-pale text-moss-deep' : 'bg-clay-pale text-clay-deep'
+              crossedCount === n ? 'bg-moss-pale text-moss-deep' : 'bg-clay-pale text-clay-deep'
             }`}
           >
-            {crossed ? 'CROSSED — the soldier slips through' : 'HELD — the wall stands'}
+            {n === 1 
+              ? (crossedCount === 1 ? 'CROSSED — the soldier slips through' : 'HELD — the wall stands')
+              : `Rolled ${gate.roll} · ${crossedCount} of ${n} crossed`
+            }
           </div>
         )}
 
         {/* Controls — only the side that owes the next input sees them. */}
         {step === 'guess' && (
           mine ? (
-            <div className="flex flex-col md:flex-row md:items-center gap-2">
-              <p className="m-0 text-sm text-ink-soft md:flex-1">
-                Guess {gate.wallOwnerName}&rsquo;s roll — match and your soldier crosses;
-                miss and its action is spent anyway.
-              </p>
-              <div className="flex gap-1.5 flex-wrap justify-center">
-                {[1, 2, 3, 4, 5, 6].map((n) => (
-                  <Button key={n} variant="unstyled" onClick={() => wallGuess(n)} title={`Guess ${n}`}>
-                    <Dice value={n} size={40} circle />
-                  </Button>
-                ))}
+            n === 1 ? (
+              <div className="flex flex-col md:flex-row md:items-center gap-2">
+                <p className="m-0 text-sm text-ink-soft md:flex-1">
+                  Guess {gate.wallOwnerName}&rsquo;s roll — match and your soldier crosses; miss and its action is spent anyway.
+                </p>
+                <div className="flex gap-1.5 flex-wrap justify-center">
+                  {[1, 2, 3, 4, 5, 6].map((face) => (
+                    <Button key={face} variant="unstyled" onClick={() => wallGuess(gate.id, [face])} title={`Guess ${face}`}>
+                      <Dice value={face} size={40} circle />
+                    </Button>
+                  ))}
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="flex flex-col gap-2">
+                <p className="m-0 text-sm text-ink-soft">
+                  One roll decides everyone — pick a number per soldier; each matching soldier crosses, and all {n} spend an action.
+                </p>
+                {gate.soldierIds.map((soldierId, i) => {
+                  const s = gameRoom?.board?.soldiers[soldierId];
+                  const label = s?.type === 'cannon' ? 'Cannon' : `Soldier ${i + 1}`;
+                  return (
+                    <div key={soldierId} className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-2xs uppercase tracking-wide text-ink-muted font-semibold w-16 shrink-0">
+                        {label}
+                      </span>
+                      {[1, 2, 3, 4, 5, 6].map((face) => {
+                        const picked = draft[i] === face;
+                        return (
+                          <Button
+                            key={face}
+                            variant="unstyled"
+                            onClick={() => setDraft((d) => d.map((g, k) => (k === i ? face : g)))}
+                            title={`Guess ${face} for ${label}`}
+                            aria-pressed={picked}
+                            className={`rounded-full ${picked ? 'ring-2 ring-gold' : ''}`}
+                          >
+                            <Dice value={face} size={32} circle />
+                          </Button>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+                <div className="flex justify-end">
+                  <Button variant="primary" onClick={submit} disabled={!allPicked}>
+                    Lock in {n} guesses
+                  </Button>
+                </div>
+              </div>
+            )
           ) : (
             <p className="m-0 text-sm text-ink-muted italic">
               Waiting for {gate.crosserName} to guess the roll…
