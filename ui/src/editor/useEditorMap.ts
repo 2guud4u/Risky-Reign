@@ -101,7 +101,7 @@ export function useEditorMap(roomBoard: Board, onSaveBoard: BoardEditorProps['on
   };
 
   // The coast ring follows the map; dock indices are positions along it.
-  const coast = useMemo(() => computeCoastRing(map), [map]);
+  const { coast, pairStarts } = useMemo(() => computeCoastRing(map), [map]);
   const coastLen = coast.length;
 
   /** Move dock `i` so its span starts at coast index `to` (width kept). */
@@ -138,9 +138,9 @@ export function useEditorMap(roomBoard: Board, onSaveBoard: BoardEditorProps['on
   /** Re-roll the dock layout over the current coast (same 9-dock mix the
       server uses for fresh maps). */
   const randomizeDocks = useCallback(() => {
-    setDocks(randomDocks(coastLen));
+    setDocks(randomDocks(pairStarts));
     setSelectedDock(null); // indices churn; nothing to point at
-  }, [coastLen]);
+  }, [pairStarts]);
 
   /** Place a new dock at coast index `to` (len-1 span; occupied/invalid no-op). */
   const addDock = useCallback(
@@ -276,7 +276,8 @@ export function useEditorMap(roomBoard: Board, onSaveBoard: BoardEditorProps['on
   const applyChoice = (choice: BoardDraftChoice) => {
     if (typeof choice === 'string') {
       const next = choice === 'standard' ? standardBoardMap() : expansionBoardMap();
-      replaceDraft({ map: next, docks: randomDocks(computeCoastRing(next).length) });
+      const { pairStarts } = computeCoastRing(next);
+      replaceDraft({ map: next, docks: randomDocks(pairStarts) });
     } else {
       const next: EditorMap = {};
       for (const { coord, terrain, rollNumber } of choice.layouts) {

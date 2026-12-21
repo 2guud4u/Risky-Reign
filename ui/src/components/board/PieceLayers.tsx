@@ -18,10 +18,11 @@ import { C } from '../../theme';
  * border silhouette that goes under every road.
  */
 const RoadSprite: React.FC<{ edge: BoardEdgeRender; outlineOnly?: boolean }> = ({ edge, outlineOnly }) => {
-  // Hidden while a build animation stands in for the road (buildFx).
+  // Hidden while a build animation stands in for the road (buildFx) — except
+  // a wall pop: the wall stands ON the road, so the cobblestones stay put.
   const hidden = usePieceHidden(edge.id);
-  const { start, end, hasRoad, ownerColor, isSelectable } = edge;
-  if (!hasRoad || hidden) return null;
+  const { start, end, hasRoad, ownerColor, isSelectable, isWall } = edge;
+  if (!hasRoad || (hidden && !isWall)) return null;
   // The sprite is drawn in its own pixel units and scaled onto the edge.
   const scale = (Math.hypot(end.x - start.x, end.y - start.y) + 10) / ROAD_SPRITE_W;
   return (

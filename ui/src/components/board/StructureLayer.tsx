@@ -5,16 +5,15 @@ import { houseFrame } from '../../utils/boardPresentation';
 import { CITY_ART, SETTLEMENT_ART } from '../../utils/tintedArt';
 import { TintedSprite } from '../TintedSprite';
 import { usePieceHidden } from './buildFx';
-import { wallSpriteGeometry } from './wallSprite';
+import { WallGeometry, wallSpriteGeometry } from './wallSprite';
 import { C } from '../../theme';
 import { PIECE_OUTLINE_R } from './PieceOutline';
 
-/** Each road direction has a painted view with its base on the road midpoint. */
-const Wall: React.FC<{ edge: BoardEdgeRender }> = ({ edge }) => {
+/** Each road direction has a painted view; its base sits on the road at the
+ *  edge's wallFraction (beside a raised city: see `wallFraction`). */
+const Wall: React.FC<{ edge: BoardEdgeRender; geometry: WallGeometry }> = ({ edge, geometry: g }) => {
   const hidden = usePieceHidden(edge.id);
   if (hidden) return null;
-  const g = wallSpriteGeometry(edge.start, edge.end);
-  if (!g) return null;
   return (
     <TintedSprite
       art={g.art}
@@ -77,7 +76,7 @@ const Town: React.FC<{
 };
 
 type Structure =
-  | { kind: 'wall'; groundY: number; edge: BoardEdgeRender }
+  | { kind: 'wall'; groundY: number; edge: BoardEdgeRender; geometry: WallGeometry }
   | { kind: 'town'; groundY: number; vertex: BoardVertexRender };
 
 /**
@@ -101,7 +100,8 @@ export const StructureLayer = React.memo(function StructureLayer({
   const structures: Structure[] = [];
   for (const edge of edges) {
     if (edge.hasRoad && edge.isWall) {
-      structures.push({ kind: 'wall', groundY: (edge.start.y + edge.end.y) / 2, edge });
+      const g = wallSpriteGeometry(edge);
+      if (g) structures.push({ kind: 'wall', groundY: g.groundY, edge, geometry: g });
     }
   }
   for (const vertex of vertices) {
@@ -112,7 +112,7 @@ export const StructureLayer = React.memo(function StructureLayer({
     <>
       {structures.map((s) =>
         s.kind === 'wall' ? (
-          <Wall key={`w-${s.edge.id}`} edge={s.edge} />
+          <Wall key={`w-${s.edge.id}`} edge={s.edge} geometry={s.geometry} />
         ) : (
           <Town key={`t-${s.vertex.id}`} vertex={s.vertex} onClick={onVertexClick} onHover={onVertexHover} />
         ),

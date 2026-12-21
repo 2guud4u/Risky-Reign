@@ -52,11 +52,12 @@ function ProbeEdge({ id }: { id: string }) {
   return <g data-edge-id={id}>{hidden ? null : <image data-edge-probe />}</g>;
 }
 
+
 function Harness({ base }: { base: BoardUIState }) {
   return (
     <svg>
       <ProbeVertex id="A" />
-      <BuildAnimationLayer base={base} colorOf={colorOf} />
+      <BuildAnimationLayer base={base} colorOf={colorOf} edges={Object.values(base.edges)} />
     </svg>
   );
 }
@@ -112,23 +113,37 @@ describe('BuildAnimationLayer', () => {
     expect(document.querySelector('[data-vertex-id=A] image')).not.toBeNull();
   });
 
-  it('plays the road grow on a new road', async () => {
-    render(state({}, { E: edge('E') }));
-    render(state({}, { E: edge('E', { hasRoad: true, roadOwnerId: 'me' }) }));
-    const line = container.querySelector('line[stroke-dasharray]');
-    expect(line).not.toBeNull();
+  it('plays the road sprite wipe on a new road', async () => {
+    const harness = (base: BoardUIState) => (
+      <svg>
+        <ProbeEdge id="E" />
+        <BuildAnimationLayer base={base} colorOf={colorOf} edges={Object.values(base.edges)} />
+      </svg>
+    );
+    act(() => root.render(harness(state({}, { E: edge('E') }))));
+    expect(document.querySelector('[data-edge-probe]')).not.toBeNull();
+    act(() =>
+      root.render(
+        harness(state({}, { E: edge('E', { hasRoad: true, roadOwnerId: 'me' }) }))
+      )
+    );
+    // The real road sprite is suppressed while the wipe plays, and the
+    // stand-in mounts a masked sprite group.
+    expect(document.querySelector('[data-edge-probe]')).toBeNull();
+    const masked = container.querySelectorAll('svg g[mask]');
+    expect(masked.length).toBeGreaterThan(0);
     await act(async () => {
       vi.advanceTimersByTime(500);
       await Promise.resolve();
     });
-    expect(container.querySelector('line[stroke-dasharray]')).toBeNull();
+    expect(container.querySelector('[data-edge-probe]')).not.toBeNull();
   });
 
   it('plays the wall pop when a road is fortified into a wall', async () => {
     const harness = (base: BoardUIState) => (
       <svg>
         <ProbeEdge id="E" />
-        <BuildAnimationLayer base={base} colorOf={colorOf} />
+        <BuildAnimationLayer base={base} colorOf={colorOf} edges={Object.values(base.edges)} />
       </svg>
     );
     act(() => root.render(harness(state({}, { E: edge('E', { hasRoad: true, roadOwnerId: 'me' }) }))));

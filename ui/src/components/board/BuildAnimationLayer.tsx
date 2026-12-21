@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { BoardUIState } from 'common';
 import {
@@ -9,11 +9,11 @@ import {
   BUILD_ROAD_MS,
   BUILD_SETTLE_MS,
 } from '../../constants';
-import { houseFrame, isHexTopTip } from '../../utils/boardPresentation';
+import { houseFrame, isHexTopTip, roadTransform } from '../../utils/boardPresentation';
 import { diffBuilds } from '../../utils/buildDiff';
 import { hidePiece, showPiece, clearHiddenPieces } from './buildFx';
 import { TintedSprite } from '../TintedSprite';
-import { CITY_ART, SETTLEMENT_ART } from '../../utils/tintedArt';
+import { CITY_ART, ROAD_ART, ROAD_SPRITE_H, ROAD_SPRITE_W, SETTLEMENT_ART } from '../../utils/tintedArt';
 import { BoardEdgeRender, BoardVertexRender } from '../../types/board';
 import { wallSpriteGeometry } from './wallSprite';
 import { C } from '../../theme';
@@ -21,7 +21,7 @@ import { C } from '../../theme';
 /**
  * Cosmetic layer for builds: diffs consecutive presentation board states and
  * plays a piece animation at the changed location — settlement pop, road
- * grow, city smoke-then-pop. All clients play the same animation from the
+ * wipe-in, city smoke-then-pop. All clients play the same animation from the
  * same room broadcast; gameplay never waits on it (non-blocking).
  *
  * Design notes:
@@ -80,10 +80,11 @@ const DURATION_MS: Record<ActiveAnim['kind'], number> = {
 /** Pure renderer: draws the stand-in piece for one anim. No effects, no
  *  timers — its lifecycle is owned by the layer (StrictMode-safe). */
 const PieceAnim: React.FC<{ anim: ActiveAnim }> = ({ anim }) => {
-  // Fortification: the wall sprite pops up from the edge midpoint with the
-  // same springy settle a settlement gets (no smoke — it replaces a road).
+  // Fortification: the wall sprite pops up at its foot on the edge (see
+  // `wallFraction`) with the same springy settle a settlement gets (no
+  // smoke — it replaces a road).
   if (anim.kind === 'wall' && anim.edge) {
-    const g = wallSpriteGeometry(anim.edge.start, anim.edge.end);
+    const g = wallSpriteGeometry(anim.edge);
     if (!g) return null;
     return (
       <g pointerEvents="none">
@@ -108,22 +109,42 @@ const PieceAnim: React.FC<{ anim: ActiveAnim }> = ({ anim }) => {
 
   if (anim.kind === 'road' && anim.edge) {
     const { start, end } = anim.edge;
-    const len = Math.hypot(end.x - start.x, end.y - start.y);
+    // Reveal the cobblestone sprite with a length-wise wipe from the start
+    // vertex to the end vertex. The mask lives in the sprite's local system
+    // (post-transform), so the sprite's own roadTransform does the laying
+    // along the edge and the rect grows 0 → full sprite width along it.
     return (
       <g pointerEvents="none">
-        <motion.line
-          x1={start.x}
-          y1={start.y}
-          x2={end.x}
-          y2={end.y}
-          stroke={anim.edge.ownerColor ?? C['board.wood']}
-          strokeWidth={8}
-          strokeLinecap="round"
-          strokeDasharray={len}
-          initial={{ strokeDashoffset: len }}
-          animate={{ strokeDashoffset: 0 }}
-          transition={{ duration: BUILD_ROAD_MS / 1000, ease: 'easeOut' }}
-        />
+        <mask
+          id={`road-wipe-${anim.key}`}
+          maskUnits="userSpaceOnUse"
+          x={-ROAD_SPRITE_W}
+          y={-ROAD_SPRITE_H}
+          width={ROAD_SPRITE_W * 3}
+          height={ROAD_SPRITE_H * 3}
+        >
+          <motion.rect
+            x={-ROAD_SPRITE_W / 2}
+            y={-ROAD_SPRITE_H}
+            width={0}
+            height={ROAD_SPRITE_H * 2}
+            fill="#fff"
+            initial={{ width: 0 }}
+            animate={{ width: ROAD_SPRITE_W }}
+            transition={{ duration: BUILD_ROAD_MS / 1000, ease: 'easeOut' }}
+          />
+        </mask>
+        <g transform={roadTransform(start, end, ROAD_SPRITE_W)} mask={`url(#road-wipe-${anim.key})`}>
+          <TintedSprite
+            art={ROAD_ART}
+            color={anim.edge.ownerColor ?? C['board.wood']}
+            x={-ROAD_SPRITE_W / 2}
+            y={-ROAD_SPRITE_H / 2}
+            width={ROAD_SPRITE_W}
+            height={ROAD_SPRITE_H}
+            pointerEvents="none"
+          />
+        </g>
       </g>
     );
   }
@@ -222,7 +243,11 @@ const PieceAnim: React.FC<{ anim: ActiveAnim }> = ({ anim }) => {
 const BuildAnimationLayer: React.FC<{
   base: BoardUIState;
   colorOf: (ownerId: string | null) => string | undefined;
-}> = ({ base, colorOf }) => {
+  /** The projected edges the board currently renders: a fresh wall's
+   *  placement (wallFraction) is read from here, the same source the real
+   *  StructureLayer draws from. */
+  edges: readonly BoardEdgeRender[];
+}> = ({ base, colorOf, edges }) => {
   const reduce = useReducedMotion();
   const [anims, setAnims] = useState<ActiveAnim[]>([]);
   const prevRef = useRef<BoardUIState | null>(null);
@@ -240,7 +265,13 @@ const BuildAnimationLayer: React.FC<{
     setAnims((list) => list.filter((x) => x !== a));
   }, []);
 
-  useEffect(() => {
+  // Claim in a LAYOUT effect, not a passive one: the real piece must be
+  // hidden before the browser paints the commit that introduces it. A passive
+  // effect runs after paint, so the new road/settlement/city/wall was visible
+  // for one frame ("flashes a completely built piece, then it disappears")
+  // before this effect claimed it. useLayoutEffect runs synchronously after
+  // DOM mutation and before paint, closing that window.
+  useLayoutEffect(() => {
     const prev = prevRef.current;
     prevRef.current = base;
     // No baseline (first snapshot / rejoin) or reduced motion: adopt the
@@ -257,8 +288,15 @@ const BuildAnimationLayer: React.FC<{
       const token = hidePiece(c.id);
       const a: ActiveAnim = { key: nextAnimKey++, kind: c.kind, id: c.id, token };
       if (c.kind === 'road' || c.kind === 'wall') {
-        const edge = base.edges[c.id];
-        if (edge) a.edge = { ...edge, ownerColor: colorOf(edge.roadOwnerId) };
+        if (c.kind === 'wall') {
+          // A fresh wall's foot placement lives on the rendered edge
+          // (wallFraction); the presentation snapshot alone lacks it.
+          const edge = edges.find((e) => e.id === c.id);
+          if (edge) a.edge = { ...edge, ownerColor: colorOf(edge.roadOwnerId) };
+        } else {
+          const edge = base.edges[c.id];
+          if (edge) a.edge = { ...edge, ownerColor: colorOf(edge.roadOwnerId) };
+        }
       } else {
         const vertex = base.vertices[c.id];
         if (vertex)
@@ -276,7 +314,7 @@ const BuildAnimationLayer: React.FC<{
       timersRef.current.set(a.key, window.setTimeout(() => removeAnim(a), DURATION_MS[a.kind]))
     );
     setAnims((list) => [...list, ...fresh]);
-  }, [base, reduce, colorOf, removeAnim]);
+  }, [base, reduce, colorOf, edges, removeAnim]);
 
   // Layer unmount: release every claim and timer so nothing stays hidden.
   useEffect(

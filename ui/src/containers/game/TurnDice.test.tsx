@@ -238,6 +238,7 @@ it.each([
 import type { CannonDuelShot, CannonWallShot, SoldierObj } from 'common';
 import { MotionGlobalConfig } from 'motion/react';
 import { DICE_RESULT_LINGER_MS } from '../../constants';
+import { WALL_VIEWS } from '../../utils/tintedArt';
 
 /** Stub the art bake so the real structure layer paints wall images without
  *  happy-dom's canvas: every tinted sprite resolves to one fixed URL. */
@@ -704,6 +705,40 @@ it('holds the wall through pickup, commit and flight; the ball removes it on imp
     vi.advanceTimersByTime(DICE_RESULT_LINGER_MS + 100);
   });
   expect(host.textContent).not.toContain('BREACHED');
+});
+
+it('aims at the wall foot beside a city, not the edge midpoint', async () => {
+  // A city at `b`: the painted wall stands 3/4 of the way from `a` toward
+  // `b`, so the aim line and the reticle land on the wall, not the midpoint.
+  const cityRoom: PublicGameRoom = {
+    ...pendingShot,
+    board: {
+      ...pendingShot.board!,
+      vertices: {
+        ...pendingShot.board!.vertices,
+        b: { ...pendingShot.board!.vertices.b, settlementId: 'city' },
+      },
+      settlements: {
+        city: { id: 'city', vertexId: 'b', ownerId: observer.name, level: 'city', builtAt: 0 },
+      },
+    },
+  } as unknown as PublicGameRoom;
+  show(cityRoom, roller.name);
+  const image = wallImage();
+  expect(image).not.toBeNull();
+  // Falling view (horizontal road): foot (230, 239) of a 452x357 source.
+  const view = WALL_VIEWS.falling;
+  const foot = {
+    x: Number(image!.getAttribute('x')) + Number(image!.getAttribute('width')) * (view.footX / view.width),
+    y: Number(image!.getAttribute('y')) + Number(image!.getAttribute('height')) * (view.footY / view.height),
+  };
+  expect(foot.x).toBeCloseTo(145, 6);
+  expect(foot.y).toBeCloseTo(120, 6);
+  // The breach aim line ends at the same point (not the midpoint's 170).
+  const line = host.querySelector('svg line[stroke-dasharray="4 3"]');
+  expect(line).not.toBeNull();
+  expect(line!.getAttribute('x2')).toBe('145');
+  expect(line!.getAttribute('y2')).toBe('120');
 });
 
 it('keeps the wall on a miss and never shows a breach', async () => {

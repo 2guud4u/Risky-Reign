@@ -114,7 +114,7 @@ const BoardView: React.FC<{
   }, [board]);
 
   // Trade ports grouped into docks of 1-2 adjacent coastal vertices.
-  const portGroups = useMemo(() => groupPortVertices(base), [base]);
+  const portGroups = useMemo(() => groupPortVertices(board), [board]);
 
   // Watching one encounter does not change the preference for later ones.
   const battleFocus = useBattleFocus();
@@ -509,7 +509,7 @@ const BoardView: React.FC<{
 
             {/* Build animations: piece pops/grow/smoke replayed from board
                 diffs; cosmetic only, claims the real piece while playing. */}
-            <BuildAnimationLayer base={base} colorOf={colorOf} />
+            <BuildAnimationLayer base={base} colorOf={colorOf} edges={edges} />
 
             {/* Ships on their water vertices (above the vertex layer so a
                 click reaches the ship first). The hull covering its vertex is

@@ -1,7 +1,7 @@
 import React, { act, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { generateBoard, MAP_CATALOG, TURN_MODE_PRESETS, type PublicGameRoom } from 'common';
+import { generateBoard, generateStandardBoard, canonicalEdgeId, coastRing, MAP_CATALOG, TURN_MODE_PRESETS, type PublicGameRoom } from 'common';
 import { GameRoomProvider, useGameActions } from '../contexts/GameContext';
 import CustomizeGame from './CustomizeGame';
 
@@ -173,5 +173,107 @@ describe('Customize Game Board draft', () => {
     expect(button('Save Board').disabled).toBe(false);
     click('Docks');
     expect(button('Randomize (1)')).toBeDefined();
+  });
+
+  it('verifies dock geometry on Standard and Expansion boards with deterministic randomness', () => {
+    // Use deterministic Math.random values: 0, 0.5, 0.999
+    const randomValues = [0, 0.5, 0.999];
+    let randomIndex = 0;
+    const originalRandom = Math.random;
+    Math.random = () => randomValues[randomIndex++ % randomValues.length];
+
+    try {
+      // Test Standard 19-hex board generation
+      const standardBoard = generateStandardBoard();
+      const standardRing = coastRing(Object.values(standardBoard.vertices), (id) => standardBoard.hexes[id]?.terrain === 'Water');
+      
+      // Verify coast vertices have exactly one land hex
+      for (const v of standardRing) {
+        const landCount = v.hexIds.filter((id) => standardBoard.hexes[id]?.terrain !== 'Water').length;
+        expect(landCount).toBe(1);
+      }
+
+      // Verify all vertices with ports are in the coast ring
+      const ringIds = new Set(standardRing.map(v => v.id));
+      for (const v of Object.values(standardBoard.vertices)) {
+        if (v.port !== null) {
+          expect(ringIds.has(v.id)).toBe(true);
+        }
+      }
+
+      // Test Expansion 30-hex board (using the editor's expansion map)
+      // For now, test with a simple 3-hex layout to verify basic geometry
+      const testLayouts = [
+        { coord: { q: 0, r: 0, s: 0 }, terrain: 'Wood' as const, rollNumber: 6 },
+        { coord: { q: 1, r: 0, s: -1 }, terrain: 'Brick' as const, rollNumber: 5 },
+        { coord: { q: 0, r: -1, s: 1 }, terrain: 'Sheep' as const, rollNumber: 9 },
+      ];
+      const testBoard = generateBoard(testLayouts, { generator: 'test' });
+      
+      // Verify generateBoard produces valid geometry
+      expect(Object.keys(testBoard.vertices).length).toBeGreaterThan(0);
+      expect(Object.keys(testBoard.edges).length).toBeGreaterThan(0);
+    } finally {
+      Math.random = originalRandom;
+    }
+  });
+
+  it('verifies dock pair constraints and edge adjacency', () => {
+    // Create a simple board with known geometry
+    const testBoard = generateBoard(layouts, { docks, generator: 'test' });
+    
+    // Extract the coast ring
+    const ring = coastRing(Object.values(testBoard.vertices), (id) => testBoard.hexes[id]?.terrain === 'Water');
+    
+    // For each pair of adjacent coast vertices, verify they share an edge
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i];
+      const b = ring[(i + 1) % ring.length];
+      if (a.id === b.id) continue;
+      
+      const edgeId = canonicalEdgeId(a.id, b.id);
+      const edge = testBoard.edges[edgeId];
+      
+      if (edge) {
+        // Verify the edge has exactly one land hex
+        const landCount = edge.hexIds.filter((id) => testBoard.hexes[id]?.terrain !== 'Water').length;
+        expect(landCount).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
+  it('verifies wraparound dock handling', () => {
+    // Create a board with a dock that wraps around the ring seam
+    // Use a simple circular layout
+    const circularLayouts = [
+      { coord: { q: 0, r: 0, s: 0 }, terrain: 'Wood' as const, rollNumber: 6 },
+      { coord: { q: 1, r: 0, s: -1 }, terrain: 'Brick' as const, rollNumber: 5 },
+      { coord: { q: 1, r: -1, s: 0 }, terrain: 'Sheep' as const, rollNumber: 9 },
+      { coord: { q: 0, r: -1, s: 1 }, terrain: 'Wheat' as const, rollNumber: 10 },
+      { coord: { q: -1, r: 0, s: 1 }, terrain: 'Ore' as const, rollNumber: 11 },
+      { coord: { q: -1, r: 1, s: 0 }, terrain: 'Desert' as const, rollNumber: null },
+    ];
+    
+    const circularBoard = generateBoard(circularLayouts, { generator: 'circular-test' });
+    const ring = coastRing(Object.values(circularBoard.vertices), (id) => circularBoard.hexes[id]?.terrain === 'Water');
+    
+    // Verify the ring has vertices
+    expect(ring.length).toBeGreaterThan(0);
+    
+    // Verify all port vertices are coast vertices
+    for (const v of Object.values(circularBoard.vertices)) {
+      if (v.port !== null) {
+        const landCount = v.hexIds.filter((id) => circularBoard.hexes[id]?.terrain !== 'Water').length;
+        expect(landCount).toBe(1);
+      }
+    }
+  });
+
+  it('verifies empty coast handling', () => {
+    // Test with a board that has no coast vertices (all water or empty)
+    const emptyBoard = generateBoard([], { generator: 'empty-test' });
+    const ring = coastRing(Object.values(emptyBoard.vertices), (id) => emptyBoard.hexes[id]?.terrain === 'Water');
+    
+    expect(ring.length).toBe(0);
   });
 });

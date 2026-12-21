@@ -8,7 +8,7 @@ import type {
   CannonWallShot,
   PixelCoord,
 } from 'common';
-import { owedDice, owedRollers } from 'common';
+import { owedDice, owedRollers, wallFraction, wallPoint } from 'common';
 import { useGameState, usePlayers } from '../../contexts/GameContext';
 import { useSocket } from '../../contexts/SocketContext';
 import Button from '../../components/ui/Button';
@@ -102,7 +102,8 @@ interface WallScene {
   colorFor: (name: string) => string;
   /** The firing cannon's vertex; missing only on a malformed board. */
   cannonPos: PixelCoord | null;
-  /** The walled edge's midpoint; missing only on a malformed board. */
+  /** The painted wall's foot on the walled edge (beside a city: shifted
+   *  toward the far vertex); missing only on a malformed board. */
   wallPos: PixelCoord | null;
   /** The cannon at rest, drawn at board size about its vertex; null on a malformed board. */
   cannonSlot: TroopSlot | null;
@@ -130,11 +131,15 @@ function cannonPosition(board: Board, cannonId: string): PixelCoord | null {
   return (cannon && board.vertices[cannon.vertexId]?.position) ?? null;
 }
 
-function edgeMidpoint(board: Board, edgeId: string): PixelCoord | null {
+/** Where the shot lands on the walled edge: the painted wall's foot — the
+ *  edge midpoint, or shifted toward the far vertex when one end is a city
+ *  (see `wallFraction`), so the reticle sits on the wall, not the city. */
+function wallTarget(board: Board, edgeId: string): PixelCoord | null {
   const edge = board.edges[edgeId];
   const a = edge && board.vertices[edge.vertexAId]?.position;
   const b = edge && board.vertices[edge.vertexBId]?.position;
-  return a && b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : null;
+  if (!a || !b) return null;
+  return wallPoint(a, b, wallFraction(board, edge) ?? 0.5);
 }
 
 /** `p` in the units of a layer drawn at BATTLE_BOARD_SCALE about `about`. */
@@ -154,7 +159,7 @@ function toArena(about: PixelCoord, p: PixelCoord): PixelCoord {
 function focusFor(shot: CannonShotState | null, board: Board | null, me: string | undefined): BoardFocusTarget | null {
   if (!shot || !board) return null;
   if (shot.kind === 'wall') {
-    const wallPos = edgeMidpoint(board, shot.edgeId);
+    const wallPos = wallTarget(board, shot.edgeId);
     if (!wallPos) return null;
     const cannonPos = cannonPosition(board, shot.cannonId) ?? wallPos;
     const point = { x: (cannonPos.x + wallPos.x) / 2, y: (cannonPos.y + wallPos.y) / 2 };
@@ -250,7 +255,7 @@ export const CannonSceneProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const wall = (shot?.kind === 'wall' ? shot : null) ?? lingeringWall;
   const wallCannon = wall && board ? board.soldiers[wall.cannonId] ?? null : null;
   const wallCannonPos = wall && board ? cannonPosition(board, wall.cannonId) : null;
-  const wallPos = wall && board ? edgeMidpoint(board, wall.edgeId) : null;
+  const wallPos = wall && board ? wallTarget(board, wall.edgeId) : null;
   // The cannon is drawn at board size, scaled about its own vertex like an arena.
   const aimAt = wallCannonPos && wallPos ? toArena(wallCannonPos, wallPos) : null;
   // The die's settlement gates the replay: while this shot's die is still

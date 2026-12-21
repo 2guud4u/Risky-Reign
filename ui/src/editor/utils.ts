@@ -8,6 +8,7 @@ import {
   assignStandardHexes,
   computeAdjacency,
   coastRing,
+  coastPairStarts,
   BOARD_RADIUS,
   LandTerrain,
   TOKENS,
@@ -23,15 +24,16 @@ import { C } from '../theme';
 /**
  * The editor's coast ring: vertices touching exactly one non-water placed
  * hex, sorted by angle — the same order `generateBoard`/`extractDocks` use,
- * so dock indices mean the same coast vertices on save.
+ * so dock indices mean the same coast vertices on save. Returns the ring
+ * positions and a boolean array indicating which adjacent pairs can form docks.
  */
-export function computeCoastRing(map: EditorMap): { x: number; y: number }[] {
+export function computeCoastRing(map: EditorMap): { coast: { x: number; y: number }[]; pairStarts: boolean[] } {
   const coords = Object.values(map).map((h) => h.coord);
-  if (coords.length === 0) return [];
-  const { vertices } = computeAdjacency(coords, HEX_SIZE);
-  return coastRing([...vertices.values()], (id) => map[id.slice(2)]?.terrain === 'Water').map(
-    (v) => v.position
-  );
+  if (coords.length === 0) return { coast: [], pairStarts: [] };
+  const { vertices, edges } = computeAdjacency(coords, HEX_SIZE);
+  const ring = coastRing([...vertices.values()], (id) => map[id.slice(2)]?.terrain === 'Water');
+  const pairStarts = coastPairStarts(ring, (id) => edges.get(id), (id) => map[id.slice(2)]?.terrain === 'Water');
+  return { coast: ring.map((v) => v.position), pairStarts };
 }
 
 /** The ring vertices a dock spans (wraps; each index mod n). */

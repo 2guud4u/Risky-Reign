@@ -1,8 +1,9 @@
-import { act, useLayoutEffect } from 'react';
+import React, { act, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PublicGameRoom, PublicPlayer } from 'common';
 import { GameRoomProvider, useGameActions, useGameState } from '../../contexts/GameContext';
+import { SocketProvider, useSocket } from '../../contexts/SocketContext';
 import DiceDisplay from '../DiceDisplay';
 import PendingActionSurfaces from './PendingActionSurfaces';
 import { presentPendingActions } from './pendingPresentation';
@@ -11,6 +12,11 @@ import { presentPendingActions } from './pendingPresentation';
 
 // Use Motion's JS path; Happy DOM rejects canceled native animations.
 vi.hoisted(() => { Reflect.deleteProperty(Element.prototype, 'animate'); });
+
+const { socket } = vi.hoisted(() => ({
+  socket: { on: vi.fn(), off: vi.fn(), emit: vi.fn(), close: vi.fn(), connected: false, connect: vi.fn() },
+}));
+vi.mock('socket.io-client', () => ({ io: () => socket }));
 
 const seat = (name: string, wood: number) => ({
   name,
@@ -60,7 +66,9 @@ describe('pending action surfaces', () => {
   });
 
   function show(room: PublicGameRoom, player: PublicPlayer | null) {
-    act(() => root.render(<GameRoomProvider><Snapshot room={room} player={player} /></GameRoomProvider>));
+    act(() => root.render(
+      <GameRoomProvider><SocketProvider><Snapshot room={room} player={player} /></SocketProvider></GameRoomProvider>,
+    ));
   }
 
   function activeDialog(label: string) {
@@ -136,5 +144,44 @@ describe('pending action surfaces', () => {
     show(rolling, observer);
     expect(activeDialog('Wall gate')?.textContent).toContain('Roll the gate die');
     expect(host.textContent).toContain('Rae guessed 4 — roll the gate die.');
+  });
+
+  it('lets the crosser pick a different guess per soldier and submits them together', () => {
+    const twoSoldierGate: PublicGameRoom = {
+      ...beforeSeven,
+      id: 'GATE2',
+      turnState: { ...beforeSeven.turnState, phase: 'Action' },
+      roll: { die1: 3, die2: 2 },
+      wallGate: {
+        id: 'test-gate', soldierIds: ['scout', 'scout2'], edgeId: 'wall', targetVertexId: 'road',
+        crosserName: roller.name, wallOwnerName: observer.name, guesses: null, roll: null,
+      },
+    };
+    // Room actions emit only for the joined room; claim this seat first.
+    const ClaimSeat: React.FC = () => {
+      const { claimSeat } = useSocket();
+      useLayoutEffect(() => { claimSeat('GATE2', roller.name); }, [claimSeat]);
+      return null;
+    };
+    act(() => root.render(
+      <GameRoomProvider><SocketProvider><ClaimSeat /><Snapshot room={twoSoldierGate} player={roller} /></SocketProvider></GameRoomProvider>,
+    ));
+    const bar = activeDialog('Wall gate');
+    expect(bar).not.toBeNull();
+    // One row per soldier, each with its own 1-6 picker.
+    expect(bar?.querySelector('button[title="Guess 3 for Soldier 1"]')).toBeTruthy();
+    expect(bar?.querySelector('button[title="Guess 5 for Soldier 2"]')).toBeTruthy();
+    const lock = activeButton((b) => b.textContent === 'Lock in 2 guesses');
+    expect(lock?.disabled).toBe(true);
+
+    // Soldier 1 guesses 3, soldier 2 guesses 5 — independent rows.
+    act(() => bar?.querySelector<HTMLButtonElement>('button[title="Guess 3 for Soldier 1"]')?.click());
+    act(() => bar?.querySelector<HTMLButtonElement>('button[title="Guess 5 for Soldier 2"]')?.click());
+    expect(lock?.disabled).toBe(false);
+    act(() => lock?.click());
+    expect(socket.emit).toHaveBeenCalledWith('wallGuess', expect.objectContaining({
+      gateId: 'test-gate',
+      guesses: [3, 5],
+    }));
   });
 });

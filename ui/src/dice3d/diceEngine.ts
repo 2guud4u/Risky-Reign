@@ -48,6 +48,8 @@ const SHAKE_MIN_MS = 350;
 const SHAKE_MAX_MS = 2000;
 const LEAVE_MS = 250;
 const TILT = (62 * Math.PI) / 180;
+/** Release conversion: the recorded flight rejoins the physical one this fast. */
+const REJOIN_MS = 200;
 /** Die size, in screen pixels per die edge. Bigger → bigger dice. The tray
  *  walls and camera scale off the same unit, so raising/lowering this resizes
  *  the dice everywhere; the clamps bound it per viewport (phones → large
@@ -94,6 +96,9 @@ interface Group {
   values: number[] | null;
   committed: boolean;
   hand: THREE.Vector3;
+  /** Where throwGroup released the dice from holding: the flight recording
+   *  starts here and rejoins physics over REJOIN_MS. */
+  launch: THREE.Vector3 | null;
   holdSpin: THREE.Vector3;
   samples: { t: number; x: number; z: number }[];
   pressAt: number;
@@ -115,6 +120,17 @@ const rand = () => Math.random() - 0.5;
 const tmpQ = new THREE.Quaternion();
 const tmpQ2 = new THREE.Quaternion();
 const tmpV = new THREE.Vector3();
+const tmpV2 = new THREE.Vector3();
+const tmpNdc = new THREE.Vector2();
+
+/** Die k's offset from a group center: pairs spread ±0.65 in x, ±0.15 in z. */
+function setHeldPosition(out: THREE.Vector3, center: THREE.Vector3, index: number, count: number): void {
+  out.set(
+    center.x + (index - (count - 1) / 2) * 1.3,
+    HOLD_Y,
+    center.z + (count === 1 ? 0 : index % 2 ? 0.15 : -0.15)
+  );
+}
 
 export class DiceEngine {
   private renderer: THREE.WebGLRenderer;
@@ -297,7 +313,7 @@ export class DiceEngine {
     });
     const g: Group = {
       id, world, walls: null, dice, phase: 'resting', values: null, committed: false,
-      hand: new THREE.Vector3(), holdSpin: new THREE.Vector3(), samples: [],
+      hand: new THREE.Vector3(), launch: null, holdSpin: new THREE.Vector3(), samples: [],
       pressAt: 0, pressX: 0, pressY: 0, moved: false,
       shakeStart: 0, shakeBase: new THREE.Vector3(),
       frameCount: 0, playStart: 0, settledAt: 0, leaveAt: 0, lingerMs: opts.lingerMs ?? this.lingerMs,
@@ -421,12 +437,20 @@ export class DiceEngine {
     s.height = `${box.max.y - box.min.y + pad * 2}px`;
   }
 
+  /**
+   * The pointer's ray against the hold plane — the die follows the pointer to
+   * the very bottom of the viewport, not to a tray wall (the tray walls only
+   * bound the physical flight; clamping the hand here cut the hold short and
+   * flattened the velocity samples). NDC is only clamped to the viewport, so
+   * captured pointers dragged beyond the window keep tracking.
+   */
   private handPoint(e: PointerEvent, out: THREE.Vector3): THREE.Vector3 {
-    const ndc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
-    this.ray.setFromCamera(ndc, this.camera);
+    tmpNdc.set(
+      THREE.MathUtils.clamp((e.clientX / window.innerWidth) * 2 - 1, -1, 1),
+      THREE.MathUtils.clamp(-(e.clientY / window.innerHeight) * 2 + 1, -1, 1)
+    );
+    this.ray.setFromCamera(tmpNdc, this.camera);
     this.ray.ray.intersectPlane(this.holdPlane, out);
-    out.x = THREE.MathUtils.clamp(out.x, -this.tray.hx + 1.2, this.tray.hx - 1.2);
-    out.z = THREE.MathUtils.clamp(out.z, -this.tray.hz + 0.7, this.tray.hz - 0.7);
     return out;
   }
 
@@ -480,7 +504,8 @@ export class DiceEngine {
         vz = ((last.z - first.z) / dt) * 0.7;
       }
     }
-    this.throwGroup(g, vx, vz);
+    // Any exit from holding converts to a safe launch — a cancelled drag too.
+    this.throwGroup(g, vx, vz, true);
   }
 
   private startShake(g: Group): void {
@@ -501,7 +526,15 @@ export class DiceEngine {
 
   // ------------------------------------------------------------ throw
 
-  private throwGroup(g: Group, vx: number, vz: number): void {
+  /**
+   * `fromHand`: entered from holding, so the dice start exactly where the
+   * player let go — the physical tray walls may sit far from the pointer (at
+   * the bottom of the screen), and a teleport there would read as a jump. The
+   * launch point is clamped to what the rotating cubes fit in; the recording
+   * carries the release-to-launch difference for the first REJOIN_MS so the
+   * playback starts at the pointer with no jump.
+   */
+  private throwGroup(g: Group, vx: number, vz: number, fromHand = false): void {
     this.threw = true;
     let speed = Math.hypot(vx, vz);
     if (speed > MAX_THROW) {
@@ -510,6 +543,17 @@ export class DiceEngine {
       speed = MAX_THROW;
     }
     const drop = speed < 1.5;
+    g.launch = null;
+    if (fromHand) {
+      const n = g.dice.length;
+      const cx = THREE.MathUtils.clamp(g.hand.x, -(this.tray.hx - Math.sqrt(3) * HALF - 0.65 * (n - 1)), this.tray.hx - Math.sqrt(3) * HALF - 0.65 * (n - 1));
+      const cz = THREE.MathUtils.clamp(g.hand.z, -(this.tray.hz - Math.sqrt(3) * HALF - (n > 1 ? 0.15 : 0)), this.tray.hz - Math.sqrt(3) * HALF - (n > 1 ? 0.15 : 0));
+      g.dice.forEach((d, k) => {
+        setHeldPosition(tmpV, tmpV2.set(cx, HOLD_Y, cz), k, n);
+        d.rb.setTranslation({ x: tmpV.x, y: tmpV.y, z: tmpV.z }, true);
+      });
+      g.launch = new THREE.Vector3(cx, HOLD_Y, cz);
+    }
     for (const d of g.dice) {
       d.rb.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
       d.rb.setLinvel({ x: vx * (1 + rand() * 0.2) + rand(), y: rand() * 2, z: vz * (1 + rand() * 0.2) + rand() }, true);
@@ -527,6 +571,13 @@ export class DiceEngine {
         const spin = Math.hypot(w.x, w.y, w.z);
         d.spins[steps] = spin;
         if (spin > 0.08 || Math.hypot(v.x, v.y, v.z) > 0.08) moving = true;
+      }
+      if (g.launch) {
+        const rejoin = 1 - THREE.MathUtils.smoothstep(steps, 0, REJOIN_MS / 1000 / STEP);
+        if (rejoin > 0) {
+          const dx = (g.hand.x - g.launch.x) * rejoin, dz = (g.hand.z - g.launch.z) * rejoin;
+          if (dx || dz) for (const d of g.dice) { d.frames[steps * 7] += dx; d.frames[steps * 7 + 2] += dz; }
+        }
       }
       steps++;
       calm = moving ? 0 : calm + 1;
@@ -655,22 +706,34 @@ export class DiceEngine {
           }
           if (g.phase !== 'resting') {
             g.dice.forEach((d, k) => {
-              const p = d.rb.translation();
-              const off = (k - (g.dice.length - 1) / 2) * 1.3;
-              const tx = g.hand.x + off, tz = g.hand.z + (k % 2 ? 0.15 : -0.15);
-              const a = 0.35;
-              d.rb.setNextKinematicTranslation({ x: p.x + (tx - p.x) * a, y: p.y + (HOLD_Y - p.y) * a, z: p.z + (tz - p.z) * a });
               const q = d.rb.rotation();
               tmpQ.set(q.x, q.y, q.z, q.w).premultiply(tmpQ2.setFromAxisAngle(g.holdSpin, STEP * (k % 2 ? 3 : -3)));
               d.rb.setNextKinematicRotation(tmpQ);
+              if (g.phase === 'holding') {
+                // The hand follows the pointer anywhere on screen, past the
+                // tray walls: the kinematic body must not be dragged through
+                // them (the walls would shove it back up-screen). Rotate the
+                // body in place; the displayed pose is set from the hand below.
+                d.rb.setNextKinematicTranslation(d.rb.translation());
+              } else {
+                const p = d.rb.translation();
+                const off = (k - (g.dice.length - 1) / 2) * 1.3;
+                const tx = g.hand.x + off, tz = g.hand.z + (k % 2 ? 0.15 : -0.15);
+                const a = 0.35;
+                d.rb.setNextKinematicTranslation({ x: p.x + (tx - p.x) * a, y: p.y + (HOLD_Y - p.y) * a, z: p.z + (tz - p.z) * a });
+              }
             });
           }
           g.world.step();
         }
         for (const d of g.dice) {
-          const p = d.rb.translation(), q = d.rb.rotation();
-          d.group.position.set(p.x, p.y, p.z);
+          const q = d.rb.rotation();
           d.group.quaternion.set(q.x, q.y, q.z, q.w);
+          if (g.phase === 'holding') setHeldPosition(d.group.position, g.hand, g.dice.indexOf(d), g.dice.length);
+          else {
+            const p = d.rb.translation();
+            d.group.position.set(p.x, p.y, p.z);
+          }
         }
         if (g.phase === 'resting') this.placeHitTarget(g);
         break;

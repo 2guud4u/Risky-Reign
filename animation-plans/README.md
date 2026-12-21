@@ -15,5 +15,6 @@ Test note: BuildAnimationLayer.test.tsx sets MotionGlobalConfig.skipAnimations b
 | 007 | Shorter coach card entrance | LOW | DONE |
 | 008 | [Outline the active drag destination](008-active-drop-target.md) | MEDIUM | DONE |
 | 009 | [Wall fortification gets the springy build pop](009-wall-fortify-pop.md) | MEDIUM | DONE |
+| 010 | [Road build animation should be the road sprite](010-road-sprite-build-animation.md) | MEDIUM | DONE |
 
 Independent; no ordering constraints.

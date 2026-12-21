@@ -17,6 +17,10 @@ export interface BoardVertexRender extends BoardVertex {
 /** A BoardEdge plus the ephemeral interaction/owner state layered on at render time. */
 export interface BoardEdgeRender extends BoardEdge {
   ownerColor?: string;
+  /** Where the wall's foot sits along the edge (0 = start, 1 = end); set
+   *  only for walls. A road with exactly one city seats its wall closer to
+   *  the other vertex (see `wallFraction`); ordinary walls read 0.5. */
+  wallFraction?: number;
 }
 
 /**

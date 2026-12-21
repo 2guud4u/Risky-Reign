@@ -38,9 +38,10 @@ const BoardEdgeInner: React.FC<BoardEdgeProps> = ({
     setIsHovered(false);
   };
 
-  // Hidden while a build animation stands in for the road (buildFx).
+  // Hidden while a build animation stands in for the road (buildFx) — except
+  // a wall pop: the road stays drawn under the standing wall.
   const pieceHidden = usePieceHidden(id);
-  const roadDrawn = hasRoad && !pieceHidden;
+  const roadDrawn = hasRoad && (!pieceHidden || isWall);
   const getStrokeColor = () => {
     if (isHovered) return C['board.hover'];
     if (!isSelectable) return C['board.ghost'];

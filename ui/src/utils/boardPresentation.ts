@@ -1,6 +1,5 @@
-import { Board, BoardHex, BoardUIState, BoardVertex, GAME_HEX_SIZE, PortType } from 'common';
-import { PORT_DOCK_MAX_VERTICES } from '../constants';
-import { BoardRenderState, PortGroup } from '../types/board';
+import { Board, BoardHex, BoardUIState, BoardVertex, GAME_HEX_SIZE, wallFraction, wallPoint, boardDockLayout } from 'common';
+import { BoardEdgeRender, BoardRenderState, PortGroup } from '../types/board';
 import { SelectableObject } from '../types';
 
 /**
@@ -54,6 +53,10 @@ export function wallView(dx: number, dy: number): 'vertical' | 'rising' | 'falli
   return dx * dy < 0 ? 'rising' : 'falling';
 }
 
+/** Wall placement lives in the domain package (shared with the cannon aim);
+ *  re-exported here so the board's presentation helpers sit together. */
+export { wallFraction, wallPoint };
+
 /** SVG transform laying a `spriteW`-wide road sprite (centered on the origin)
  *  along the edge start→end, slightly overlong so neighbors meet at vertices. */
 export function roadTransform(
@@ -72,26 +75,16 @@ export function roadTransform(
 /**
  * Group boundary port vertices into docks. A dock serves 1-2 adjacent coastal
  * vertices and renders as a single PortDock (one icon, with a little road to
- * each vertex it serves). Vertices are grouped by port type in angular order,
- * capped at PORT_DOCK_MAX_VERTICES per group: the board stores only the port
- * type per vertex (not dock identity), so adjacent same-type docks (e.g. two
- * generic harbors) can merge into one long run — the cap keeps each rendered
- * port to 1-2 vertices, matching a single harbor.
+ * each vertex it serves). Uses the board's dock layout to resolve the coast
+ * ring and extract dock specs in a single pass.
  */
-export function groupPortVertices(base: BoardUIState | null): PortGroup[] {
-  if (!base) return [];
-  const withPort = Object.values(base.vertices).filter((v) => v.port !== null);
-  const sorted = withPort.slice().sort(
-    (a, b) => Math.atan2(a.position.y, a.position.x) - Math.atan2(b.position.y, b.position.x)
-  );
-  const groups: PortGroup[] = [];
-  for (const v of sorted) {
-    const last = groups[groups.length - 1];
-    if (last && last.port === v.port && last.vertices.length < PORT_DOCK_MAX_VERTICES)
-      last.vertices.push(v.position);
-    else groups.push({ port: v.port as PortType, vertices: [v.position] });
-  }
-  return groups;
+export function groupPortVertices(board: Board | null): PortGroup[] {
+  if (!board) return [];
+  const { ring, docks } = boardDockLayout(board);
+  return docks.map((d) => ({
+    port: d.port,
+    vertices: d.coast.map((i) => ring[i].position),
+  }));
 }
 
 /** Group soldiers by vertex, then by owner (for count badges). Troops aboard
@@ -154,13 +147,19 @@ export function layerBoardInteraction(
     ownerColor: colorOf(v.settlementOwnerId),
     isHexTopTip: isHexTopTip(v, hexes),
   }));
-  const edges = Object.values(base.edges).map((e) => ({
-    ...e,
-    isSelected: e.id === (selectedObject?.type === 'edge' ? selectedObject.id : null),
-    isHovered: false,
-    ownerColor: colorOf(e.roadOwnerId),
-    isWall: !!(board.edges[e.id]?.roadId && board.roads[board.edges[e.id].roadId!]?.isWall),
-  }));
+  const edges: BoardEdgeRender[] = Object.values(base.edges).map((e) => {
+    const domainEdge = board.edges[e.id];
+    const isWall = !!(domainEdge?.roadId && board.roads[domainEdge.roadId!]?.isWall);
+    return {
+      ...e,
+      isSelected: e.id === (selectedObject?.type === 'edge' ? selectedObject.id : null),
+      isHovered: false,
+      ownerColor: colorOf(e.roadOwnerId),
+      isWall,
+      // A scalar keeps reuseItems' shallow comparison effective.
+      wallFraction: isWall && domainEdge ? (wallFraction(board, domainEdge) ?? undefined) : undefined,
+    };
+  });
   return {
     vertices: reuseItems(vertices, prev?.vertices),
     edges: reuseItems(edges, prev?.edges),

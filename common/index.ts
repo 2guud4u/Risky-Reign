@@ -32,6 +32,7 @@ export * from './Constant';
 // board — geometry, generation, presentation projection
 export * from './utils/coordinates';
 export * from './utils/hex';
+export * from './utils/wallPlacement';
 export * from './utils/adjacency';
 export * from './utils/boardValidate';
 export * from './utils/mapCatalog';
