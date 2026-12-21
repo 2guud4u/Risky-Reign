@@ -85,32 +85,44 @@ const ResourceDisplay: React.FC = () => {
   // board; the hand tray steps aside so the two never stack.
   const combatOpen = !!gameRoom && (gameRoom.battleState !== null || gameRoom.cannonShot !== null || gameRoom.wallGate !== null);
   const hidden = collapsed || combatOpen;
-  if (!gameRoom || !me) return null;
-
-  const turn = gameRoom.turnState;
-  const canAct = gameRoom.gameStatus === 'playing' && !me.eliminated;
-  const isMyTurn = canAct && turn.player === me.name;
+  const held = gameRoom && me ? RESOURCES.filter((resource) => (me.resources[resource] ?? 0) > 0) : [];
+  const devCount = me?.developmentCards.length ?? 0;
+  const turn = gameRoom?.turnState;
+  const canAct = !!gameRoom && !!me && gameRoom.gameStatus === 'playing' && !me.eliminated;
+  const isMyTurn = canAct && turn?.player === me?.name;
   // Playing a Knight from the board can shift card indexes. Only confirm a
   // card still in the hand it was selected from.
-  const hand = JSON.stringify([gameRoom.id, turn.phase, turn.player, me.developmentCards, me.devCardsBoughtThisTurn]);
+  const hand = gameRoom && me && turn ? JSON.stringify([gameRoom.id, turn.phase, turn.player, me.developmentCards, me.devCardsBoughtThisTurn]) : '';
   const open = choice?.hand === hand ? choice.item : null;
   const buyOpen = open === 'buy';
-  const buyCheck = canAct
+  const buyCheck = canAct && turn && me
     ? canBuyDevelopmentCard(turn, me)
     : { allowed: false, reason: 'You cannot buy cards now' };
+  if (!gameRoom || !me || !turn) return null;
   const playBlock = pendingBlock(gameRoom, me.name, 'playDevelopmentCard');
   const playableIndexes = playableDevCardIndexes(me);
+  // Midpoint of the card indexes: the fan rotates 5° per step outward from
+  // here, so the outer card leans off its vertical centerline by
+  // mid * 5°, up to half the fan width on each side.
+  const mid = (held.length + devCount) / 2;
+  // Symmetric side clearance: 4px focus room plus the outer card's rotation
+  // about its bottom center — 8px when Buy alone, growing as cards join.
+  const fanClearance = 4 + Math.ceil(80 * Math.sin(mid * 5 * Math.PI / 180));
+  // Cap the tray so the toggle keeps its lane and the opposite corner menu
+  // stays reachable on narrow boards.
+  const handCap = 'calc(100vw - 2 * (4.5rem + max(env(safe-area-inset-left), env(safe-area-inset-right))))';
 
   return (
     <div
-      data-resource-section="true"
-      aria-hidden={hidden}
-      className={`fixed left-1/2 -translate-x-1/2 bottom-0 z-20 transition-transform duration-200 ${
-        hidden ? 'translate-y-full' : ''
-      }`}
+      className="fixed left-1/2 -translate-x-1/2 bottom-0 z-20 w-max pointer-events-none"
+      style={{ maxWidth: handCap }}
     >
-      {/* Pull tab: phones start collapsed so the board keeps the height.
-          Hidden while a combat bar owns the bottom of the screen. */}
+      {/* Pull tab: outside the sliding region, so it stays put when the hand
+          hides. Beside the Buy card while open; pinned to the bottom center
+          (above the safe inset) while hidden. Margin offsets rather than a
+          transform, so the shared button transition never slides the hit
+          target across the board. Hidden while a combat bar owns the
+          bottom of the screen. */}
       {!combatOpen && (
         <Button
           variant="unstyled"
@@ -121,25 +133,46 @@ const ResourceDisplay: React.FC = () => {
           }}
           aria-label={collapsed ? 'Show your hand' : 'Hide your hand'}
           title={collapsed ? 'Show your hand' : 'Hide your hand'}
-          className="absolute bottom-full left-1/2 -translate-x-1/2 w-16 h-7 rounded-t-lg bg-canvas-raised border border-b-0 border-ink-faint/40 text-ink-faint shadow-card hover:text-ink"
+          aria-controls="resource-hand"
+          aria-expanded={!collapsed}
+          className={`absolute z-10 pointer-events-auto size-8 pointer-coarse:size-11 rounded-full bg-canvas-raised border border-ink-faint/40 shadow-card text-ink-soft hover:text-ink ${
+            collapsed
+              ? 'left-1/2 -ml-4 pointer-coarse:-ml-[22px] bottom-[max(0.75rem,env(safe-area-inset-bottom))]'
+              : 'left-full ml-1 pointer-coarse:bottom-[18px] bottom-6'
+          }`}
         >
-          {collapsed ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          {collapsed ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
         </Button>
       )}
 
+      {/* Sliding region: the whole hand slides out together while the
+          toggle stays put. The scroll wrapper is inert when hidden so a
+          focused card can't be tabbed into offscreen; it scrolls wide
+          hands instead of shrinking them. pt-10/-mt-10 buys the raised
+          Play label 40px of headroom. */}
+      <div
+        className={`w-full overflow-x-auto overscroll-x-contain pt-10 -mt-10 [scrollbar-width:none] transition-transform duration-200 motion-reduce:duration-0 ${
+          hidden ? 'translate-y-full' : 'pointer-events-auto'
+        }`}
+        {...{ inert: hidden }}
+      >
       {/* The hand: one fan of poker cards held over the board — no tray.
           Resource cards (white faces, corner indices) then development
           cards, each tilted progressively outward from the center so the
           whole hand reads as a real grip. Resources you don't hold are not
           dealt; dev cards render one per card held (two Knights = two). */}
-      <div className="relative flex items-end" data-resource-cards="true">
+      <div
+        id="resource-hand"
+        className="relative flex w-max shrink-0 items-end"
+        style={{ paddingInline: fanClearance }}
+        data-resource-cards="true"
+        data-resource-section="true"
+        aria-hidden={hidden}
+        {...{ inert: hidden }}
+      >
         {(() => {
-          const held = RESOURCES.filter((resource) => (me.resources[resource] ?? 0) > 0);
-          const devCount = me.developmentCards.length;
           // The Buy card is the last card of the hand: a card back that
           // flips to the cost + confirm on first tap, buys on the second.
-          const total = held.length + devCount + 1;
-          const mid = (total - 1) / 2;
           let index = 0;
           const cards: React.ReactNode[] = [];
           for (const resource of held) {
@@ -180,7 +213,7 @@ const ResourceDisplay: React.FC = () => {
                   setChoice({ hand, item: i });
                 }}
                 title={`${meta.label}${lockedThisTurn ? ' — playable next turn' : playBlock ? ` — ${playBlock}` : playable ? ' — tap to select, tap again to play' : ''}`}
-                className={`relative flex flex-col items-center justify-center w-[56px] h-[80px] rounded-md border bg-white shadow-card transition-transform -ml-4 ${
+                className={`relative flex flex-col items-center justify-center w-[56px] h-[80px] rounded-md border bg-white shadow-card transition-transform -ml-4 first:ml-0 ${
                   selected ? '-translate-y-2 ring-2 ring-gold' : ''
                 } hover:-translate-y-1.5 border-gold-soft ${noShake?.index === i ? 'card-no' : ''}`}
                 style={{ rotate: `${(index - mid) * 5}deg`, transformOrigin: 'bottom center' }}
@@ -222,7 +255,7 @@ const ResourceDisplay: React.FC = () => {
               aria-expanded={buyOpen}
               aria-label={buyOpen && buyCheck.allowed ? 'Confirm: Buy development card' : 'Buy development card'}
               title={buyOpen ? (buyCheck.allowed ? `Buy for ${priceLabel(DevelopmentCardPrice)} — tap again` : buyCheck.reason ?? "Can't buy") : `Buy a development card (${priceLabel(DevelopmentCardPrice)})`}
-              className={`relative flex flex-col items-center justify-center gap-0.5 rounded-md border text-xs font-bold transition-[background-color,border-color,color,width] duration-fast -ml-4 ${
+              className={`relative flex flex-col items-center justify-center gap-0.5 rounded-md border text-xs font-bold transition-[background-color,border-color,color,width] duration-fast -ml-4 first:ml-0 ${
                 buyOpen ? 'w-auto px-2 h-[80px]' : 'w-[56px] h-[80px]'
               } ${
                 buyOpen
@@ -265,10 +298,11 @@ const ResourceDisplay: React.FC = () => {
           return cards;
         })()}
       </div>
+      </div>
 
       {/* Free roads from a played Road Building card — pinned above the
           hand's right edge. */}
-      {me.freeRoadsLeft > 0 && (
+      {me.freeRoadsLeft > 0 && !hidden && (
         <div
           className="absolute bottom-full right-3 mb-1.5 px-2 py-0.5 rounded-md bg-canvas-raised text-xs font-extrabold text-moss shadow-card"
           title="Free roads from Road Building card"

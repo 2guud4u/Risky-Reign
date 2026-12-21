@@ -241,7 +241,8 @@ export interface GameRoom {
   setupCities: number;
   /**
    * Feature toggles (waiting-lobby settings, host editable): when false the
-   * matching piece cannot be built/upgraded or used in this game.
+   * matching piece cannot be built/upgraded or used in this game. Default
+   * off in production, on in dev (the dev preset stages them for testing).
    */
   cannonsEnabled: boolean;
   wallsEnabled: boolean;

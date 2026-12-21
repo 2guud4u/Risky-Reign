@@ -203,9 +203,12 @@ export function createGameRoom(roomId: string, firstPlayerName: string): GameRoo
     gameStatus: 'waiting',
     pausedAt: null,
     pointsToWin: DEFAULT_POINTS_TO_WIN,
-    cannonsEnabled: true,
-    wallsEnabled: true,
-    shipsEnabled: true,
+    // Optional pieces: on in dev (the dev preset stages them for testing),
+    // off in production — a normal game starts without them unless the host
+    // opts in from the waiting lobby.
+    cannonsEnabled: DEV_PRESET,
+    wallsEnabled: DEV_PRESET,
+    shipsEnabled: DEV_PRESET,
     turnMode: TURN_MODE_PRESETS.expanded,
     setupCities: 0,
     turnTimerMs: 0,

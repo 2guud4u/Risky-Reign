@@ -166,3 +166,8 @@ Thumbs.db
 .motherboard/
 
 .critique/
+
+animation-plans/
+.worktrees/
+e2e/
+.omp-tmp/

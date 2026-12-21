@@ -69,6 +69,14 @@ test('Save Board preserves an empty Dock arrangement; legacy omission still rero
   assert.ok(saveBoard({ docks: [null] }).length > 0);
 });
 
+test('optional pieces default off for a production game (DEV_PRESET=0)', () => {
+  const room = createGameRoom('PIECES_DEFAULT', 'host');
+  equal(room.devMode, false);
+  equal(room.cannonsEnabled, false);
+  equal(room.wallsEnabled, false);
+  equal(room.shipsEnabled, false);
+});
+
 test('Play Again clears the old Wall shot before Setup', () => {
   const room = createGameRoom('PLAY_AGAIN', 'host');
   for (const name of ['host', 'guest']) {
