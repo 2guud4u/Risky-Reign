@@ -1,4 +1,15 @@
-import { Board, DevelopmentCardType, GameRoom, SoldierObj, adjacentVertexIds, isCoastVertex, isLandVertex, isWaterVertex, validSettlementVertices } from 'common';
+import {
+  Board,
+  DevelopmentCardType,
+  GameRoom,
+  SoldierObj,
+  adjacentVertexIds,
+  effectiveCannonsEnabled,
+  isCoastVertex,
+  isLandVertex,
+  isWaterVertex,
+  validSettlementVertices,
+} from 'common';
 
 /**
  * Dev-mode preset board: skip the SetUp phase and start round 1 with cities,
@@ -29,7 +40,21 @@ interface SoldierOpts {
   aboardShipId?: string | null;
 }
 
-function addSoldiers(board: Board, owner: string, vertexId: string, count: number, opts: SoldierOpts = {}): void {
+/**
+ * Stage troops for a scenario. Every call goes through here so a room running
+ * without soldiers stages none — the scenarios that assume a garrison (a fight,
+ * a capture, a cannon upgrade) simply lose their troops instead of staging a
+ * unit the rules would then refuse.
+ */
+function addSoldiers(
+  room: GameRoom,
+  board: Board,
+  owner: string,
+  vertexId: string,
+  count: number,
+  opts: SoldierOpts = {}
+): void {
+  if (!room.soldiersEnabled) return;
   for (let i = 0; i < count; i++) {
     const id = nextId('soldier');
     const soldier: SoldierObj = {
@@ -197,7 +222,7 @@ export function applyDevPreset(room: GameRoom): void {
     addSettlement(board, name, cityVertex, 'city');
     cities[name] = cityVertex;
     roadEnds[name] = addRoadFrom(board, name, cityVertex);
-    addSoldiers(board, name, cityVertex, 2);
+    addSoldiers(room, board, name, cityVertex, 2);
 
     const settlementVertex = pickSettlementVertex(board, robberHexId);
     if (!settlementVertex) continue;
@@ -210,7 +235,7 @@ export function applyDevPreset(room: GameRoom): void {
   // Every settlement gets its usual garrison — except B's, the capture target.
   for (const name of names) {
     const v = settlements[name];
-    if (v && name !== b) addSoldiers(board, name, v, 1);
+    if (v && name !== b) addSoldiers(room, board, name, v, 1);
   }
 
   // Free battleground vertices: on land (soldiers on foot never stand at
@@ -230,12 +255,12 @@ export function applyDevPreset(room: GameRoom): void {
   const nextSpot = () => pool.shift() ?? null;
 
   if (a) {
-    if (cities[a]) addSoldiers(board, a, cities[a], 2, { injured: true }); // heal
+    if (cities[a]) addSoldiers(room, board, a, cities[a], 2, { injured: true }); // heal
     if (robberHexId) {
       const robberVertex = Object.values(board.vertices).find(
         (v) => v.hexIds.includes(robberHexId) && !v.settlementId
       );
-      if (robberVertex) addSoldiers(board, a, robberVertex.id, 1); // robber fight
+      if (robberVertex) addSoldiers(room, board, a, robberVertex.id, 1); // robber fight
     }
     room.capturesCounted[a] = PRESET_A_CAPTURES; // conqueror
     room.battlesInitiated[a] = PRESET_A_BATTLES_INITIATED; // warmonger
@@ -243,21 +268,21 @@ export function applyDevPreset(room: GameRoom): void {
   if (a && b) {
     const contested = roadEnds[a];
     if (contested) {
-      addSoldiers(board, a, contested, 3);
-      addSoldiers(board, b, contested, 2);
+      addSoldiers(room, board, a, contested, 3);
+      addSoldiers(room, board, b, contested, 2);
     }
     const big = nextSpot();
     if (big) {
-      addSoldiers(board, a, big, 5);
-      addSoldiers(board, b, big, 4);
+      addSoldiers(room, board, a, big, 5);
+      addSoldiers(room, board, b, big, 4);
     }
     const injuredFight = nextSpot();
     if (injuredFight) {
-      addSoldiers(board, a, injuredFight, 2);
-      addSoldiers(board, b, injuredFight, 2, { injured: true });
+      addSoldiers(room, board, a, injuredFight, 2);
+      addSoldiers(room, board, b, injuredFight, 2, { injured: true });
     }
     if (settlements[b]) {
-      addSoldiers(board, a, settlements[b], 1); // capture
+      addSoldiers(room, board, a, settlements[b], 1); // capture
       // A's capture target: mark it as already captured from B so the
       // pre-credited capture matches a real building on the board.
       const stId = board.vertices[settlements[b]]?.settlementId;
@@ -267,19 +292,19 @@ export function applyDevPreset(room: GameRoom): void {
         st.originalOwner = b;
       }
     }
-    if (cities[b]) addSoldiers(board, a, cities[b], 1); // blocked capture
+    if (cities[b]) addSoldiers(room, board, a, cities[b], 1); // blocked capture
     const counter = roadEnds[b];
     if (counter) {
-      addSoldiers(board, b, counter, 3);
-      addSoldiers(board, a, counter, 2);
+      addSoldiers(room, board, b, counter, 3);
+      addSoldiers(room, board, a, counter, 2);
     }
   }
   if (a && b && c) {
     const threeWay = nextSpot();
     if (threeWay) {
-      addSoldiers(board, a, threeWay, 2);
-      addSoldiers(board, b, threeWay, 2);
-      addSoldiers(board, c, threeWay, 2);
+      addSoldiers(room, board, a, threeWay, 2);
+      addSoldiers(room, board, b, threeWay, 2);
+      addSoldiers(room, board, c, threeWay, 2);
     }
   }
 
@@ -287,20 +312,20 @@ export function applyDevPreset(room: GameRoom): void {
   // Each respects the room's piece toggles so a disabled piece simply isn't
   // staged.
 
-  if (room.cannonsEnabled && a && cities[a]) {
+  if (effectiveCannonsEnabled(room) && a && cities[a]) {
     // Cannon on A's city: unstationed, ready to station then fire.
-    addSoldiers(board, a, cities[a], 1, { type: 'cannon', stationed: false });
+    addSoldiers(room, board, a, cities[a], 1, { type: 'cannon', stationed: false });
     // A second cannon already stationed on the contested road end (in range
     // of B's troops there) plus a fresh infantry so the upgrade flow is
     // exercisable on A's city too.
     if (roadEnds[a]) {
-      addSoldiers(board, a, roadEnds[a], 1, { type: 'cannon', stationed: true });
+      addSoldiers(room, board, a, roadEnds[a], 1, { type: 'cannon', stationed: true });
     }
   }
-  if (room.cannonsEnabled && b && cities[b]) {
+  if (effectiveCannonsEnabled(room) && b && cities[b]) {
     // Stationed B cannon next to B's city — A's blocked-capture soldier can be
     // targeted by it, and B can fire during its own Action phase.
-    addSoldiers(board, b, cities[b], 1, { type: 'cannon', stationed: true });
+    addSoldiers(room, board, b, cities[b], 1, { type: 'cannon', stationed: true });
   }
 
   if (room.wallsEnabled && a && b) {
@@ -348,9 +373,9 @@ export function applyDevPreset(room: GameRoom): void {
       const shipId = addShip(board, a, aShipSpot.id);
       // Two embarked troops (move with the ship, can't walk) + a cannon that
       // can station aboard and fire one intersection from the ship.
-      addSoldiers(board, a, aShipSpot.id, 2, { aboardShipId: shipId, stationed: false });
-      if (room.cannonsEnabled) {
-        addSoldiers(board, a, aShipSpot.id, 1, {
+      addSoldiers(room, board, a, aShipSpot.id, 2, { aboardShipId: shipId, stationed: false });
+      if (effectiveCannonsEnabled(room)) {
+        addSoldiers(room, board, a, aShipSpot.id, 1, {
           type: 'cannon',
           stationed: true,
           aboardShipId: shipId,
@@ -370,7 +395,7 @@ export function applyDevPreset(room: GameRoom): void {
       const landing = adjacentVertexIds(board, aShipSpot.id).find(
         (v) => isLandVertex(board, v) && !board.vertices[v].settlementId,
       );
-      if (landing) addSoldiers(board, b, landing, 1);
+      if (landing) addSoldiers(room, board, b, landing, 1);
     }
   }
 

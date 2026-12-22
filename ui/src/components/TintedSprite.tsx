@@ -63,7 +63,8 @@ export const TintedImg: React.FC<{
 }> = ({ art, color, width, height, className }) => {
   const src = useTintedArt(art, color);
   // Keep the box while the bake settles so the layout doesn't jump.
-  if (!src) return <span style={{ display: 'inline-block', width, height }} aria-hidden />;
+  if (!src)
+    return <span className={className} style={{ display: 'inline-block', width, height }} aria-hidden />;
   return (
     <img
       src={src}

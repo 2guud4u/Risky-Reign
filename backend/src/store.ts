@@ -209,6 +209,9 @@ export function createGameRoom(roomId: string, firstPlayerName: string): GameRoo
     cannonsEnabled: DEV_PRESET,
     wallsEnabled: DEV_PRESET,
     shipsEnabled: DEV_PRESET,
+    // Soldiers are not optional — a game without them is a game where nobody
+    // can move, fight or hold anything. Off only by the host's choice.
+    soldiersEnabled: true,
     turnMode: TURN_MODE_PRESETS.expanded,
     setupCities: 0,
     turnTimerMs: 0,

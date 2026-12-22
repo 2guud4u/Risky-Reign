@@ -242,22 +242,37 @@ const GameRulesForm: React.FC<{ room: PublicGameRoom; disabled: boolean }> = ({ 
       </div>
 
 
-      {/* Pieces: which optional pieces the game allows (cannon upgrades,
-          wall fortification, ships). Each flips the matching room flag. */}
+      {/* Pieces: which pieces the game allows — troops, cannon upgrades, wall
+          fortification, ships. Each flips the matching room flag. Cannons are
+          upgraded soldiers, so with troops off there is nothing to upgrade:
+          the row goes unchecked and unclickable and keeps its own preference
+          for when troops come back. */}
       <div className={panel}>
         <span className={heading}>Pieces</span>
         {(
           [
-            { key: 'cannons' as const, on: room.cannonsEnabled, label: 'Cannons', hint: 'Upgrade soldiers into stationed cannons that fire one intersection away.' },
+            { key: 'soldiers' as const, on: room.soldiersEnabled, label: 'Soldiers', hint: 'Garrison settlements and cities and recruit soldiers.' },
+            {
+              key: 'cannons' as const,
+              // A room with soldiers off cannot run cannons at all (a cannon
+              // is an upgraded soldier), so the row shows off and is blocked —
+              // `cannonsEnabled` itself is left alone as the remembered choice.
+              on: room.cannonsEnabled && room.soldiersEnabled,
+              disabled: !room.soldiersEnabled,
+              hint: room.soldiersEnabled
+                ? 'Upgrade soldiers into stationed cannons that fire one intersection away.'
+                : 'Requires soldiers.',
+              label: 'Cannons',
+            },
             { key: 'walls' as const, on: room.wallsEnabled, label: 'Walls', hint: 'Fortify roads into walls that gate enemy crossings.' },
             { key: 'ships' as const, on: room.shipsEnabled, label: 'Ships', hint: 'Build ships on the coast, sail troops, and settle new shores.' },
           ]
-        ).map(({ key, on, label, hint }) => (
-          <label key={key} className="flex items-start gap-2 text-sm cursor-pointer text-white py-1">
+        ).map(({ key, on, label, hint, disabled: blocked = false }) => (
+          <label key={key} className={`flex items-start gap-2 text-sm py-1 ${blocked ? 'cursor-not-allowed' : 'cursor-pointer text-white'}`}>
             <input
               type="checkbox"
               checked={on}
-              disabled={disabled}
+              disabled={disabled || blocked}
               onChange={(e) => {
                 setPiecesEnabled({ [key]: e.target.checked });
                 applied(`${label} ${e.target.checked ? 'enabled' : 'disabled'}`);
@@ -265,7 +280,7 @@ const GameRulesForm: React.FC<{ room: PublicGameRoom; disabled: boolean }> = ({ 
               className="mt-0.5 accent-gold"
             />
             <span>
-              <span className="font-semibold text-white">{label}</span>
+              <span className={`font-semibold ${blocked ? 'text-white/40' : 'text-white'}`}>{label}</span>
               <span className="block text-xs text-white/60">{hint}</span>
             </span>
           </label>

@@ -223,13 +223,18 @@ export const ROOM_ACTIONS: Record<string, ActionEntry> = {
     },
   },
 
-  // Piece feature toggles (cannons/walls/ships). Customization-gated, while
-  // waiting; each flag is independently optional — only provided ones change.
+  // Piece feature toggles (soldiers/cannons/walls/ships). Customization-gated,
+  // while waiting; each flag is independently optional — only provided ones change.
   setPiecesEnabled: {
     run: (
       room: GameRoom,
       _player: Player,
-      { cannons, walls, ships }: { roomId: string; cannons?: boolean; walls?: boolean; ships?: boolean },
+      {
+        cannons,
+        walls,
+        ships,
+        soldiers,
+      }: { roomId: string; cannons?: boolean; walls?: boolean; ships?: boolean; soldiers?: boolean },
       socketId: string
     ) => {
       if (room.gameStatus !== 'waiting') {
@@ -240,6 +245,7 @@ export const ROOM_ACTIONS: Record<string, ActionEntry> = {
       if (typeof cannons === 'boolean') room.cannonsEnabled = cannons;
       if (typeof walls === 'boolean') room.wallsEnabled = walls;
       if (typeof ships === 'boolean') room.shipsEnabled = ships;
+      if (typeof soldiers === 'boolean') room.soldiersEnabled = soldiers;
       return { broadcast: 'roomUpdate' };
     },
   },

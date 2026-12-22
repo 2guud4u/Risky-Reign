@@ -25,6 +25,23 @@ import { refundSoldierAction, type UndoEntryByKind, type UndoRules } from './und
 const pass: BuildCheck = { allowed: true, reason: null };
 const fail = (reason: string): BuildCheck => ({ allowed: false, reason });
 
+/**
+ * Cannons need soldiers twice over: the flag has to be on, and the game has to
+ * allow troops at all — a cannon is an upgraded soldier, so a game with no
+ * soldiers can never have one. Callers gate on this, not on `cannonsEnabled`
+ * alone, so the two flags cannot drift apart.
+ */
+export function effectiveCannonsEnabled(room: Pick<GameRoom, 'soldiersEnabled' | 'cannonsEnabled'>): boolean {
+  return room.cannonsEnabled && room.soldiersEnabled;
+}
+
+/**
+ * Why a soldier-related action was refused. Every path that would create a
+ * troop checks the room's flag with this message, so a disabled game reads the
+ * same wherever the player tries.
+ */
+export const SOLDIERS_DISABLED = 'Soldiers are disabled in this game';
+
 /** The vertex a cannon fires from: its ship's vertex when embarked. */
 export function cannonVertexId(board: Board, soldier: SoldierObj): VertexId {
   if (soldier.aboardShipId) {
@@ -62,7 +79,7 @@ function cannonGate(
   player: Player,
   soldierId: string
 ): { check: BuildCheck; soldier: SoldierObj | null } {
-  if (!room.cannonsEnabled)
+  if (!effectiveCannonsEnabled(room))
     return { check: fail('Cannons are disabled in this game'), soldier: null };
   const gate = soldierActionGate(room, player, soldierId);
   if (!gate.check.allowed || !gate.soldier) return gate;
@@ -88,7 +105,7 @@ function stationedCannonGate(
  * 1 wood + 1 ore. Costs the soldier's action.
  */
 export function canUpgradeCannon(room: GameRoom, player: Player, soldierId: string): BuildCheck {
-  if (!room.cannonsEnabled) return fail('Cannons are disabled in this game');
+  if (!effectiveCannonsEnabled(room)) return fail('Cannons are disabled in this game');
   const gate = soldierActionGate(room, player, soldierId);
   if (!gate.check.allowed || !gate.soldier || !room.board) return gate.check;
   const soldier = gate.soldier;

@@ -59,8 +59,11 @@ export type UndoEntry =
   | {
       kind: 'buildSettlement';
       settlementId: string;
-      /** Garrisoned soldier spawned with the settlement (deleted on undo). */
-      soldierId: string;
+      /**
+       * Garrisoned soldier spawned with the settlement (deleted on undo).
+       * Absent when the room runs without soldiers — nothing was spawned.
+       */
+      soldierId?: string;
       vertexId: string;
       /** True if the settlement cost was deducted (Build phase, not free setup). */
       paid: boolean;
@@ -77,8 +80,11 @@ export type UndoEntry =
   | {
       kind: 'upgradeCity';
       settlementId: string;
-      /** Extra garrisoned soldier spawned by the upgrade (deleted on undo). */
-      soldierId: string;
+      /**
+       * Extra garrisoned soldier spawned by the upgrade (deleted on undo).
+       * Absent when the room runs without soldiers — nothing was spawned.
+       */
+      soldierId?: string;
     }
   | {
       kind: 'recruitSoldier';

@@ -18,6 +18,7 @@ import { subtractPrice } from '../utils/trade';
 import { generateDevelopmentCardDeck } from '../types/DevelopmentCard';
 import { canKnightSpawnAt } from '../utils/soldierActionValidation';
 import { pendingBlock } from './pending';
+import { SOLDIERS_DISABLED } from './cannon';
 
 const pass: BuildCheck = { allowed: true, reason: null };
 const fail = (reason: string): BuildCheck => ({ allowed: false, reason });
@@ -213,6 +214,8 @@ export function canChooseKnightEffect(
   if (effect !== 'robber' && effect !== 'spawn' && effect !== 'cancel') {
     return fail('Invalid knight effect');
   }
+  // A disabled game still moves the robber; it just cannot spawn a soldier.
+  if (effect === 'spawn' && !room.soldiersEnabled) return fail(SOLDIERS_DISABLED);
   return pass;
 }
 
@@ -246,6 +249,9 @@ export function canKnightSpawnSoldierAt(
   if (!room.board || !choice || choice.player !== player.name || choice.card !== 'knight' || !choice.spawn) {
     return fail('No pending knight spawn');
   }
+  // Checked before any vertex rules and before the card is spent: a disabled
+  // game refuses the spawn outright.
+  if (!room.soldiersEnabled) return fail(SOLDIERS_DISABLED);
   return canKnightSpawnAt(room.board, player.name, vertexId);
 }
 

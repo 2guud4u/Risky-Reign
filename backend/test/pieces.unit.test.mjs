@@ -2000,3 +2000,147 @@ test("the dev preset stages a rival ship stack on one vertex", () => {
   // And it respects the cap.
   assert.ok(stacked.length <= common.MAX_SHIPS_PER_VERTEX);
 });
+
+// ── soldiers disabled ───────────────────────────────────────────────────
+test("a disabled game builds settlements with no garrison, and undo refunds it", () => {
+  const room = freshRoom();
+  room.soldiersEnabled = false;
+  const [v, w] = inlandPath(room, 2);
+  phase(room, "Build", "A");
+  // Build phase requires the corner to touch one of your roads.
+  road(room, "A", v, w);
+  const a = P(room, "A");
+  const before = { ...a.resources };
+
+  assert.equal(run(room, "buildSettlement", "A", { vertexId: v }).error, undefined);
+  equalSoldiers(room, 0);
+  assert.deepEqual(a.resources, common.subtractPrice(before, common.SettlementPrice));
+
+  // The undo entry carries no soldier, and reversing it refunds the settlement
+  // without touching any troop bookkeeping.
+  const entry = room.turnState.undoLog.at(-1);
+  assert.equal(entry.kind, "buildSettlement");
+  assert.equal(entry.soldierId, undefined);
+  const actedBefore = room.turnState.soldiersActedThisTurn.length;
+  assert.equal(run(room, "undoBuild", "A").error, undefined);
+  equalSoldiers(room, 0);
+  assert.deepEqual(a.resources, before);
+  assert.equal(room.turnState.soldiersActedThisTurn.length, actedBefore);
+  assert.equal(room.board.settlements[room.board.vertices[v].settlementId], undefined);
+
+  // Same for a setup city: two garrisons become none, and the road still
+  // completes the setup turn.
+  phase(room, "SetUp", "A");
+  room.turnState.placedSettlement = false;
+  room.turnState.placedRoad = false;
+  room.setupCities = 1;
+  assert.equal(
+    run(room, "buildSettlement", "A", { vertexId: w, asCity: true }).error,
+    undefined,
+  );
+  equalSoldiers(room, 0);
+  const cityEntry = room.turnState.undoLog.at(-1);
+  assert.equal(cityEntry.kind, "buildSettlement");
+  assert.equal(cityEntry.soldierId, undefined);
+});
+
+test("a disabled game upgrades to a city with no extra garrison", () => {
+  const room = freshRoom();
+  room.soldiersEnabled = false;
+  const [v] = inlandPath(room, 1);
+  const st = settlement(room, "A", v);
+  phase(room, "Build", "A");
+  const before = { ...P(room, "A").resources };
+
+  assert.equal(run(room, "upgradeSettlementToCity", "A", { vertexId: v }).error, undefined);
+  equalSoldiers(room, 0);
+  assert.equal(st.level, "city");
+  assert.deepEqual(P(room, "A").resources, common.subtractPrice(before, common.CityPrice));
+
+  const entry = room.turnState.undoLog.at(-1);
+  assert.equal(entry.kind, "upgradeCity");
+  assert.equal(entry.soldierId, undefined);
+  assert.equal(run(room, "undoBuild", "A").error, undefined);
+  equalSoldiers(room, 0);
+  assert.deepEqual(P(room, "A").resources, before);
+  assert.equal(st.level, "settlement");
+});
+
+test("a disabled game refuses to recruit and never takes the payment", () => {
+  const room = freshRoom();
+  room.soldiersEnabled = false;
+  const [v] = inlandPath(room, 1);
+  settlement(room, "A", v);
+  phase(room, "Action", "A");
+  const before = { ...P(room, "A").resources };
+
+  const result = run(room, "recruitSoldier", "A", { vertexId: v });
+  assert.equal(result.error, common.SOLDIERS_DISABLED);
+  equalSoldiers(room, 0);
+  assert.deepEqual(P(room, "A").resources, before);
+});
+
+test("a disabled game refuses a Knight spawn before the card is spent", () => {
+  const room = freshRoom();
+  room.soldiersEnabled = false;
+  const [c] = coastPair(room);
+  soldier(room, "A", c);
+  P(room, "A").developmentCards = ["knight"];
+  room.devCardChoice = { player: "A", card: "knight", cardIndex: 0, spawn: true };
+
+  const result = run(room, "knightSpawnSoldier", "A", { vertexId: c });
+  assert.equal(result.error, common.SOLDIERS_DISABLED);
+  equalSoldiers(room, 1);
+  assert.deepEqual(P(room, "A").developmentCards, ["knight"]);
+  assert.ok(room.devCardChoice, "the held knight survives a refused spawn");
+
+  // Arming the spawn is refused too; the robber arm still works.
+  room.devCardChoice = { player: "A", card: "knight", cardIndex: 0 };
+  assert.equal(
+    run(room, "chooseKnightEffect", "A", { effect: "spawn" }).error,
+    common.SOLDIERS_DISABLED,
+  );
+  assert.equal(run(room, "chooseKnightEffect", "A", { effect: "robber" }).error, undefined);
+  assert.ok(room.robberMove, "the robber effect still hands off");
+});
+
+test("a disabled game refuses the cannon upgrade its soldiers would feed", () => {
+  const room = freshRoom();
+  room.soldiersEnabled = false;
+  room.cannonsEnabled = true;
+  const [v] = inlandPath(room, 1);
+  settlement(room, "A", v);
+  const s = soldier(room, "A", v);
+  phase(room, "Action", "A");
+
+  assert.equal(run(room, "upgradeCannon", "A", { soldierId: s.id }).error, "Cannons are disabled in this game");
+  assert.equal(s.type, "infantry");
+  // The stored cannon preference is untouched: soldiers back on, cannons return.
+  assert.equal(room.cannonsEnabled, true);
+  room.soldiersEnabled = true;
+  assert.equal(common.effectiveCannonsEnabled(room), true);
+});
+
+test("the dev preset stages no troops at all when soldiers are disabled", () => {
+  const room = freshRoom();
+  room.soldiersEnabled = false;
+  room.cannonsEnabled = true;
+  room.wallsEnabled = true;
+  room.shipsEnabled = true;
+  applyDevPreset(room);
+  equalSoldiers(room, 0);
+  // The rest of the preset still stages: cities, walls and ships are unaffected.
+  assert.ok(Object.keys(room.board.ships).length > 0, "ships still stage");
+  assert.ok(
+    Object.values(room.board.roads).some((r) => r.isWall),
+    "walls still stage",
+  );
+});
+
+function equalSoldiers(room, count) {
+  assert.equal(
+    Object.keys(room.board.soldiers).length,
+    count,
+    `expected ${count} soldiers, found ${Object.keys(room.board.soldiers).length}`,
+  );
+}

@@ -60,6 +60,9 @@ export function fromSnapshot(id: string, snap: GameSnapshot): GameRoom {
     cannonsEnabled: snap.cannonsEnabled ?? true,
     wallsEnabled: snap.wallsEnabled ?? true,
     shipsEnabled: snap.shipsEnabled ?? true,
+    // The soldier toggle arrived after v9, so rows written before it are
+    // missing the field: a resumed game must not lose its troops.
+    soldiersEnabled: snap.soldiersEnabled ?? true,
     wallGate: snap.wallGate ?? null,
     cannonShot: snap.cannonShot ?? null,
     phaseTimerRemainingMs: null,

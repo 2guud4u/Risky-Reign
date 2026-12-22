@@ -10,10 +10,18 @@ import { useResetOn } from '../hooks/useResetOn';
 import type { PendingPresentation } from './game/pendingPresentation';
 
 const EMPTY: Record<ResourceKey, number> = { Wood: 0, Brick: 0, Sheep: 0, Wheat: 0, Ore: 0 };
-const KNIGHT_OPTIONS: OptionItem<'robber' | 'spawn'>[] = [
-  { key: 'robber', icon: 'robber', title: 'Move robber', sub: 'no steal' },
-  { key: 'spawn', icon: 'knight', title: 'Spawn soldier', sub: 'where you have one' },
-];
+const KNIGHT_ROBBER: OptionItem<'robber' | 'spawn'> = {
+  key: 'robber',
+  icon: 'robber',
+  title: 'Move robber',
+  sub: 'no steal',
+};
+const KNIGHT_SPAWN: OptionItem<'robber' | 'spawn'> = {
+  key: 'spawn',
+  icon: 'knight',
+  title: 'Spawn soldier',
+  sub: 'where you have one',
+};
 
 /**
  * Development-card choice prompt. Shown when the current player plays a
@@ -37,6 +45,10 @@ const DevCardPrompt: React.FC<{ card: PendingPresentation['development'] }> = ({
   const knightOpen = card === 'knight';
   const resourceOpen = card === 'year_of_plenty' || card === 'monopoly';
   useResetOn(resourceOpen, () => setCounts({ ...EMPTY }));
+
+  // A disabled game refuses the spawn server-side, so the card never offers it.
+  const knightOptions =
+    gameRoom?.soldiersEnabled === true ? [KNIGHT_ROBBER, KNIGHT_SPAWN] : [KNIGHT_ROBBER];
 
   const isYearOfPlenty = card === 'year_of_plenty';
 
@@ -67,7 +79,7 @@ const DevCardPrompt: React.FC<{ card: PendingPresentation['development'] }> = ({
   return (
     <>
       <Modal open={knightOpen} aria-label="Knight card" title="Knight" width="max-w-[420px]">
-        <OptionGrid layout="card" options={KNIGHT_OPTIONS} onPick={chooseKnightEffect} />
+        <OptionGrid layout="card" options={knightOptions} onPick={chooseKnightEffect} />
         <Button variant="ghost" onClick={() => chooseKnightEffect('cancel')} className="mt-3 w-full">
           Keep the card for later
         </Button>

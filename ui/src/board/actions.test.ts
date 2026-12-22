@@ -46,6 +46,7 @@ const room = {
   shipsEnabled: true,
   cannonsEnabled: true,
   wallsEnabled: false,
+  soldiersEnabled: true,
   battleState: null,
   devCardChoice: null,
   turnState: {
@@ -637,4 +638,32 @@ it('offers the crew attack even when only soldiers are picked', () => {
   expect(sent).toEqual([['mate', 'pal', 'S', 'rival']]);
   // No cannon picked: exactly one menu, the infantry-only one.
   expect(actions.filter((a) => a.key === 'attack')).toHaveLength(1);
+});
+
+describe('recruit bubble with soldiers disabled', () => {
+  /** A vertex holding one of my settlements, the recruit target's shape. */
+  const owned = {
+    ...board,
+    vertices: { ...board.vertices, C: { ...board.vertices.C, settlementId: 'st1' } },
+    settlements: { st1: { id: 'st1', vertexId: 'C', ownerId: 'me', level: 'settlement' } },
+  } as unknown as Board;
+
+  const vertexCatalog = (soldiersEnabled: boolean) =>
+    boardActions({
+      board: owned,
+      room: { ...room, soldiersEnabled } as unknown as PublicGameRoom,
+      me,
+      selection: { type: 'vertex', id: 'C' },
+      selectedSoldierIds: [],
+      coachKey: null,
+      emit: emit as BoardActionEmit,
+    });
+
+  it('is offered while the game allows soldiers', () => {
+    expect(vertexCatalog(true).some((a) => a.key === 'soldier')).toBe(true);
+  });
+
+  it('is absent when the game disables soldiers', () => {
+    expect(vertexCatalog(false).some((a) => a.key === 'soldier')).toBe(false);
+  });
 });

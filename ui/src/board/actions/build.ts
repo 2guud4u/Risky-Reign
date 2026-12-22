@@ -94,7 +94,7 @@ export const vertexBuildActions = (input: BoardActionsInput, vertex: VertexNode,
       family: 'other',
     });
   }
-  if (phase === 'Action' && mine) {
+  if (phase === 'Action' && mine && room.soldiersEnabled) {
     actions.push({
       key: 'soldier',
       icon: 'recruit',

@@ -75,7 +75,12 @@ const actionSpec = {
   embarkSoldier: (soldierId: string, shipId: string) => ({ soldierId, shipId }),
   disembarkSoldier: (soldierId: string, vertexId: string) => ({ soldierId, vertexId }),
   convertShipToSettlement: (shipId: string, vertexId: string) => ({ shipId, vertexId }),
-  setPiecesEnabled: (pieces: { cannons?: boolean; walls?: boolean; ships?: boolean }) => pieces,
+  setPiecesEnabled: (pieces: {
+    cannons?: boolean;
+    walls?: boolean;
+    ships?: boolean;
+    soldiers?: boolean;
+  }) => pieces,
   fightRobber: (soldierId: string, vertexId: string) => ({ soldierId, vertexId }),
   moveRobber: (hexId: string) => ({ hexId }),
   chooseSteal: (victimName: string, cardIndex: number) => ({ victimName, cardIndex }),

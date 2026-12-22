@@ -18,6 +18,7 @@ import {
   Player,
   RESOURCES,
   ResourceKey,
+  SOLDIERS_DISABLED,
   SoldierObj,
 } from 'common';
 import type { ActionEntry } from '../dispatch';
@@ -210,6 +211,9 @@ export const DEV_ACTIONS: Record<string, ActionEntry> = {
             return err ? fail(err) : undefined;
           }
           if (payload.what === 'soldier') {
+            // A disabled game refuses the injection too: the toggle is the
+            // rule, dev tools included.
+            if (!room.soldiersEnabled) return fail(SOLDIERS_DISABLED);
             const err = placeSoldier(
               board,
               player,

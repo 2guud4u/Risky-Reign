@@ -34,7 +34,7 @@ const board = {
 const me = { name: 'me', resources: {}, developmentCards: [] } as unknown as PublicPlayer;
 const room = {
   board, players: [me, { name: 'rival', color: '#778899' }],
-  cannonsEnabled: true, shipsEnabled: true, wallsEnabled: false, gameStatus: 'playing',
+  cannonsEnabled: true, shipsEnabled: true, wallsEnabled: false, soldiersEnabled: true, gameStatus: 'playing',
   turnState: {
     player: 'me', phase: 'Action', soldiersActedThisTurn: [], soldiersCreatedThisTurn: [],
     soldiersHealedThisTurn: [], robberFoughtThisPhase: [], shipSteps: { ship: 2 }, undoLog: [],

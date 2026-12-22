@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { canBuildSettlementAt } from 'common';
+import { canBuildSettlementAt, effectiveCannonsEnabled } from 'common';
 
 const { equal, deepEqual } = assert;
 
@@ -75,6 +75,90 @@ test('optional pieces default off for a production game (DEV_PRESET=0)', () => {
   equal(room.cannonsEnabled, false);
   equal(room.wallsEnabled, false);
   equal(room.shipsEnabled, false);
+  // Soldiers are not optional: a game without them could never move or fight.
+  equal(room.soldiersEnabled, true);
+});
+
+test('soldier toggle changes only the flag it is given, while waiting and unlocked', () => {
+  const room = createGameRoom('SOLDIERS_TOGGLE', 'host');
+  const host = { id: 'host-socket', name: 'host' };
+  const guest = { id: 'guest-socket', name: 'guest' };
+  room.players.push(host, guest);
+  const action = ROOM_ACTIONS.setPiecesEnabled;
+
+  // A partial update leaves the other three flags alone.
+  deepEqual(action.run(room, guest, { roomId: room.id, soldiers: false }, guest.id), {
+    broadcast: 'roomUpdate',
+  });
+  equal(room.soldiersEnabled, false);
+  equal(room.cannonsEnabled, false);
+  equal(room.wallsEnabled, false);
+  equal(room.shipsEnabled, false);
+
+  // No flags at all is a no-op.
+  deepEqual(action.run(room, guest, { roomId: room.id }, guest.id), { broadcast: 'roomUpdate' });
+  equal(room.soldiersEnabled, false);
+
+  // A non-boolean is ignored rather than coercing the flag off.
+  deepEqual(action.run(room, guest, { roomId: room.id, soldiers: 'false' }, guest.id), {
+    broadcast: 'roomUpdate',
+  });
+  equal(room.soldiersEnabled, false);
+
+  // The lock blocks a guest and never the host.
+  ROOM_ACTIONS.setRulesLock.run(room, host, { roomId: room.id, locked: true }, host.id);
+  equal(action.run(room, guest, { roomId: room.id, soldiers: true }, guest.id)?.error,
+    'The host locked game customization');
+  equal(room.soldiersEnabled, false);
+  deepEqual(action.run(room, host, { roomId: room.id, soldiers: true }, host.id), {
+    broadcast: 'roomUpdate',
+  });
+  equal(room.soldiersEnabled, true);
+
+  // Once the game has started the lobby is closed.
+  room.gameStatus = 'playing';
+  equal(action.run(room, host, { roomId: room.id, soldiers: false }, host.id)?.error,
+    'Can only change settings while waiting');
+  equal(room.soldiersEnabled, true);
+});
+
+test('turning soldiers off keeps the remembered cannon choice and restores it', () => {
+  const room = createGameRoom('SOLDIERS_CANNONS', 'host');
+  const host = { id: 'host-socket', name: 'host' };
+  room.players.push(host);
+  ROOM_ACTIONS.setPiecesEnabled.run(room, host, { roomId: room.id, cannons: true }, host.id);
+  equal(room.cannonsEnabled, true);
+
+  // Off: cannons read as unavailable (a cannon is an upgraded soldier) but the
+  // stored preference survives.
+  ROOM_ACTIONS.setPiecesEnabled.run(room, host, { roomId: room.id, soldiers: false }, host.id);
+  equal(room.soldiersEnabled, false);
+  equal(room.cannonsEnabled, true);
+  equal(effectiveCannonsEnabled(room), false);
+
+  // Back on: the remembered choice returns untouched.
+  ROOM_ACTIONS.setPiecesEnabled.run(room, host, { roomId: room.id, soldiers: true }, host.id);
+  equal(room.cannonsEnabled, true);
+  equal(effectiveCannonsEnabled(room), true);
+
+  // A game that never wanted cannons still reads as off with soldiers on.
+  ROOM_ACTIONS.setPiecesEnabled.run(room, host, { roomId: room.id, cannons: false }, host.id);
+  equal(effectiveCannonsEnabled(room), false);
+});
+
+test('a saved room missing the soldier flag resumes with soldiers on', () => {
+  const room = createGameRoom('SOLDIERS_RESUME', 'host');
+  const snap = JSON.parse(JSON.stringify(toSnapshot(room)));
+  equal(snap.soldiersEnabled, true);
+  equal(fromSnapshot(room.id, snap).soldiersEnabled, true);
+
+  // A row written before the flag existed: undefined must not become false.
+  delete snap.soldiersEnabled;
+  equal(fromSnapshot(room.id, snap).soldiersEnabled, true);
+
+  // An explicit choice round-trips, including off.
+  room.soldiersEnabled = false;
+  equal(fromSnapshot(room.id, JSON.parse(JSON.stringify(toSnapshot(room)))).soldiersEnabled, false);
 });
 
 test('Play Again clears the old Wall shot before Setup', () => {

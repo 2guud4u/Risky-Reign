@@ -200,7 +200,13 @@ export interface ClientToServerEvents {
   /** Host only: per-phase turn timer in ms (0 = off). Waiting-lobby setting. */
   setTurnTimer: (data: { roomId: string; turnTimerMs: number }) => void;
   /** Feature toggles; each flag is independently optional — only provided ones change. */
-  setPiecesEnabled: (data: { roomId: string; cannons?: boolean; walls?: boolean; ships?: boolean }) => void;
+  setPiecesEnabled: (data: {
+    roomId: string;
+    cannons?: boolean;
+    walls?: boolean;
+    ships?: boolean;
+    soldiers?: boolean;
+  }) => void;
   editBoard: (data: { roomId: string; layouts: HexLayout[]; docks?: DockSpec[] }) => void;
   /** Host-only: gate who may change rules/board while waiting (customization lock). */
   setRulesLock: (data: { roomId: string; locked: boolean }) => void;

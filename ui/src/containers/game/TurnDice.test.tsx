@@ -273,6 +273,7 @@ const breachRoom = {
   shipsEnabled: true,
   cannonsEnabled: true,
   wallsEnabled: true,
+  soldiersEnabled: true,
   board: {
     hexes: {}, settlements: {}, ships: {},
     vertices: {
@@ -441,6 +442,7 @@ const duelRoom = {
   shipsEnabled: true,
   cannonsEnabled: true,
   wallsEnabled: true,
+  soldiersEnabled: true,
   board: {
     hexes: {}, settlements: {}, ships: {},
     vertices: {

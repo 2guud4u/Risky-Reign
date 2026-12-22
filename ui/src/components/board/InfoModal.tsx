@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
-import { RESOURCES } from 'common';
+import { RESOURCES, effectiveCannonsEnabled } from 'common';
 import Modal from '../ui/Modal';
 import TabBar from '../ui/TabBar';
 import Button from '../ui/Button';
@@ -265,7 +265,7 @@ const InfoBody: React.FC<InfoBodyProps> = ({ entries, tab, onTab, onClose }) => 
 const InfoModal: React.FC<{ open: boolean; onClose: () => void }> = ({ open, onClose }) => {
   const { gameRoom } = useGameState();
   const [tab, setTab] = useState<InfoTab>('pieces');
-  const cannons = gameRoom?.cannonsEnabled === true;
+  const cannons = gameRoom ? effectiveCannonsEnabled(gameRoom) : false;
   const walls = gameRoom?.wallsEnabled === true;
   const ships = gameRoom?.shipsEnabled === true;
   const turnMode = gameRoom?.turnMode;

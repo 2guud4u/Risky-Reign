@@ -248,6 +248,13 @@ export interface GameRoom {
   wallsEnabled: boolean;
   shipsEnabled: boolean;
   /**
+   * Whether the game allows troops at all. When false nothing creates a
+   * soldier — no garrison from a settlement/city, no recruit, no Knight
+   * spawn — and cannons (which are upgraded soldiers) are unusable with it.
+   * Unlike the pieces above, soldiers are on by default everywhere.
+   */
+  soldiersEnabled: boolean;
+  /**
    * Optional per-phase timer (ms; 0 = off). When set, Build and Action
    * phases auto-advance when `phaseTimerEndsAt` passes; an active battle
    * suspends it via `phaseTimerRemainingMs`.

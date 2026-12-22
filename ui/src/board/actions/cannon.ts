@@ -5,6 +5,7 @@ import {
   RESOURCES,
   SplashPrice,
   adjacentVertexIds,
+  effectiveCannonsEnabled,
   wallHitTarget,
 } from 'common';
 import { BubbleAction } from '../../components/board/ActionBubbles';
@@ -39,7 +40,7 @@ export const cannonActions = (
   const cannons = picked.filter((id) => board.soldiers[id]?.type === 'cannon');
 
   // Batch only as many upgrades as this hand can pay for and quote that total.
-  if (room.cannonsEnabled && onLand && infantry.length > 0) {
+  if (effectiveCannonsEnabled(room) && onLand && infantry.length > 0) {
     const checks = infantry.map((id) => ({ id, check: rules.upgradeCannonCheck(id) }));
     const capacity = RESOURCES.reduce((limit, resource) => {
       const cost = CannonUpgradePrice[resource];
@@ -71,7 +72,7 @@ export const cannonActions = (
     });
     return { id: candidate, check };
   };
-  if (room.cannonsEnabled) {
+  if (effectiveCannonsEnabled(room)) {
     // Station / unstation toggles the emplaced state (emplaced = can fire).
     const station = firstCannon((id) => rules.stationCannonCheck(id));
     if (cannons.some((id) => !board.soldiers[id]?.stationed)) {

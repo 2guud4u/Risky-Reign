@@ -69,6 +69,7 @@ const room = (turnState: TurnState = setupTurn(), board: Board = emptyBoard, ove
     cannonsEnabled: false,
     shipsEnabled: false,
     wallsEnabled: false,
+    soldiersEnabled: true,
     ...over,
   }) as unknown as PublicGameRoom;
 

@@ -18,6 +18,7 @@ import {
   refundSoldierAction,
   RoadPrice,
   SettlementPrice,
+  SOLDIERS_DISABLED,
   setupSettlementPayouts,
   SoldierPrice,
   subtractPrice,
@@ -81,21 +82,25 @@ export const BUILD_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
       };
       vertex.settlementId = newSettlementId;
 
-      // Garrison it: a settlement brings one soldier, a city one more.
+      // Garrison it: a settlement brings one soldier, a city one more. With
+      // the soldier toggle off nothing is garrisoned — the settlement still
+      // costs what it costs and still scores.
       const soldierIds: string[] = [];
-      for (let i = 0; i < (placeAsCity ? 2 : 1); i++) {
-        const s = newSoldier(player.name, vertexId);
-        board.soldiers[s.id] = s;
-        turnState.soldiersCreatedThisTurn.push(s.id);
-        turnState.soldiersActedThisTurn.push(s.id);
-        soldierIds.push(s.id);
+      if (room.soldiersEnabled) {
+        for (let i = 0; i < (placeAsCity ? 2 : 1); i++) {
+          const s = newSoldier(player.name, vertexId);
+          board.soldiers[s.id] = s;
+          turnState.soldiersCreatedThisTurn.push(s.id);
+          turnState.soldiersActedThisTurn.push(s.id);
+          soldierIds.push(s.id);
+        }
       }
 
       turnState.placedSettlement = true;
       turnState.undoLog.push({
         kind: 'buildSettlement',
         settlementId: newSettlementId,
-        soldierId: soldierIds[0],
+        ...(soldierIds[0] ? { soldierId: soldierIds[0] } : {}),
         vertexId,
         paid: turnState.phase === 'Build',
       });
@@ -176,15 +181,19 @@ export const BUILD_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
       }
 
       // Spawn an additional soldier garrisoned on the upgraded city.
-      const s = newSoldier(player.name, vertexId);
-      board.soldiers[s.id] = s;
-      turnState.soldiersCreatedThisTurn.push(s.id);
-      turnState.soldiersActedThisTurn.push(s.id);
+      let soldierId: string | undefined;
+      if (room.soldiersEnabled) {
+        const s = newSoldier(player.name, vertexId);
+        board.soldiers[s.id] = s;
+        turnState.soldiersCreatedThisTurn.push(s.id);
+        turnState.soldiersActedThisTurn.push(s.id);
+        soldierId = s.id;
+      }
 
       turnState.undoLog.push({
         kind: 'upgradeCity',
         settlementId: vertex?.settlementId ?? '',
-        soldierId: s.id,
+        ...(soldierId ? { soldierId } : {}),
       });
     },
   },
@@ -203,6 +212,9 @@ export const BUILD_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
         player.resources
       );
       if (!check.allowed) return fail(check.reason ?? 'Cannot recruit soldier here');
+      // Refused before anything is paid: a disabled game never takes the wood
+      // and wheat for a soldier that will not exist.
+      if (!room.soldiersEnabled) return fail(SOLDIERS_DISABLED);
 
       player.resources = subtractPrice(player.resources, SoldierPrice);
       const s = newSoldier(player.name, vertexId);
@@ -217,7 +229,8 @@ export const BUILD_ACTIONS: Record<string, ActionEntry> = freezeWhileBusy({
   },
 }, ['buildSettlement', 'buildRoad', 'upgradeSettlementToCity', 'recruitSoldier']);
 
-function removeSpawnedSoldier(room: GameRoom, board: Board, soldierId: string): void {
+function removeSpawnedSoldier(room: GameRoom, board: Board, soldierId: string | undefined): void {
+  if (!soldierId) return;
   delete board.soldiers[soldierId];
   const turn = room.turnState;
   turn.soldiersCreatedThisTurn = turn.soldiersCreatedThisTurn.filter((id) => id !== soldierId);

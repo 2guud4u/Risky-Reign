@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { LOBBY_HEX_SIZE, MIN_PLAYERS } from 'common';
+import React, { useEffect, useRef, useState } from 'react';
+import { LOBBY_HEX_SIZE, MIN_PLAYERS, MAX_PLAYERS } from 'common';
 import { useGameActions, useGameState } from '../contexts/GameContext';
 import { useSocket } from '../contexts/SocketContext';
 import ColorPicker from '../components/ColorPicker';
@@ -29,7 +29,7 @@ const LobbyMenu: React.FC<{
 }> = ({ open, onOpenChange, onLeave, roomId }) => (
   <div className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] z-50">
     <GearMenu label="Lobby menu" open={open} onOpenChange={onOpenChange} title={`Room ${roomId}`}>
-      <Button variant="menuDanger" icon={<LogOut size={15} />} onClick={onLeave}>
+      <Button variant="menuDanger" icon={<LogOut size={14} />} onClick={onLeave}>
         Leave lobby
       </Button>
     </GearMenu>
@@ -74,8 +74,16 @@ const WaitingRoom: React.FC<{ error: string | null; onCustomizeGame?: () => void
 
   const [nameInput, setNameInput] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
-  const [linkCopied, setLinkCopied] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [roomPassword, setRoomPassword] = useState('');
+  const resetTimer = useRef<number | null>(null);
+  // Cancel any pending "back to idle" reset (repeat copy, unmount).
+  useEffect(
+    () => () => {
+      if (resetTimer.current !== null) window.clearTimeout(resetTimer.current);
+    },
+    [],
+  );
 
   // Warm the board chunk while the name form is showing, so Confirm → board
   // does not wait on a download. Only a named seat warms: the name form
@@ -110,14 +118,24 @@ const WaitingRoom: React.FC<{ error: string | null; onCustomizeGame?: () => void
   };
   const copyJoinLink = async () => {
     const url = `${window.location.origin}/join?id=${gameRoom.id}`;
+    let ok;
     try {
-      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(url);
-      else if (!fallbackCopyText(url)) return;
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+        ok = true;
+      } else {
+        ok = fallbackCopyText(url);
+      }
     } catch {
-      if (!fallbackCopyText(url)) return;
+      ok = fallbackCopyText(url);
     }
-    setLinkCopied(true);
-    window.setTimeout(() => setLinkCopied(false), 1600);
+    if (resetTimer.current !== null) window.clearTimeout(resetTimer.current);
+    if (ok) {
+      setCopyStatus('copied');
+      resetTimer.current = window.setTimeout(() => setCopyStatus('idle'), 1600);
+    } else {
+      setCopyStatus('failed');
+    }
   };
 
   // Name-first: join is name-optional, so ask for the name before the color.
@@ -161,131 +179,256 @@ const WaitingRoom: React.FC<{ error: string | null; onCustomizeGame?: () => void
     );
   }
 
-  const canStart =
-    gameRoom.players[0]?.id === currentPlayer.id && gameRoom.players.length >= MIN_PLAYERS;
+  const isHost = gameRoom.players[0]?.id === currentPlayer.id;
+  const count = gameRoom.players.length;
+  const enoughPlayers = count >= MIN_PLAYERS;
+  const heading = !enoughPlayers
+    ? 'Waiting for Players'
+    : isHost
+      ? 'Ready to Start'
+      : 'Waiting for the Host';
+  const roomFull = count >= MAX_PLAYERS;
+
   return (
-    <div className="flex items-start lg:items-center justify-center min-h-dvh w-full p-4">
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,520px)_minmax(0,1fr)] items-start gap-4 w-full">
-        <div className="hidden lg:block" />
-        <ParchmentScroll cord className="w-full max-w-[520px] min-w-0 justify-self-center">
-          <h1 className="text-2xl font-bold text-center mb-3">Waiting for Players</h1>
-          <p className="text-paper-soft text-center mb-2">
-            Current Room ID: <strong>{gameRoom.id}</strong>
-            <Button
-              variant="unstyled"
-              onClick={copyJoinLink}
-              title="Copy join link"
-              aria-label="Copy join link"
-              className="ml-0.5 -my-2 align-middle min-w-[40px] min-h-[44px] text-sm text-paper-soft hover:text-paper-ink"
-            >
-              {linkCopied ? <Check size={14} /> : <Link2 size={14} />}
-            </Button>
-            {linkCopied && <span className="text-xs text-moss-deep font-semibold"> link copied</span>}
-          </p>
-          <p className="text-paper-soft text-center mb-4">
-            Players: {gameRoom.players.map((p) => p.name).join(', ')}
-          </p>
+    <div className="safe-inset w-full">
+      <div className="min-h-dvh flex items-center justify-center px-3 sm:px-4 pt-4 pb-20 lg:pb-4">
+        <div className="w-full max-w-[984px] grid grid-cols-1 lg:grid-cols-[minmax(0,560px)_minmax(0,400px)] gap-6 items-start justify-items-center">
+          <ParchmentScroll cord className="w-full max-w-[560px] min-w-0 justify-self-center">
+            <div className="flex flex-col gap-5">
+              <h1 aria-live="polite" className="text-2xl font-bold text-center m-0">{heading}</h1>
 
-          <div className="mb-4">
-            <span className={labelClass}>Your Color</span>
-            <ColorPicker
-              value={currentPlayer.color}
-              others={gameRoom.players
-                .filter((p) => p.id !== currentPlayer.id)
-                .map((p) => ({ name: p.name || 'Unnamed player', color: p.color }))}
-              onChange={(color) => onUpdatePlayerColor(color)}
-            />
-          </div>
-          {error && <p className="text-clay-deep text-center mb-2 text-md">{error}</p>}
-          {canStart && (
-            <Button variant="primary" onClick={() => onStartGame()} className="mb-2 w-full">
-              Start Game
-            </Button>
-          )}
-          {onCustomizeGame && (
-            <Button variant="secondary" onClick={onCustomizeGame} className="mb-4 w-full">
-              Customize Game
-            </Button>
-          )}
-          <div className="scroll-board mx-auto aspect-square w-full max-w-[360px] overflow-hidden rounded-md">
-            <React.Suspense
-              fallback={
-                <div role="status" className="h-full grid place-items-center text-paper-soft">
-                  Loading board...
+              {/* Invite + room access: how friends join, and what this room is. */}
+              <div className="flex flex-col gap-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span role="group" aria-label="Room ID" className="min-w-0">
+                    <span className={`${labelClass} !mb-0`}>Room ID</span>
+                    <strong className="block text-2xl font-bold tracking-widest">{gameRoom.id}</strong>
+                  </span>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={copyJoinLink}
+                    className="shrink-0"
+                    icon={copyStatus === 'copied' ? <Check size={14} /> : <Link2 size={14} />}
+                  >
+                    {/* Overlapping grid cells keep the width of the longest
+                        label, so a copy never shifts the button. */}
+                    <span className="grid">
+                      <span aria-hidden="true" className="invisible col-start-1 row-start-1">
+                        Copy join link
+                      </span>
+                      <span className="col-start-1 row-start-1">Copy join link</span>
+                      {copyStatus === 'copied' && (
+                        <span className="col-start-1 row-start-1">Link copied</span>
+                      )}
+                    </span>
+                  </Button>
                 </div>
-              }
-            >
-              <BoardView hexSize={LOBBY_HEX_SIZE} />
-            </React.Suspense>
-          </div>
-        </ParchmentScroll>
-        <div className="parchment-card p-5 pt-6 w-full max-w-[320px] justify-self-center lg:justify-self-end">
-          <h2 className="text-xl font-bold text-center mb-3">Game Rules</h2>
-          {(() => {
-            const mode = gameRoom.turnMode;
-            const turns =
-              mode.build === 'single' && mode.action === 'single'
-                ? 'Regular turns'
-                : mode.build === 'around' && mode.action === 'around' && !mode.secondRoll
-                  ? 'Expanded turns'
-                  : `B: ${mode.build} · A: ${mode.action}${mode.secondRoll ? ' · second roll' : ''}`;
-            const lines = [
-              `${gameRoom.pointsToWin} VP to win`,
-              turns,
-              `${gameRoom.setupCities} setup ${gameRoom.setupCities === 1 ? 'city' : 'cities'}`,
-            ];
-            if (gameRoom.turnTimerMs > 0) lines.push(`${Math.round(gameRoom.turnTimerMs / 1000)}s turn timer`);
-            return (
-              <ul className="text-paper-soft m-0 p-0 list-none text-sm text-center space-y-1">
-                {lines.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            );
-          })()}
-
-          {/* Room password = privacy: set ⇒ friends join with code+password
-              and Quick Play skips the room; empty ⇒ open to Quick Play. Host
-              only — it is room access control, not a game rule, so it stays
-              here and ignores the customization lock. */}
-          <div className="mt-4 border-t border-paper-rule pt-3">
-            <label htmlFor="room-password" className={labelClass}>
-              Room Password {gameRoom.hasPassword ? <GameIcon name="lock" size={12} className="inline -mt-0.5" /> : ''}
-            </label>
-            {(() => {
-              const isHost = gameRoom.players[0]?.id === currentPlayer.id;
-              const next = roomPassword.trim();
-              return (
-                <>
-                  <input
-                    id="room-password"
-                    type="password"
-                    value={roomPassword}
-                    onChange={(e) => setRoomPassword(e.target.value)}
-                    placeholder={gameRoom.hasPassword ? 'New password (or clear to open)' : 'None set — room is open'}
-                    disabled={!isHost}
-                    className={inputClass}
-                  />
-                  {isHost && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="mt-2 w-full"
-                      // Clearing an already-open room is a no-op.
-                      disabled={!next && !gameRoom.hasPassword}
-                      onClick={() => onSetRoomPassword(next)}
-                    >
-                      {next ? 'Set password' : 'Clear password'}
-                    </Button>
+                <p className="flex flex-wrap items-center gap-1.5 text-sm text-paper-soft m-0">
+                  <span
+                    title={
+                      roomFull
+                        ? 'No one else can join until a seat frees up.'
+                        : gameRoom.hasPassword
+                          ? 'Friends join with the Room ID and the password. Quick Play skips this room.'
+                          : 'Anyone with the Room ID can join. Quick Play requires default settings.'
+                    }
+                    className="inline-flex items-center gap-1 rounded-full border border-paper-rule px-2 py-0.5 text-xs font-semibold text-paper-ink"
+                  >
+                    <GameIcon
+                      name={gameRoom.hasPassword ? 'lock' : 'globe'}
+                      size={12}
+                      className="shrink-0"
+                    />
+                    {roomFull ? 'Full' : gameRoom.hasPassword ? 'Private' : 'Public'}
+                  </span>
+                  {copyStatus === 'failed' && (
+                    <span className="font-semibold">
+                      Couldn’t copy the link. Share the Room ID instead.
+                    </span>
                   )}
-                  <p className="mt-1 mb-0 text-xs text-paper-soft">
-                    {gameRoom.hasPassword
-                      ? 'Private: friends join with code + password; Quick Play skips this room.'
-                      : 'Open: anyone can join by code, and Quick Play may drop strangers in.'}
-                  </p>
+                </p>
+                {/* Persistent polite status for the copy result (the visible
+                    button label swap is not announced on its own). */}
+                <span role="status" aria-live="polite" className="sr-only">
+                  {copyStatus === 'copied' ? 'Join link copied' : ''}
+                </span>
+                {isHost && (
+                  <details className="text-sm">
+                    <summary className="cursor-pointer font-semibold text-ink-soft hover:text-ink w-fit rounded-sm focus-visible:outline-2 focus-visible:outline-gold-deep">
+                      {gameRoom.hasPassword ? 'Change or clear password' : 'Set room password'}
+                    </summary>
+                    <div className="flex flex-col gap-1.5 pt-2">
+                      <label htmlFor="room-password" className={labelClass}>
+                        Room Password{' '}
+                        {gameRoom.hasPassword && (
+                          <GameIcon name="lock" size={12} className="inline -mt-0.5" />
+                        )}
+                      </label>
+                      <input
+                        id="room-password"
+                        type="password"
+                        value={roomPassword}
+                        onChange={(e) => setRoomPassword(e.target.value)}
+                        placeholder={gameRoom.hasPassword ? 'New password (or clear to open)' : 'None set'}
+                        className={inputClass}
+                      />
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        // An empty open-room field has nothing to set or clear.
+                        disabled={!roomPassword.trim() && !gameRoom.hasPassword}
+                        onClick={() => {
+                          onSetRoomPassword(roomPassword.trim());
+                          // Clear the draft: the server's `hasPassword` is the
+                          // truth, and an empty field is how you clear it.
+                          setRoomPassword('');
+                        }}
+                        className="self-start"
+                      >
+                        {gameRoom.hasPassword
+                          ? roomPassword.trim()
+                            ? 'Set password'
+                            : 'Clear password'
+                          : 'Set password'}
+                      </Button>
+                      {gameRoom.hasPassword && (
+                        <p className="text-xs text-paper-soft m-0">Leave blank to clear the password.</p>
+                      )}
+                    </div>
+                  </details>
+                )}
+              </div>
+
+              {/* Who joined: server order, current player marked. */}
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <h2 id="waiting-players" className="text-lg font-bold m-0">Players</h2>
+                  <span className="text-sm tabular-nums text-paper-soft">
+                    {count} of {MAX_PLAYERS}
+                  </span>
+                </div>
+                <ul aria-labelledby="waiting-players" className="list-none m-0 p-0 flex flex-col gap-2">
+                  {gameRoom.players.map((player, i) => (
+                    <li key={player.id} className="flex items-center gap-2 min-w-0">
+                      <span
+                        aria-hidden="true"
+                        className="w-3 h-3 rounded-full border border-ink-faint/50 shrink-0"
+                        style={{ background: player.color }}
+                      />
+                      <span className="font-semibold min-w-0 [overflow-wrap:anywhere]">
+                        {player.name.trim() || 'Choosing a name…'}
+                        {player.id === currentPlayer.id && ' (you)'}
+                      </span>
+                      {i === 0 && <span className="text-sm text-paper-soft shrink-0 ml-auto">Host</span>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <fieldset className="min-w-0 m-0 p-0 border-0">
+                <legend className={labelClass}>Your Color</legend>
+                <ColorPicker
+                  value={currentPlayer.color}
+                  others={gameRoom.players
+                    .filter((p) => p.id !== currentPlayer.id)
+                    .map((p) => ({ name: p.name || 'Unnamed player', color: p.color }))}
+                  onChange={(color) => onUpdatePlayerColor(color)}
+                  room={gameRoom}
+                />
+              </fieldset>
+
+              {error && (
+                <div role="alert" className="p-3 bg-clay/10 border border-clay/60 text-clay-deep rounded-md text-sm [overflow-wrap:anywhere]">
+                  {error}
+                </div>
+              )}
+
+              {/* The host's one action, always visible; below the minimum it
+                  stays disabled and says why. */}
+              {isHost && (
+                <div className="flex flex-col gap-1.5">
+                  {!enoughPlayers && (
+                    <p id="waiting-start-blocked" className="text-sm text-paper-soft m-0 text-center">
+                      At least {MIN_PLAYERS} players are needed to start.
+                    </p>
+                  )}
+                  <Button
+                    variant="primary"
+                    onClick={() => onStartGame()}
+                    disabled={!enoughPlayers}
+                    aria-describedby={enoughPlayers ? undefined : 'waiting-start-blocked'}
+                    className="w-full"
+                  >
+                    Start Game
+                  </Button>
+                </div>
+              )}
+            </div>
+          </ParchmentScroll>
+
+          <div className="parchment-card p-5 w-full max-w-[400px] justify-self-center lg:mt-14 lg:justify-self-end">
+            <div className="scroll-board mx-auto aspect-square w-full max-w-[360px] overflow-hidden rounded-md">
+              <React.Suspense
+                fallback={
+                  <div role="status" className="h-full grid place-items-center text-paper-soft">
+                    Loading board...
+                  </div>
+                }
+              >
+                <BoardView hexSize={LOBBY_HEX_SIZE} />
+              </React.Suspense>
+            </div>
+            <h2 className="text-xl font-bold text-start mt-4 mb-2">Game Rules</h2>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm m-0">
+              <dt className="text-paper-soft">Points to win</dt>
+              <dd className="font-semibold m-0">{gameRoom.pointsToWin}</dd>
+              {gameRoom.turnMode.build === 'single' && gameRoom.turnMode.action === 'single' ? (
+                <>
+                  <dt className="text-paper-soft">Turns</dt>
+                  <dd className="font-semibold m-0">Regular</dd>
                 </>
-              );
-            })()}
+              ) : gameRoom.turnMode.build === 'around' &&
+                  gameRoom.turnMode.action === 'around' &&
+                  !gameRoom.turnMode.secondRoll ? (
+                <>
+                  <dt className="text-paper-soft">Turns</dt>
+                  <dd className="font-semibold m-0">Expanded</dd>
+                </>
+              ) : (
+                <>
+                  <dt className="text-paper-soft">Build phase</dt>
+                  <dd className="font-semibold m-0">
+                    {gameRoom.turnMode.build === 'around' ? 'Everyone' : 'Dice roller only'}
+                  </dd>
+                  <dt className="text-paper-soft">Action phase</dt>
+                  <dd className="font-semibold m-0">
+                    {gameRoom.turnMode.action === 'around' ? 'Everyone' : 'Dice roller only'}
+                  </dd>
+                  {gameRoom.turnMode.secondRoll && (
+                    <>
+                      <dt className="text-paper-soft">Second roll</dt>
+                      <dd className="font-semibold m-0">After building</dd>
+                    </>
+                  )}
+                </>
+              )}
+              <dt className="text-paper-soft">Setup cities per player</dt>
+              <dd className="font-semibold m-0">
+                {gameRoom.setupCities === 0 ? 'None' : `Up to ${gameRoom.setupCities}`}
+              </dd>
+              <dt className="text-paper-soft">Turn timer</dt>
+              <dd className="font-semibold m-0">
+                {gameRoom.turnTimerMs === 0
+                  ? 'Off'
+                  : `${Math.round(gameRoom.turnTimerMs / 1000)}s per phase`}
+              </dd>
+            </dl>
+            {onCustomizeGame && (
+              <Button variant="secondary" onClick={onCustomizeGame} className="mt-3 w-full">
+                {gameRoom.rulesLocked && !isHost ? 'View Game Settings' : 'Customize Game'}
+              </Button>
+            )}
           </div>
         </div>
       </div>
