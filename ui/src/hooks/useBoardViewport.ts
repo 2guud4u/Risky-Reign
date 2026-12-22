@@ -14,6 +14,24 @@ import { beginPan, beginPinch, panStep, pinchStep, type GestureTouch, type PanGe
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /**
+ * The centroid of a map's hex positions in board units. The standard board's
+ * hexes are symmetric around the origin, so this is (0, 0); a customized map
+ * (Westeros, an editor draft) sits wherever its layout puts it, so the reset
+ * view must be computed from the real tiles instead of assumed. Empty input
+ * falls back to the origin (the standard board's center).
+ */
+export function mapCenter(hexes: ReadonlyArray<{ x: number; y: number }> | null): { x: number; y: number } {
+  if (!hexes || hexes.length === 0) return { x: 0, y: 0 };
+  let x = 0;
+  let y = 0;
+  for (const hex of hexes) {
+    x += hex.x;
+    y += hex.y;
+  }
+  return { x: x / hexes.length, y: y / hexes.length };
+}
+
+/**
  * The board's camera, in SVG board coordinates. The gesture module owns
  * contacts; this module advances the camera for an already claimed gesture.
  *
@@ -43,6 +61,9 @@ export function useBoardViewport(
   // Source of truth lives in refs so pan/zoom never triggers a React render.
   const zoomRef = useRef(1);
   const centerRef = useRef({ x: 0, y: 0 });
+  // The board's own center (hex centroid): reset returns here, not to the
+  // origin, so a customized map is re-centered instead of thrown off-view.
+  const homeCenterRef = useRef({ x: 0, y: 0 });
   // Pending once-per-frame viewBox write (pan/wheel can fire many times a frame).
   const frameRef = useRef<number | null>(null);
   // Only the "viewport differs from fit" flag is React state (drives the
@@ -196,7 +217,8 @@ export function useBoardViewport(
     centerRef.current = center;
     zoomRef.current = zoom;
     applyViewBox();
-    setIsDirty(zoom !== 1 || center.x !== 0 || center.y !== 0);
+    const home = homeCenterRef.current;
+    setIsDirty(zoom !== 1 || center.x !== home.x || center.y !== home.y);
   }, [applyViewBox]);
 
   const zoomBy = useCallback((factor: number) => {
@@ -212,8 +234,15 @@ export function useBoardViewport(
   const reset = useCallback(() => {
     if (lockedRef.current) return;
     forgetView();
-    snapTo({ x: 0, y: 0 }, 1);
+    const { x, y } = homeCenterRef.current;
+    snapTo({ x, y }, 1);
   }, [forgetView, snapTo]);
+
+  /** Point the camera home at the board's center (the reset target). Call
+   *  whenever the board changes so reset frames the current map. */
+  const setHomeCenter = useCallback((base: { hexes: Record<string, { position: { x: number; y: number } }> } | null) => {
+    homeCenterRef.current = mapCenter(base ? Object.values(base.hexes).map((h) => h.position) : null);
+  }, []);
 
   const restoreView = useCallback(() => {
     const saved = savedViewRef.current;
@@ -355,6 +384,7 @@ export function useBoardViewport(
 
   return {
     reset,
+    setHomeCenter,
     /** Locked views have no reset: the battle owns the camera. */
     isDirty: isDirty && !locked,
     /** True while `lockOn` pins the camera. */

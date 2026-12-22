@@ -383,7 +383,7 @@ const GameScreen: React.FC<{ rollId: string }> = ({ rollId }) => {
           <PlayersButton />
           {/* Actions for the selected vertex/edge/robber, as bubbles on the map. */}
           <BoardActionBubbles />
-          {/* Setup walkthrough + idle "Need help?" card (left edge of the map). */}
+          {/* Idle "Need help?" card (left edge of the map). */}
           <TutorialCoach />
           {/* Dev tools drawer (devMode rooms, seated players only). */}
           {gameRoom.devMode && currentPlayer && (

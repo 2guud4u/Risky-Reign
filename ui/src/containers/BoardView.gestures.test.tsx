@@ -405,6 +405,33 @@ describe('board gestures', () => {
     expect(svg.style.transform).toBe('');
   });
 
+  it('resets to the centroid of a custom map, not the origin', () => {
+    // A map placed far from the origin (Westeros-style): its hexes are not
+    // symmetric around (0,0), so Reset must frame the tile centroid.
+    const customBoard: Board = {
+      ...board,
+      hexes: {
+        west: { id: 'west', coord: { q: 10, r: 0, s: -10 }, terrain: 'Wood', rollNumber: 6, robber: false },
+        east: { id: 'east', coord: { q: 12, r: 0, s: -12 }, terrain: 'Brick', rollNumber: 4, robber: false },
+      },
+    };
+    show({ ...room, board: customBoard });
+    frame();
+    // Pan away, then Reset: the view must return to the hex centroid.
+    pointer(svg, 'pointerdown', 200, 140);
+    pointer(svg, 'pointermove', 260, 200);
+    nextFrame();
+    pointer(svg, 'pointerup', 260, 200);
+    frame();
+    act(() => container.querySelector<HTMLButtonElement>('[title="Reset zoom and position"]')!.click());
+    frame();
+    const [x, y, w] = view().split(' ').map(Number);
+    // Centroid of the two hexes at PROJ_SIZE (cubeToPixel): ((10+12)/2, 0).
+    const cx = PROJ_SIZE * Math.sqrt(3) * 11;
+    expect(x + w / 2).toBeCloseTo(cx, 1);
+    expect(y + Number(view().split(' ')[3]) / 2).toBeCloseTo(0, 1);
+  });
+
   it('cuts to a wall gate during a pan without replaying its pending frame', () => {
     pointer(svg, 'pointerdown', 200, 140);
     pointer(svg, 'pointermove', 224, 140);

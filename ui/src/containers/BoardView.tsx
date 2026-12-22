@@ -161,7 +161,11 @@ const BoardView: React.FC<{
     dragFeedback,
   } = useBoardGestures(svgRef, baseSize, liveBoard ? containerSize : null, base, sailingShipId ? null : pending?.robberMove ?? null);
 
-  const { focusOn, restoreView, reset, zoomToFit, forgetView, lockOn, unlock, locked } = viewport;
+  const { focusOn, restoreView, reset, zoomToFit, forgetView, lockOn, unlock, locked, setHomeCenter } = viewport;
+
+  // Reset must return to the current map's center, not the origin: the
+  // standard board is symmetric around (0,0), a customized map is not.
+  useLayoutEffect(() => setHomeCenter(base), [setHomeCenter, base]);
 
   // The focus bar covers the bottom of the board: frame the focus in the area
   // above it. Only changes past a few pixels re-frame the camera (or the bar

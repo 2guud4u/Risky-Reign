@@ -6,6 +6,9 @@ import Button from '../components/ui/Button';
 import TurnTimeline from './TurnTimeline';
 import { phaseColor } from '../utils/phaseColor';
 import { Undo2 } from 'lucide-react';
+import { useSetupPlacement } from '../hooks/useSetupCoach';
+import { useTutorialHints, setTutorialHints } from '../utils/tutorial';
+import GameIcon from '../components/ui/GameIcon';
 
 /**
  * Turn status bar: phase + control, on a dark warm panel with a gold rim
@@ -88,8 +91,71 @@ const TurnOverlay: React.FC = () => {
           </span>
         </div>
       )}
+      {!timelineOpen && <SetupInstruction />}
       {!timelineOpen && gameRoom.phaseTimerEndsAt != null && <PhaseTimerPill />}
       {timelineOpen && <TurnTimeline onClose={() => setTimelineOpen(false)} />}
+    </div>
+  );
+};
+
+/**
+ * One passive instruction line directly under the phase control, telling the
+ * active player what to place during setup. Independent of tutorial hints —
+ * this is turn status, not a suggestion. With hints on it also shows a short
+ * secondary tip and a "Hide tips" button.
+ */
+const SetupInstruction: React.FC = () => {
+  const placement = useSetupPlacement();
+  const hintsOn = useTutorialHints();
+  if (!placement) return null;
+
+  const isSettlement = placement.key === 'settlement';
+  const icon = isSettlement ? 'settlement' : 'road';
+  const piece = isSettlement ? 'settlement' : 'road';
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      className="flex flex-col items-center gap-1 rounded-md border border-sky bg-canvas-raised shadow-card px-3 py-1.5 text-sm font-semibold text-ink"
+      style={{ width: 'max-content', maxWidth: 'min(22rem, calc(100vw - 8rem))' }}
+    >
+      <span className="flex items-center gap-1.5 text-center">
+        <GameIcon name={icon} size={14} className="shrink-0" />
+        {placement.bubbleOpen ? (
+          <span>
+            <span className="hidden pointer-coarse:inline">Tap </span>
+            <span className="pointer-coarse:hidden">Click </span>
+            Build {isSettlement ? 'Settlement' : 'Road'}, then{' '}
+            <span className="hidden pointer-coarse:inline">tap </span>
+            <span className="pointer-coarse:hidden">click </span>
+            again to confirm.
+          </span>
+        ) : (
+          <span>
+            <span className="hidden pointer-coarse:inline">Tap </span>
+            <span className="pointer-coarse:hidden">Click </span>
+            a hex {isSettlement ? 'corner (vertex)' : 'edge'} to place your {piece}.
+          </span>
+        )}
+      </span>
+      {hintsOn && !placement.bubbleOpen && (
+        <span className="text-xs font-normal text-ink-soft text-center">
+          {isSettlement
+            ? 'Higher-frequency numbers like 6 and 8 earn resources more often.'
+            : 'Connect to your settlement or extend your road.'}
+        </span>
+      )}
+      {hintsOn && (
+        <Button
+          variant="unstyled"
+          onClick={() => setTutorialHints(false)}
+          className="text-xs text-ink-muted hover:text-ink-soft"
+        >
+          Hide tips
+        </Button>
+      )}
     </div>
   );
 };

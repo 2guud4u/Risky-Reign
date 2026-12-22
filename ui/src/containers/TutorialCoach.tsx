@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { useGameState } from '../contexts/GameContext';
-import { useSetupCoach } from '../hooks/useSetupCoach';
 import { setTutorialHints, useTutorialHints } from '../utils/tutorial';
 import { affordableSummary } from '../utils/affordable';
 import GameIcon from '../components/ui/GameIcon';
@@ -13,29 +12,26 @@ const IDLE_HELP_MS = 30_000;
 const PHASE_TIPS: Record<string, { title: string; body: string }> = {
   Dice: {
     title: 'Roll the dice',
-    body: 'Click the big dice in the middle of the screen, one at a time. Every hex with the rolled number pays its resource to the settlements around it.',
+    body: 'Click the dice to roll. You earn the resources shown on each hex that matches your roll.',
   },
   Build: {
-    title: 'Build phase',
-    body: 'Click a vertex or an edge on the map to see what you can build there. The Trade button swaps cards with players or the bank; the info button lists every cost. Press End Turn (top) when you are done.',
+    title: 'Build and trade',
+    body: 'Spend resources to build settlements, cities, roads, or soldiers. Trade with the port or other players.',
   },
   Action: {
-    title: 'Action phase',
-    body: 'Click a vertex with your soldiers to move, heal, attack or capture with them. Recruit new soldiers on your settlements. Press End Turn (top) when you are done.',
+    title: 'Move your pieces',
+    body: 'Move soldiers across your roads, attack opponents, or use the robber. Each soldier acts once.',
   },
 };
 
 /**
- * Left-edge coach card. During your setup turn it walks you through each
- * placement (the board shows a bobbing 👇 at a suggested spot; once the build
- * bubble opens the card points at it instead). On later turns, if you do
- * nothing for IDLE_HELP_MS it slides in asking "Need help?" with a tip for the
- * current phase. "Hide tips" turns every hint off (remembered).
+ * Left-edge coach card. On later turns, if you do nothing for IDLE_HELP_MS it
+ * slides in asking "Need help?" with a tip for the current phase. "Hide tips"
+ * turns every hint off (remembered).
  */
 const TutorialCoach: React.FC = () => {
   const { gameRoom, currentPlayer } = useGameState();
   const hintsOn = useTutorialHints();
-  const coach = useSetupCoach(gameRoom?.board ?? null);
   const turn = gameRoom?.turnState;
   const myTurn = !!turn && turn.player === currentPlayer?.name && gameRoom?.gameStatus === 'playing';
   const phase = turn?.phase;
@@ -46,20 +42,28 @@ const TutorialCoach: React.FC = () => {
   const idleWatch = hintsOn && myTurn && phase !== 'SetUp';
   useEffect(() => {
     setIdle(false);
-    setDismissed(false);
-    if (!idleWatch) return;
-    let timer = setTimeout(() => setIdle(true), IDLE_HELP_MS);
-    const onInput = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => setIdle(true), IDLE_HELP_MS);
-    };
-    const events = ['mousedown', 'keydown', 'wheel', 'touchstart'] as const;
-    for (const e of events) window.addEventListener(e, onInput, { passive: true });
+    const onInput = () => setIdle(false);
+    window.addEventListener('mousedown', onInput);
+    window.addEventListener('keydown', onInput);
+    window.addEventListener('wheel', onInput);
+    window.addEventListener('touchstart', onInput);
+    if (idleWatch && !idle) {
+      const timer = setTimeout(() => setIdle(true), IDLE_HELP_MS);
+      return () => {
+        clearTimeout(timer);
+        window.removeEventListener('mousedown', onInput);
+        window.removeEventListener('keydown', onInput);
+        window.removeEventListener('wheel', onInput);
+        window.removeEventListener('touchstart', onInput);
+      };
+    }
     return () => {
-      clearTimeout(timer);
-      for (const e of events) window.removeEventListener(e, onInput);
+      window.removeEventListener('mousedown', onInput);
+      window.removeEventListener('keydown', onInput);
+      window.removeEventListener('wheel', onInput);
+      window.removeEventListener('touchstart', onInput);
     };
-  }, [idleWatch, phase, turn?.offset, turn?.player]);
+  }, [idleWatch, idle, phase, turn?.offset, turn?.player]);
 
   const [showTip, setShowTip] = useState(false);
   useEffect(() => setShowTip(false), [phase, turn?.player]);
@@ -68,7 +72,7 @@ const TutorialCoach: React.FC = () => {
   // A battle, cannon shot or wall gate owns the board and its bottom bar.
   const focusUp = !!(gameRoom?.battleState || gameRoom?.cannonShot || gameRoom?.wallGate);
   const helpCard = idleWatch && idle && !dismissed && !focusUp && tip;
-  if (!coach && !helpCard) return null;
+  if (!helpCard) return null;
 
   return (
     <div
@@ -80,18 +84,7 @@ const TutorialCoach: React.FC = () => {
       // on desktop. w-auto lets it shrink between the two edges on mobile.
       className="slide-in-left absolute left-16 right-16 top-4 z-30 w-auto max-w-[260px] rounded-xl border-2 border-sky bg-canvas-raised shadow-pop p-3 flex flex-col gap-2"
     >
-      {coach ? (
-        <>
-          <div className="text-base font-bold text-ink">
-            <GameIcon name={coach.key === 'settlement' ? 'settlement' : 'road'} size={15} className="inline -mt-0.5" /> {coach.title}
-          </div>
-          <p className="m-0 text-sm text-ink-soft">
-            {coach.bubbleOpen
-              ? `Now click the ${coach.key === 'settlement' ? 'home' : 'hammer'} button at the bottom, then click it again to confirm.`
-              : coach.body}
-          </p>
-        </>
-      ) : showTip && tip ? (
+      {showTip && tip ? (
         <>
           <div className="text-base font-bold text-ink"><GameIcon name="bulb" size={15} className="inline -mt-0.5" /> {tip.title}</div>
           <p className="m-0 text-sm text-ink-soft">{tip.body}</p>
