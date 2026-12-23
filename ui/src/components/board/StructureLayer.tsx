@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import { BOARD_VERTEX_SIZE } from '../../constants';
 import { BoardEdgeRender, BoardVertexRender } from '../../types/board';
 import { houseFrame } from '../../utils/boardPresentation';
@@ -30,23 +30,48 @@ const Wall: React.FC<{ edge: BoardEdgeRender; geometry: WallGeometry }> = ({ edg
 
 /**
  * A settlement/city: whole-town art with the roofs tinted to the owner's
- * color. Clicking/hovering the art acts on its vertex, like the vertex dot.
+ * color. Clicking the art acts on its vertex, like the vertex dot.
+ *
+ * Hover: a town is not a DOM child of its dot, so on pointer enter the
+ * town writes `data-town-hover` directly on its own vertex group (found
+ * by `[data-vertex-id]`), which lights the dot through the CSS rule in
+ * index.css — no React state, no board-wide re-render. The attribute and
+ * the retained element are cleared on leave/cancel and whenever id,
+ * hidden state or selectability changes.
  */
 const Town: React.FC<{
   vertex: BoardVertexRender;
   onClick: (vertexId: string) => void;
-  onHover: (vertexId: string | null) => void;
-}> = ({ vertex, onClick, onHover }) => {
+}> = ({ vertex, onClick }) => {
   const hidden = usePieceHidden(vertex.id);
-  if (hidden) return null;
   const { id, position, isSelected, isSelectable } = vertex;
+  // The dot group this town's hover is currently marking, so leave/cleanup
+  // can remove the attribute without a board scan.
+  const hoveredDotRef = useRef<SVGGElement | null>(null);
+  const clearHover = () => {
+    hoveredDotRef.current?.removeAttribute('data-town-hover');
+    hoveredDotRef.current = null;
+  };
+  useLayoutEffect(() => clearHover, [id, hidden, isSelectable]);
+  if (hidden) return null;
   const isCity = vertex.settlementLevel === 'city';
   const frame = houseFrame(isCity, position, BOARD_VERTEX_SIZE, vertex.isHexTopTip);
+  const handlePointerEnter = (e: React.PointerEvent<SVGGElement>) => {
+    if (e.pointerType === 'touch') return;
+    const svg = e.currentTarget.ownerSVGElement;
+    if (!svg) return;
+    const dot = svg.querySelector<SVGGElement>(`[data-vertex-id="${CSS.escape(id)}"]`);
+    if (!dot) return; // Missing dot: no highlight.
+    clearHover();
+    dot.setAttribute('data-town-hover', '');
+    hoveredDotRef.current = dot;
+  };
   return (
     <g
       onClick={isSelectable ? () => onClick(id) : undefined}
-      onMouseEnter={isSelectable ? () => onHover(id) : undefined}
-      onMouseLeave={() => onHover(null)}
+      onPointerEnter={isSelectable ? handlePointerEnter : undefined}
+      onPointerLeave={clearHover}
+      onPointerCancel={clearHover}
       style={{ cursor: isSelectable ? 'pointer' : 'default' }}
     >
       <TintedSprite
@@ -90,12 +115,10 @@ export const StructureLayer = React.memo(function StructureLayer({
   vertices,
   edges,
   onVertexClick,
-  onVertexHover,
 }: {
   vertices: BoardVertexRender[];
   edges: BoardEdgeRender[];
   onVertexClick: (vertexId: string) => void;
-  onVertexHover: (vertexId: string | null) => void;
 }) {
   const structures: Structure[] = [];
   for (const edge of edges) {
@@ -114,7 +137,7 @@ export const StructureLayer = React.memo(function StructureLayer({
         s.kind === 'wall' ? (
           <Wall key={`w-${s.edge.id}`} edge={s.edge} geometry={s.geometry} />
         ) : (
-          <Town key={`t-${s.vertex.id}`} vertex={s.vertex} onClick={onVertexClick} onHover={onVertexHover} />
+          <Town key={`t-${s.vertex.id}`} vertex={s.vertex} onClick={onVertexClick} />
         ),
       )}
     </>

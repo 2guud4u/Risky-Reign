@@ -1,6 +1,7 @@
 import React from 'react';
 import { BoardHex } from 'common';
 import RobberBagView from '../../containers/game/RobberBagView';
+import { useBoardFeedback, type BoardFeedback } from '../../board/feedback';
 import {
   PROJ_SIZE,
   ROBBER_BAG_HEIGHT,
@@ -12,15 +13,19 @@ import { robberSpriteBox } from '../../utils/hex';
 
 /**
  * The robber's bag: dialog popup over the hovered robber (rendered on the top
- * layer so it isn't covered by the hexes). Memoized so it only re-renders when
- * the hovered hex changes.
+ * layer so it isn't covered by the hexes). Subscribes to the hovered hex id
+ * (board-local feedback), so the board around it never re-renders on hover —
+ * only this popup swaps. Shown only while the hovered id matches the hex.
  */
 export const RobberBagPopup = React.memo(function RobberBagPopup({
   hex,
+  hoveredId,
 }: {
   hex: BoardHex | null;
+  hoveredId: BoardFeedback<string | null>;
 }) {
-  if (!hex) return null;
+  const hoveredHexId = useBoardFeedback(hoveredId);
+  if (!hex || hoveredHexId !== hex.id) return null;
   const { x, y } = hex.position;
   // The popup sits just above the drawn robber sprite, not the hex center.
   const box = robberSpriteBox(x, y, PROJ_SIZE);

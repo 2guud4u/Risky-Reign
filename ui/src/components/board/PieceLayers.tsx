@@ -73,12 +73,12 @@ export const EdgeLayer = React.memo(function EdgeLayer({
 /**
  * Vertices layer and the structures standing on it (walls, settlements,
  * cities) in one component. They are separate SVG passes — the dots draw
- * under the town art — but a hover on one must highlight the other's dot: a
- * town in a different pass still lights up its vertex. The hover id lives
- * here; the vertex pass re-renders with the new `isHovered`, and the
- * structures' arrays are unchanged, so StructureLayer skips it.
+ * under the town art. Hover is pure CSS: each dot's own hit group carries
+ * `board-vertex-hit` (see index.css), and a town lights its dot through
+ * `data-town-hover` set on that group (see Town), so neither pass
+ * re-renders on hover.
  */
-export function VertexAndStructureLayer({
+export const VertexAndStructureLayer = React.memo(function VertexAndStructureLayer({
   vertices,
   edges,
   onClick,
@@ -87,16 +87,13 @@ export function VertexAndStructureLayer({
   edges: BoardEdgeRender[];
   onClick: (vertexId: string) => void;
 }) {
-  const [hoveredVertexId, setHoveredVertexId] = React.useState<string | null>(null);
   return (
     <>
       {vertices.map((vertex) => (
         <BoardVertex
           key={vertex.id}
           {...vertex}
-          isHovered={vertex.id === hoveredVertexId}
           onClick={onClick}
-          onHover={setHoveredVertexId}
           size={BOARD_VERTEX_SIZE}
         />
       ))}
@@ -104,8 +101,7 @@ export function VertexAndStructureLayer({
         vertices={vertices}
         edges={edges}
         onVertexClick={onClick}
-        onVertexHover={setHoveredVertexId}
       />
     </>
   );
-}
+});

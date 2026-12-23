@@ -62,8 +62,8 @@ export interface DragSettle {
 /**
  * Presentation board layered with interaction state, ready for the SVG
  * layer components (vertices/edges carry the selection flag and owner
- * colors; hexes render as-is). Hover flags stay false here — each hover is
- * owned by the smallest component that shows it (see `layerBoardInteraction`).
+ * colors; hexes render as-is). Hover is not carried here at all — it is
+ * paint-only CSS (see `layerBoardInteraction` and index.css).
  */
 export interface BoardRenderState {
   vertices: BoardVertexRender[];

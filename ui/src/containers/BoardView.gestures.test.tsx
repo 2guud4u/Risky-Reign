@@ -22,6 +22,18 @@ vi.mock('socket.io-client', () => ({ io: () => socket }));
 // pointer-move work count must stay zero beyond that). A namespace spy
 // cannot redefine the ESM export, so count through a delegating wrapper.
 const planSpy = vi.hoisted(() => vi.fn());
+// The baked-art cache never loads images in the test env (no real image
+// decode), so sprites would render null. Mock the bake hooks to return the
+// art URL directly: the town/wall/road sprites then render in tests.
+vi.mock('../utils/tintedArt', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../utils/tintedArt')>();
+  return {
+    ...actual,
+    useBakedArt: (art: { href: string }) => ({ url: art.href, padX: 0, padY: 0 }),
+    useTintedArt: (art: { href: string }) => art.href,
+  };
+});
+
 vi.mock('common', async (importOriginal) => {
   const actual = await importOriginal<typeof import('common')>();
   return {
@@ -74,6 +86,25 @@ const robberBoard: Board = {
 };
 const robberHexes = domainToPresentation(robberBoard, PROJ_SIZE).hexes;
 const placementRoom: PublicGameRoom = { ...room, board: robberBoard, robberMove: { player: me.name, reason: 'seven' } };
+/** Same board with one unbuilt edge (ac has no road): its fallback line is
+ *  the hover target for the zero-commit hover check. */
+const unbuiltRoom: PublicGameRoom = {
+  ...room,
+  board: { ...board, edges: { ...board.edges, ac: { ...board.edges.ac, roadId: null } }, roads: { road: board.roads.road } },
+};
+/** A room with a settlement on vertex a and its robber bag populated. */
+const townRoom: PublicGameRoom = {
+  ...room,
+  robberBag: { Wood: 1, Brick: 2, Sheep: 0, Wheat: 0, Ore: 1 },
+  board: {
+    ...board,
+    vertices: {
+      ...board.vertices,
+      a: { ...board.vertices.a, settlementId: 'town' },
+    },
+    settlements: { town: { id: 'town', vertexId: 'a', ownerId: me.name, level: 'settlement', builtAt: 0 } },
+  },
+};
 const wonRobberRoom: PublicGameRoom = { ...room, board: robberBoard, robberDefeatedBy: { playerName: me.name, fromHexId: 'origin' } };
 const wallGate = {
   id: 'test-gate', soldierIds: ['mine'], edgeId: 'ab', targetVertexId: 'b', crosserName: me.name, wallOwnerName: opponent.name,
@@ -198,6 +229,40 @@ describe('board gestures', () => {
     const hull = title.parentElement!;
     act(() => hull.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })));
     return hull.querySelector('g[style*="cursor: grab"]')!;
+  };
+
+  /** Count React commits over `act`, using a Profiler around the board only.
+   *  Re-renders the live tree (same room/state the test set up) wrapped in a
+   *  Profiler, so the measured interaction runs against the real, already-
+   *  settled board. Counts reset after the re-mount and pending effects, then
+   *  only the interaction commits. Returns the commit count.
+   *
+   *  NOTE: this must re-render the live root, not a detached fresh root — a
+   *  separate root's useSyncExternalStore/state updates do not flush inside
+   *  act() under happy-dom, which would make every interaction look like it
+   *  committed nothing. */
+  const measureCommits = (interaction: (getCommits: () => number) => void, snapshot?: PublicGameRoom): number => {
+    let commits = 0;
+    act(() => root.render(
+      // @ts-expect-error React 19 adds Profiler onCommit; @types/react is 18.
+      <React.Profiler id="board" onCommit={() => commits++}>
+        <GameRoomProvider><SocketProvider><BoardInRoom snapshot={snapshot} /></SocketProvider></GameRoomProvider>
+      </React.Profiler>,
+    ));
+    // The re-render replaced the DOM: re-point the module-scope svg (and its
+    // layout shims) at the fresh board so the interaction and helpers target
+    // live elements.
+    svg = container.querySelector('svg[data-board-svg]')!;
+    svg.createSVGPoint = () => ({ x: 0, y: 0, matrixTransform() { return this; } }) as DOMPoint;
+    svg.getScreenCTM = () => new DOMMatrix();
+    svg.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600);
+    // Reset after the re-mount and pending effects/room changes: only the
+    // measured interaction should commit.
+    act(() => { commits = 0; });
+    interaction(() => commits);
+    const total = commits;
+    act(() => { commits = 0; });
+    return total;
   };
 
   const view = () => svg.getAttribute('viewBox')!;
@@ -873,4 +938,160 @@ describe('board gestures', () => {
     expect(svg.style.willChange).toBe('');
     expect(svg.style.overflow).toBe('');
   });
+
+  // ── Hover never re-renders the board ────────────────────────────────────
+
+  /** One enter+leave over a target: the mouseover/mouseout pair a pointer
+   *  move generates, bubbling with related targets like a real browser. */
+  const hoverOver = (target: Element, related: Element) => act(() => {
+    target.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: related }));
+    target.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: related }));
+  });
+
+  it('hover over vertices and edges commits zero React renders, and clicks still select', () => {
+    // The room's built edges carry no fallback line (the sprite draws
+    // instead), so hover an unbuilt edge plus the vertex groups.
+    show(unbuiltRoom);
+    frame();
+    // Verify the unbuilt edge renders before measuring.
+    expect(svg.querySelector('g.board-edge-hit > line.board-edge-line[stroke="' + C['board.line'] + '"]')).toBeTruthy();
+    // Hover is paint-only CSS: it must commit nothing. measureCommits
+    // re-renders the live tree under a Profiler and counts the interaction.
+    const hoverCommits = measureCommits(() => {
+      const unbuiltLine = svg.querySelector('g.board-edge-hit > line.board-edge-line[stroke="' + C['board.line'] + '"]')!;
+      const vertexA = svg.querySelector('[data-vertex-id="a"]')!;
+      const vertexB = svg.querySelector('[data-vertex-id="b"]')!;
+      hoverOver(vertexA, svg);
+      hoverOver(vertexB, svg);
+      hoverOver(unbuiltLine, svg);
+      hoverOver(svg, svg);
+    }, unbuiltRoom);
+    expect(hoverCommits).toBe(0);
+    // Selection still works after the hover moves.
+    selectVertex('a');
+    frame();
+    expect(svg.querySelector('[data-vertex-id="a"]')!.classList.contains('board-vertex-hit')).toBe(false);
+    expect(svg.querySelector('[data-vertex-id="a"]')!.querySelector('circle.board-vertex-dot')!.getAttribute('fill')).toBe(C['board.select']);
+    // A selected vertex loses the hit class (gold always beats hover).
+    selectVertex('b');
+    frame();
+    expect(svg.querySelector('[data-vertex-id="b"]')!.classList.contains('board-vertex-hit')).toBe(false);
+    expect(svg.querySelector('[data-vertex-id="b"]')!.querySelector('circle.board-vertex-dot')!.getAttribute('fill')).toBe(C['board.select']);
+  });
+
+  it('town hover marks only its own dot, clears on leave, and commits nothing', () => {
+    show(townRoom);
+    // Advance past the settlement build animation (500ms) so the buildFx
+    // store releases the town and it renders.
+    act(() => vi.advanceTimersByTime(600));
+    frame();
+    // The Town component renders TintedSprite inside its <g>. Find it by the
+    // settlement art (the baked-art mock returns the art URL as the image src).
+    expect(svg.querySelector('image[href="/art/settlement.png"]')).toBeTruthy();
+    const commits = measureCommits(() => {
+      // The town's outer <g> carries the pointer handlers and cursor:pointer.
+      // The settlement image may be wrapped by a build-animation group, so
+      // find the handler group directly among the cursor-pointer groups.
+      const townGroup = [...svg.querySelectorAll('g')].find(
+        (g) => g.getAttribute('style')?.includes('cursor: pointer') &&
+               g.querySelector('image[href="/art/settlement.png"]')
+      );
+      expect(townGroup).toBeTruthy();
+      const dot = svg.querySelector('[data-vertex-id="a"]')!;
+      // React 19 synthesizes onPointerEnter from pointerover when the
+      // relatedTarget is not a React node (null works in happy-dom).
+      act(() => townGroup!.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', relatedTarget: null })));
+      expect(dot.getAttribute('data-town-hover')).toBe('');
+      act(() => townGroup!.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse', relatedTarget: null })));
+      expect(dot.hasAttribute('data-town-hover')).toBe(false);
+      // Touch taps never leave a stale hover.
+      act(() => townGroup!.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'touch', relatedTarget: null })));
+      expect(dot.hasAttribute('data-town-hover')).toBe(false);
+    }, townRoom);
+    // Town hover is a DOM attribute write + CSS, zero React commits.
+    expect(commits).toBe(0);
+  });
+
+  it('robber hover swaps only the bag popup, not the board', () => {
+    show(placementRoom, 'place');
+    frame();
+    const robber = svg.querySelector('[aria-label="Robber actions"]')!;
+    // The bag popup subscribes to the hover feedback (useSyncExternalStore),
+    // so only it re-renders on hover — the hexes/edges/vertices around it do
+    // not. React synthesizes onMouseEnter/Leave from mouseover/mouseout when
+    // relatedTarget is not a React node (null works).
+    act(() => robber.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: null })));
+    nextFrame();
+    expect(svg.querySelector('foreignObject')).toBeTruthy();
+    act(() => robber.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: null })));
+    nextFrame();
+    expect(svg.querySelector('foreignObject')).toBeNull();
+    // A stale leave after another hex entered does not clear the new one.
+    act(() => robber.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: null })));
+    nextFrame();
+    expect(svg.querySelector('foreignObject')).toBeTruthy();
+  });
+
+  it('camera-only wheel commits nothing after the first dirty flip; detail crossing swaps only the detail subtree', () => {
+    show();
+    frame();
+    // Measure the zoom-in → detail-cross → zoom-out sequence under a Profiler.
+    // The first wheel flips dirty (one commit for the Reset control); further
+    // same-band wheels below the detail threshold commit nothing; crossing the
+    // threshold swaps only the detail subtree (badges ↔ soldier sprites).
+    let dirtyCommits = -1;
+    let sameBandCommits = -1;
+    let crossingInCommits = -1;
+    let crossingOutCommits = -1;
+    const total = measureCommits((getCommits) => {
+      const fitW = Number(svg.getAttribute('viewBox')!.split(' ')[2]);
+      const liveScale = () => {
+        const m = /scale\(([^)]+)\)/.exec(svg.style.transform || '');
+        return fitW / Number(svg.getAttribute('viewBox')!.split(' ')[2]) * (m ? parseFloat(m[1]) : 1);
+      };
+      const badgeCount = () => svg.querySelectorAll(`g > circle[stroke="${C['fight.ball']}"]`).length;
+      expect(badgeCount()).toBeGreaterThan(0);
+      // First wheel: dirty flips true → one commit (the Reset control).
+      wheel(-100);
+      nextFrame();
+      frame();
+      dirtyCommits = getCommits();
+      expect(liveScale()).toBeGreaterThan(1);
+      // More same-band wheels below the detail threshold: zero commits.
+      // 1.15⁸ ≈ 3.06 < DETAIL_ZOOM_IN (4), so the detail band is untouched.
+      let before = getCommits();
+      for (let i = 0; i < 7; i++) wheel(-100);
+      nextFrame();
+      frame();
+      sameBandCommits = getCommits() - before;
+      expect(liveScale()).toBeLessThan(4);
+      expect(badgeCount()).toBeGreaterThan(0);
+      // Cross into the detail band (two more ticks: 1.15¹⁰ ≈ 4.05 ≥ 4). The
+      // detail subtree swaps (count badges → soldier sprites): one commit.
+      before = getCommits();
+      wheel(-100); wheel(-100);
+      nextFrame();
+      frame();
+      crossingInCommits = getCommits() - before;
+      expect(liveScale()).toBeGreaterThanOrEqual(4);
+      expect(badgeCount()).toBe(0);
+      // Cross back out (1.15⁹ ≈ 3.52 < 4): the detail subtree swaps back.
+      before = getCommits();
+      wheel(100);
+      nextFrame();
+      frame();
+      crossingOutCommits = getCommits() - before;
+      expect(liveScale()).toBeLessThan(4);
+      expect(badgeCount()).toBeGreaterThan(0);
+    });
+    // The first wheel commits the Reset control; same-band wheels below the
+    // threshold commit nothing; each detail crossing commits the subtree swap.
+    expect(dirtyCommits).toBeGreaterThan(0);
+    expect(sameBandCommits).toBe(0);
+    expect(crossingInCommits).toBeGreaterThan(0);
+    expect(crossingOutCommits).toBeGreaterThan(0);
+    expect(total).toBeGreaterThan(0);
+  });
 });
+
+

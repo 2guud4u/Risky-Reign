@@ -117,6 +117,20 @@ body {
     }
 }
 
+/* Board hover: paint-only highlight, so moving the pointer over an
+   interactive vertex/edge never re-renders React. The rule targets the
+   painted shape inside the hit group, and [data-town-hover] lets a town
+   (a different SVG pass, not a DOM child of its dot) light its own dot. */
+@media (hover: hover) {
+    .board-edge-hit:hover > .board-edge-line {
+        stroke: theme('colors.board.hover');
+    }
+
+    .board-vertex-hit:is(:hover, [data-town-hover]) > .board-vertex-dot {
+        fill: theme('colors.board.hover');
+    }
+}
+
 /* SVG selection cues. The vertex pulse is opacity-only (compositor); the road
    dashes are static - animating stroke-dashoffset repaints every selected
    road every frame. */

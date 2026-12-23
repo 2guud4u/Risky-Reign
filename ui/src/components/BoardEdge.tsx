@@ -19,23 +19,10 @@ const BoardEdgeInner: React.FC<BoardEdgeProps> = ({
   onClick,
   isWall,
 }) => {
-  // Hover is local: the edge is the smallest owner that can show it, so
-  // hovering one road re-renders just this component.
-  const [isHovered, setIsHovered] = React.useState(false);
   const handleClick = () => {
     if (isSelectable) {
       onClick(id);
     }
-  };
-
-  const handleMouseEnter = () => {
-    if (isSelectable) {
-      setIsHovered(true);
-    }
-  };
-
-  const handleMouseLeave = () => {
-    setIsHovered(false);
   };
 
   // Hidden while a build animation stands in for the road (buildFx) — except
@@ -43,7 +30,6 @@ const BoardEdgeInner: React.FC<BoardEdgeProps> = ({
   const pieceHidden = usePieceHidden(id);
   const roadDrawn = hasRoad && (!pieceHidden || isWall);
   const getStrokeColor = () => {
-    if (isHovered) return C['board.hover'];
     if (!isSelectable) return C['board.ghost'];
     return C['board.line'];
   };
@@ -81,9 +67,8 @@ const BoardEdgeInner: React.FC<BoardEdgeProps> = ({
 
   return (
     <g
+      className={isSelectable ? 'board-edge-hit' : undefined}
       onClick={handleClick}
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
       style={{
         cursor: isSelectable ? 'pointer' : 'default',
       }}
@@ -103,6 +88,7 @@ const BoardEdgeInner: React.FC<BoardEdgeProps> = ({
           group); without a road, this stroke marks the empty edge. */}
       {!roadDrawn && (
         <line
+          className="board-edge-line"
           x1={start.x}
           y1={start.y}
           x2={end.x}

@@ -126,11 +126,10 @@ function reuseItems<T extends { id: string }>(next: T[], prev: T[] | undefined):
 
 /**
  * Layer the selection and owner colors onto the projected presentation
- * state, producing the lists the layer components map over. Hover is NOT
- * layered here: each hover lives on the smallest component that shows it
- * (a BoardEdge's own state; VertexAndStructureLayer's hovered id), so a
- * pointer move never re-runs this projection. Given the previous result,
- * unchanged items and lists keep their identity across room updates.
+ * state, producing the lists the layer components map over. The adapter's
+ * `isHovered` stays false here: hover is paint-only CSS (see index.css),
+ * so a pointer move never re-runs this projection. Given the previous
+ * result, unchanged items and lists keep their identity across room updates.
  */
 export function layerBoardInteraction(
   base: BoardUIState,

@@ -9,6 +9,7 @@ import {
   VIEW_SETTLE_MS,
   ZOOM_STEP,
 } from '../constants';
+import { createBoardFeedback } from '../board/feedback';
 import { beginPan, beginPinch, panStep, pinchStep, type GestureTouch, type PanGesture, type PinchGesture, type ViewportRect } from '../utils/viewportGestures';
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -66,9 +67,10 @@ export function useBoardViewport(
   const homeCenterRef = useRef({ x: 0, y: 0 });
   // Pending once-per-frame viewBox write (pan/wheel can fire many times a frame).
   const frameRef = useRef<number | null>(null);
-  // Only the "viewport differs from fit" flag is React state (drives the
-  // reset button). It flips at most once per gesture.
-  const [isDirty, setIsDirty] = useState(false);
+  // The "viewport differs from fit" flag (drives the reset button) lives in
+  // a board-local feedback scalar: only its subscribing control re-renders
+  // when it flips, never the whole board. It flips at most once per gesture.
+  const dirty = useRef(createBoardFeedback(false)).current;
   const savedViewRef = useRef<{ zoom: number; center: { x: number; y: number } } | null>(null);
   const [locked, setLocked] = useState(false);
   const lockedRef = useRef(false);
@@ -83,9 +85,9 @@ export function useBoardViewport(
   extentRef.current = { halfW, halfH, width };
 
   // Individual soldiers are visible only at or above the detail threshold.
-  // Re-render only when crossing that boundary.
-  const [detailed, setDetailed] = useState(false);
-  const detailedRef = useRef(false);
+  // Its subscribers (the detail layers) re-render only when crossing that
+  // boundary — never the whole board.
+  const detail = useRef(createBoardFeedback(false)).current;
 
   // The view the viewBox attribute holds (what is painted), the transform
   // that carries it to the live view while the camera moves, and the timer
@@ -102,12 +104,8 @@ export function useBoardViewport(
   }, []);
 
   const syncDetail = useCallback(() => {
-    const next = zoomRef.current >= DETAIL_ZOOM_IN;
-    if (next !== detailedRef.current) {
-      detailedRef.current = next;
-      setDetailed(next);
-    }
-  }, []);
+    detail.set(zoomRef.current >= DETAIL_ZOOM_IN);
+  }, [detail]);
 
   /** The svg's on-screen box as laid out, with the live transform undone. */
   const layoutRect = useCallback((): ViewportRect | null => {
@@ -218,8 +216,8 @@ export function useBoardViewport(
     zoomRef.current = zoom;
     applyViewBox();
     const home = homeCenterRef.current;
-    setIsDirty(zoom !== 1 || center.x !== home.x || center.y !== home.y);
-  }, [applyViewBox]);
+    dirty.set(zoom !== 1 || center.x !== home.x || center.y !== home.y);
+  }, [applyViewBox, dirty]);
 
   const zoomBy = useCallback((factor: number) => {
     if (lockedRef.current) return;
@@ -228,8 +226,8 @@ export function useBoardViewport(
     forgetView();
     zoomRef.current = zoom;
     scheduleViewBox();
-    setIsDirty(true);
-  }, [scheduleViewBox, forgetView]);
+    dirty.set(true);
+  }, [scheduleViewBox, forgetView, dirty]);
 
   const reset = useCallback(() => {
     if (lockedRef.current) return;
@@ -333,12 +331,12 @@ export function useBoardViewport(
     if (!pan.active) {
       if (mouse) mousePanningRef.current = true;
       forgetView();
-      setIsDirty(true);
+      dirty.set(true);
     }
     centerRef.current = next.center;
     scheduleViewBox();
     return next.pan;
-  }, [forgetView, pxPerBoard, scheduleViewBox]);
+  }, [forgetView, pxPerBoard, scheduleViewBox, dirty]);
 
   const endMousePan = useCallback(() => {
     if (!mousePanningRef.current) return;
@@ -360,9 +358,9 @@ export function useBoardViewport(
     zoomRef.current = next.zoom;
     centerRef.current = next.center;
     scheduleViewBox();
-    setIsDirty(true);
+    dirty.set(true);
     return next.pinch;
-  }, [forgetView, scheduleViewBox, layoutRect]);
+  }, [forgetView, scheduleViewBox, layoutRect, dirty]);
 
   useEffect(() => {
     if (!hasBoard) return;
@@ -386,13 +384,13 @@ export function useBoardViewport(
     reset,
     setHomeCenter,
     /** Locked views have no reset: the battle owns the camera. */
-    isDirty: isDirty && !locked,
+    dirty,
     /** True while `lockOn` pins the camera. */
     locked,
     lockOn,
     unlock,
     /** True at or above DETAIL_ZOOM_IN; otherwise render count badges. */
-    detailed,
+    detail,
     // Starting viewBox; after mount the attribute is driven imperatively and
     // re-applied on resize by the effect above.
     viewBox: `${-halfW} ${-halfH} ${2 * halfW} ${2 * halfH}`,

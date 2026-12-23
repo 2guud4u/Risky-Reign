@@ -38,6 +38,7 @@ import {
   DETAIL_ZOOM_IN,
 } from '../constants';
 import { mouseToSvgPoint } from '../utils/boardInteraction';
+import { createBoardFeedback, useBoardFeedback, type BoardFeedback } from '../board/feedback';
 import { robberSpriteBox } from '../utils/hex';
 import type { BoardPendingActions } from './game/pendingPresentation';
 import type { BoardRenderState } from '../types/board';
@@ -48,6 +49,37 @@ import {
   layerBoardInteraction,
 } from '../utils/boardPresentation';
 import { C } from '../theme';
+
+/**
+ * The Reset button: the only consumer of the viewport's dirty flag. It
+ * subscribes to the board-local feedback scalar, so the first camera move
+ * re-renders this button — never the board.
+ */
+const ResetControl: React.FC<{ dirty: BoardFeedback<boolean>; reset: () => void }> = ({ dirty, reset }) => {
+  const isDirty = useBoardFeedback(dirty);
+  if (!isDirty) return null;
+  return (
+    <Button
+      size="sm"
+      onClick={reset}
+      className="absolute top-2 right-2 z-10"
+      title="Reset zoom and position"
+    >
+      Reset
+    </Button>
+  );
+};
+
+/**
+ * The detail zoom's two consumers: the ship layer and the soldier sprites
+ * (or badges). Subscribes to the detail flag so only this subtree swaps
+ * when the camera crosses the threshold — the board around it stays put.
+ * `children` receives the flag; its JSX is rebuilt per render, never cached.
+ */
+const DetailLayers: React.FC<{
+  detail: BoardFeedback<boolean>;
+  children: (detailed: boolean) => React.ReactNode;
+}> = ({ detail, children }) => children(useBoardFeedback(detail));
 
 /**
  * Renders the board as an SVG of hexes / edges / vertices.
@@ -76,8 +108,10 @@ const BoardView: React.FC<{
   const { setSelectedObject, setSelectedSoldierIds } = useGameActions();
   const { moveShip } = useSocket();
 
-  // The hex whose robber is hovered (drives the robber-bag popup).
-  const [hoveredRobberHexId, setHoveredRobberHexId] = useState<string | null>(null);
+  // The hex whose robber is hovered (drives the robber-bag popup): a
+  // board-local feedback scalar — only the popup subscribes to it, so a
+  // robber enter/leave never re-renders the board.
+  const [hoveredRobberHex] = useState(() => createBoardFeedback<string | null>(null));
   const svgRef = useRef<SVGSVGElement>(null);
 
   // Responsive sizing: track the available container size so the board can
@@ -369,9 +403,8 @@ const BoardView: React.FC<{
   );
 
   // Layer the selection and owner colors onto the presentation. Memoized,
-  // and unchanged nodes keep their identity across runs. Hover lives in the
-  // smallest component that shows it (BoardEdge, VertexAndStructureLayer),
-  // so a hover never re-runs this projection.
+  // and unchanged nodes keep their identity across runs. Hover is paint-only
+  // CSS (see index.css), so a hover never re-runs this projection.
   const layeredRef = useRef<BoardRenderState | null>(null);
   const layered = useMemo(() => {
     layeredRef.current =
@@ -395,8 +428,12 @@ const BoardView: React.FC<{
   );
 
   const onRobberHover = useCallback(
-    (hexId: string, hovering: boolean) => setHoveredRobberHexId(hovering ? hexId : null),
-    []
+    (hexId: string, hovering: boolean) => {
+      if (hovering) hoveredRobberHex.set(hexId);
+      // Ignore a stale leave: another hex may already be the current one.
+      else if (hoveredRobberHex.getSnapshot() === hexId) hoveredRobberHex.set(null);
+    },
+    [hoveredRobberHex]
   );
   // Clicking the robber selects it: its Attack / Move bubbles open.
   const onRobberClick = useCallback(() => {
@@ -460,16 +497,7 @@ const BoardView: React.FC<{
             {following ? 'Return to map' : battleFocus ? 'View battle' : cannonFocus ? 'View shot' : 'View wall gate'}
           </Button>
         )}
-        {viewport.isDirty && (
-          <Button
-            size="sm"
-            onClick={viewport.reset}
-            className="absolute top-2 right-2 z-10"
-            title="Reset zoom and position"
-          >
-            Reset
-          </Button>
-        )}
+        {!locked && <ResetControl dirty={viewport.dirty} reset={viewport.reset} />}
         <svg
           ref={svgRef}
           data-board-svg="true"
@@ -516,50 +544,59 @@ const BoardView: React.FC<{
             <BuildAnimationLayer base={base} colorOf={colorOf} edges={edges} />
 
             {/* Ships on their water vertices (above the vertex layer so a
-                click reaches the ship first). The hull covering its vertex is
-                how the vertex's own options reach the player: the ship's
-                bubble list carries them (see boardActions). */}
-            <ShipLayer
-              board={board}
-              selectedShipId={selectedObject?.type === 'ship' ? selectedObject.id : null}
-              colorOf={colorOf}
-              playerColors={playerColors}
-              detailed={viewport.detailed}
-              pickableSoldierIds={pickableCrewIds}
-              pickedSoldierIds={pickedSoldierIds}
-              boltedSoldierIds={boltedSoldierIds}
-              shownSoldierIds={shownSoldierIds}
-              onCrewClick={togglePickedSoldier}
-              onCrewDragStart={onCrewPress}
-              onClick={handleShipClick}
-            />
+                click reaches the ship first) and the soldier sprites/badges,
+                the two detail-zoom consumers: subscribed to the detail flag,
+                only this subtree swaps when the camera crosses the threshold.
+                The hull covering a vertex is how the vertex's own options
+                reach the player: the ship's bubble list carries them (see
+                boardActions). */}
+            <DetailLayers detail={viewport.detail}>
+              {(detailed) => (
+                <>
+                  <ShipLayer
+                    board={board}
+                    selectedShipId={selectedObject?.type === 'ship' ? selectedObject.id : null}
+                    colorOf={colorOf}
+                    playerColors={playerColors}
+                    detailed={detailed}
+                    pickableSoldierIds={pickableCrewIds}
+                    pickedSoldierIds={pickedSoldierIds}
+                    boltedSoldierIds={boltedSoldierIds}
+                    shownSoldierIds={shownSoldierIds}
+                    onCrewClick={togglePickedSoldier}
+                    onCrewDragStart={onCrewPress}
+                    onClick={handleShipClick}
+                  />
 
-            {/* Soldiers: count badges below DETAIL_ZOOM_IN; individual soldier
-                SVGs at or above that zoom. */}
-            {viewport.detailed ? (
-              <BoardSoldiers
-                board={board}
-                playerColors={playerColors}
-                onSelect={handleSoldierSelect}
-                selectedVertexId={selectedVertexId}
-                shownSoldierIds={shownSoldierIds}
-                pickableSoldierIds={pickableSoldierIds}
-                boltedSoldierIds={boltedSoldierIds}
-                draggableSoldierIds={draggableSoldierIds}
-                pickedSoldierIds={pickedSoldierIds}
-                onSoldierClick={togglePickedSoldier}
-                onSoldierDragStart={onSoldierPress}
-              />
-            ) : (
-              <SoldierBadges
-                soldierGroups={soldierGroups}
-                vertices={board.vertices}
-                colorOf={colorOf}
-                canDragSoldier={canDragBadge}
-                onDragStart={onSoldierPress}
-                onSelect={handleSoldierSelect}
-              />
-            )}
+                  {/* Soldiers: count badges below DETAIL_ZOOM_IN; individual
+                      soldier SVGs at or above that zoom. */}
+                  {detailed ? (
+                    <BoardSoldiers
+                      board={board}
+                      playerColors={playerColors}
+                      onSelect={handleSoldierSelect}
+                      selectedVertexId={selectedVertexId}
+                      shownSoldierIds={shownSoldierIds}
+                      pickableSoldierIds={pickableSoldierIds}
+                      boltedSoldierIds={boltedSoldierIds}
+                      draggableSoldierIds={draggableSoldierIds}
+                      pickedSoldierIds={pickedSoldierIds}
+                      onSoldierClick={togglePickedSoldier}
+                      onSoldierDragStart={onSoldierPress}
+                    />
+                  ) : (
+                    <SoldierBadges
+                      soldierGroups={soldierGroups}
+                      vertices={board.vertices}
+                      colorOf={colorOf}
+                      canDragSoldier={canDragBadge}
+                      onDragStart={onSoldierPress}
+                      onSelect={handleSoldierSelect}
+                    />
+                  )}
+                </>
+              )}
+            </DetailLayers>
 
             {/* Drag feedback: drop-target rings and the cursor-following ghost */}
             <DragOverlays
@@ -641,7 +678,7 @@ const BoardView: React.FC<{
 
             {/* Robber's bag: dialog popup over the hovered robber (top layer so
                 it isn't covered by the hexes). */}
-            <RobberBagPopup hex={hexes.find((h) => h.id === hoveredRobberHexId) ?? null} />
+            <RobberBagPopup hex={hexes.find((h) => h.id === robberHex?.id) ?? null} hoveredId={hoveredRobberHex} />
           </PieceOutlineProvider>
         </svg>
       </div>

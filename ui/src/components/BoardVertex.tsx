@@ -4,7 +4,6 @@ import { BOARD_VERTEX_SIZE, VERTEX_HIT_SCALE } from '../constants';
 import { C } from '../theme';
 interface BoardVertexProps extends BoardVertexType {
   onClick: (vertexId: string) => void;
-  onHover: (vertexId: string | null) => void;
   size?: number;
 }
 
@@ -16,11 +15,9 @@ const BoardVertexInner: React.FC<BoardVertexProps> = ({
   id,
   position,
   hasSettlement,
-  isHovered,
   isSelected,
   isSelectable,
   onClick,
-  onHover,
   size = BOARD_VERTEX_SIZE,
 }) => {
   const handleClick = () => {
@@ -29,29 +26,18 @@ const BoardVertexInner: React.FC<BoardVertexProps> = ({
     }
   };
 
-  const handleMouseEnter = () => {
-    if (isSelectable) {
-      onHover(id);
-    }
-  };
-
-  const handleMouseLeave = () => {
-    onHover(null);
-  };
-
+  // Selected gold and disabled dim always beat the CSS hover highlight.
   const getColor = () => {
     if (isSelected) return C['board.select'];
-    if (isHovered) return C['board.hover'];
     if (!isSelectable) return C['board.dim'];
     return C['board.ghost'];
   };
-  
+
   return (
     <g
+      className={isSelectable && !isSelected ? 'board-vertex-hit' : undefined}
       data-vertex-id={id}
       onClick={handleClick}
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
       style={{ cursor: isSelectable ? 'pointer' : 'default' }}
     >
       {/* Fattened invisible hit ring: fingertip-sized taps land on the
@@ -59,6 +45,7 @@ const BoardVertexInner: React.FC<BoardVertexProps> = ({
       <circle cx={position.x} cy={position.y} r={size * VERTEX_HIT_SCALE} fill="transparent" />
       {/* Vertex dot */}
       <circle
+        className="board-vertex-dot"
         cx={position.x}
         cy={position.y}
         r={size}
