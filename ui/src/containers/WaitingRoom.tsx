@@ -211,16 +211,16 @@ const WaitingRoom: React.FC<{ error: string | null; onCustomizeGame?: () => void
                     className="shrink-0"
                     icon={copyStatus === 'copied' ? <Check size={14} /> : <Link2 size={14} />}
                   >
-                    {/* Overlapping grid cells keep the width of the longest
-                        label, so a copy never shifts the button. */}
+                    {/* Reserve the idle label width without rendering two visible labels. */}
                     <span className="grid">
-                      <span aria-hidden="true" className="invisible col-start-1 row-start-1">
-                        Copy join link
-                      </span>
-                      <span className="col-start-1 row-start-1">Copy join link</span>
                       {copyStatus === 'copied' && (
-                        <span className="col-start-1 row-start-1">Link copied</span>
+                        <span aria-hidden="true" className="invisible col-start-1 row-start-1">
+                          Copy join link
+                        </span>
                       )}
+                      <span className="col-start-1 row-start-1">
+                        {copyStatus === 'copied' ? 'Link copied' : 'Copy join link'}
+                      </span>
                     </span>
                   </Button>
                 </div>
