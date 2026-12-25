@@ -1,6 +1,7 @@
 import React from 'react';
 import { CubeCoord, terrainColors, cubeToPixel } from 'common';
 import { hexPointsAt } from '../utils/hex';
+import RollNumber from '../components/RollNumber';
 import { DragPreviewProps } from './types';
 import {
   EDITOR_COLORS,
@@ -38,7 +39,7 @@ const DragPreview: React.FC<DragPreviewProps> = ({
 
   if (isNumber) {
     return (
-      <g opacity={PREVIEW_OPACITY}>
+      <g opacity={PREVIEW_OPACITY} aria-hidden="true">
         <circle
           cx={x}
           cy={y}
@@ -47,17 +48,9 @@ const DragPreview: React.FC<DragPreviewProps> = ({
           stroke={valid ? EDITOR_COLORS.hoverStroke : EDITOR_COLORS.invalidStroke}
           strokeWidth={PREVIEW_TOKEN_STROKE_WIDTH}
         />
-        <text
-          x={x}
-          y={y}
-          textAnchor="middle"
-          dominantBaseline="middle"
-          fontSize={TOKEN_FONT_SIZE}
-          fontWeight="bold"
-          fill={EDITOR_COLORS.tokenStroke}
-        >
-          {previewNumber}
-        </text>
+        {previewNumber !== null && (
+          <RollNumber x={x} y={y} value={previewNumber} fontSize={TOKEN_FONT_SIZE} onToken />
+        )}
       </g>
     );
   }

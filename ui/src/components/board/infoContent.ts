@@ -183,9 +183,10 @@ export function buildInfoEntries({ flags, turnMode }: InfoContext): InfoEntry[] 
       icon: 'dice',
       name: '1. Dice',
       rule: 'Roll to pay out resources.',
-      keywords: 'roll seven production',
+      keywords: 'roll seven production odds probability',
       bullets: [
         'Click each die to roll. Settlements and cities touching a hex with the rolled total collect its resource.',
+        'More dots mean that number is more likely to roll. **6** and **8** have five dots, the most of any resource tile.',
         'A **7** pays nothing and activates the robber.',
         ...only(
           !!turnMode?.secondRoll,

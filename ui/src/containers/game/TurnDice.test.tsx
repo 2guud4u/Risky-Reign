@@ -6,6 +6,7 @@ import { GameRoomProvider, useGameActions } from '../../contexts/GameContext';
 import { SocketProvider } from '../../contexts/SocketContext';
 import type { DiceEngineCallbacks } from '../../dice3d/diceEngine';
 import Game from '../Game';
+import { C } from '../../theme';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -132,23 +133,42 @@ it('holds the discard and robber notices for a seat watching the throw', async (
   expect(host.textContent).toContain('Rae must move the robber');
 });
 
-it('keeps the phase and hand unchanged until a paying roll lands', async () => {
-  show(beforeThrow);
+it.each([[6, 8], [8, 6]])('reveals the tile highlight, phase and payout only after a %i lands', async (total, other) => {
+  const withBoard: PublicGameRoom = {
+    ...beforeThrow,
+    board: {
+      hexes: {
+        six: { id: 'six', coord: { q: 0, r: 0, s: 0 }, terrain: 'Wood', rollNumber: 6, robber: false },
+        eight: { id: 'eight', coord: { q: 1, r: -1, s: 0 }, terrain: 'Brick', rollNumber: 8, robber: false },
+      },
+      vertices: {}, edges: {}, settlements: {}, roads: {}, ships: {}, soldiers: {},
+      metadata: { id: 'board', version: 1, generator: 'test', lastUpdated: 0 },
+    },
+  };
+  const marker = (value: number) => host.querySelector(`[aria-label="${value}, 5 chances in 36"]`);
+  const numeral = (value: number) => marker(value)?.querySelector('text')?.getAttribute('fill');
+  show(withBoard);
+  const svg = host.querySelector<SVGSVGElement>('[data-board-svg]')!;
+  svg.createSVGPoint = () => ({ x: 0, y: 0, matrixTransform() { return this; } }) as DOMPoint;
   const { onCommit, onSettled } = await engineCallbacks();
   const [id] = engine.offer.mock.lastCall!;
   act(() => onCommit(id));
   show({
-    ...beforeThrow,
-    roll: { die1: 3, die2: 3 },
-    turnState: { ...beforeThrow.turnState, phase: 'Build' },
+    ...withBoard,
+    roll: { die1: 3, die2: total - 3 },
+    turnState: { ...withBoard.turnState, phase: 'Build' },
     players: [{ ...roller, resources: { ...roller.resources, Wood: 9 }, resourceCount: 9 }, observer],
   });
   expect(host.textContent).not.toContain('End Build Phase');
   expect(host.querySelector('[data-resource-card="Wood"]')?.getAttribute('title')).toBe('Wood: 8');
+  expect(numeral(total)).toBe(C['board.rollHigh']);
 
   act(() => onSettled(id));
   expect(host.textContent).toContain('End Build Phase');
   expect(host.querySelector('[data-resource-card="Wood"]')?.getAttribute('title')).toBe('Wood: 9');
+  expect(numeral(total)).toBe(C['board.select']);
+  expect(numeral(other)).toBe(C['board.rollHigh']);
+  expect(marker(total)?.querySelectorAll('circle')).toHaveLength(5);
 });
 
 it('does not show the winner until the finishing roll lands', async () => {

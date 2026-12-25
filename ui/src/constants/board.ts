@@ -58,9 +58,7 @@ export const DROP_TARGET_STROKE_W = 3;
 export const DRAG_GHOST_OPACITY = 0.6;
 /** Opacity of the robber drag ghost. */
 export const ROBBER_GHOST_OPACITY = 0.85;
-/** Black outline thickness (px, at the default board scale) around white roll numbers so they read over busy terrain art. */
-export const ROLL_NUMBER_STROKE_W = 1;
-/** Gold used to highlight a hex whose roll number matches the current roll (border, glow, number fill). */
+/** Gold used to highlight a hex whose roll number matches the current roll. */
 export const LIT_HEX_GOLD = C['board.select'];
 
 /** Minimum scale for responsive board sizing within its panel. */

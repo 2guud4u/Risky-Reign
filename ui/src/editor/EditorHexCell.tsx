@@ -1,6 +1,7 @@
 import React from 'react';
 import { cubeToPixel, terrainColors } from 'common';
 import { hexPointsAt } from '../utils/hex';
+import RollNumber from '../components/RollNumber';
 import { EditorHexCellProps } from './types';
 import {
   CELL_STROKE,
@@ -64,29 +65,17 @@ const EditorHexCell: React.FC<EditorHexCellProps> = ({
         opacity={dragKind === 'hex' && isDragSource ? DRAG_SOURCE_OPACITY : 1}
       />
       {placed && placed.rollNumber !== null && (
-        <circle
-          cx={x}
-          cy={y}
-          r={TOKEN_CIRCLE_RADIUS}
-          fill={EDITOR_COLORS.tokenFill}
-          stroke={EDITOR_COLORS.tokenStroke}
-          strokeWidth={TOKEN_STROKE_WIDTH}
-          opacity={numberOpacity}
-        />
-      )}
-      {placed && placed.rollNumber !== null && (
-        <text
-          x={x}
-          y={y}
-          textAnchor="middle"
-          dominantBaseline="middle"
-          fontSize={TOKEN_FONT_SIZE}
-          fontWeight="bold"
-          fill={EDITOR_COLORS.tokenStroke}
-          opacity={numberOpacity}
-        >
-          {placed.rollNumber}
-        </text>
+        <g opacity={numberOpacity}>
+          <circle
+            cx={x}
+            cy={y}
+            r={TOKEN_CIRCLE_RADIUS}
+            fill={EDITOR_COLORS.tokenFill}
+            stroke={EDITOR_COLORS.tokenStroke}
+            strokeWidth={TOKEN_STROKE_WIDTH}
+          />
+          <RollNumber x={x} y={y} value={placed.rollNumber} fontSize={TOKEN_FONT_SIZE} onToken />
+        </g>
       )}
       {placed && placed.terrain === 'Desert' && (
         <text

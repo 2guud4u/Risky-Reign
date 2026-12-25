@@ -58,6 +58,7 @@ export const colors = {
     hover: '#FFA500',    // interactive hover highlight
     select: '#FFD700',   // selected ring (== lit-hex gold)
     danger: '#eb1010',   // delete/attack ring
+    rollHigh: '#f56b60', // 6 / 8 ink against the dark roll-number outline
     line: '#383636',     // unowned edge stroke
     markerEdge: '#333',  // mini-map settlement outline
     black: '#000',       // hex border stroke
@@ -118,6 +119,7 @@ export const colors = {
     hexFallbackFill: '#eee',
     tokenFill: '#fff',
     tokenStroke: '#111',
+    rollHigh: '#b52c25', // 6 / 8 ink on the white number token
     desertLabel: '#92400e',
     previewBlue: '#4363d8',
     water: '#0a2434',
